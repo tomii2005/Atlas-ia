@@ -1,14 +1,361 @@
-<!doctype html>
+
+
+<!DOCTYPE html>
+
 <html lang="cs">
+
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0b1020"><meta name="description" content="ATLAS – osobní AI asistent"><link rel="manifest" href="manifest.webmanifest"><title>ATLAS – osobní asistent</title>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<meta name="theme-color" content="#101827">
+
+<title>ATLAS – osobní asistent</title>
+
 <style>
-:root{color-scheme:dark;--bg:#090e1b;--panel:#111a2d;--line:#25314b;--text:#eef3ff;--muted:#9ba9c4;--accent:#8da7ff}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#263764 0%,var(--bg) 55%);color:var(--text);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}.app{max-width:760px;margin:auto;min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}header{display:flex;align-items:center;justify-content:space-between;padding:18px 2px;border-bottom:1px solid var(--line)}.brand{font-weight:750;letter-spacing:.18em;font-size:19px}.status{font-size:12px;color:#a8e7c2}.hero{text-align:center;padding:34px 0 22px}.orb{width:112px;height:112px;margin:0 auto 18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#e0e8ff,#829eff 22%,#4c5fbd 48%,#171d48 75%);box-shadow:0 0 55px #637cff55, inset -12px -15px 25px #080d28}.hero h1{font-size:27px;margin:0 0 8px}.muted{color:var(--muted);font-size:14px;line-height:1.5}.notice{background:#17223a;border:1px solid #34466d;border-radius:14px;padding:13px 14px;font-size:13px;line-height:1.5;color:#cbd7f2;margin:4px 0 18px}.chat{flex:1;display:flex;flex-direction:column;gap:12px;padding:4px 0 16px}.bubble{max-width:88%;padding:13px 15px;border-radius:17px;line-height:1.45;font-size:15px;white-space:pre-wrap}.bot{background:var(--panel);border:1px solid var(--line);align-self:flex-start;border-bottom-left-radius:5px}.user{background:#344a88;align-self:flex-end;border-bottom-right-radius:5px}.composer{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 18%);padding:12px 0 calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px}.composer input{min-width:0;flex:1;background:#121b2e;border:1px solid var(--line);border-radius:15px;padding:14px;color:var(--text);font:inherit;outline:none}.composer button,.smallbtn{border:0;border-radius:14px;background:#829cff;color:#081127;font-weight:700;padding:0 17px;font-size:15px}.bottom{display:flex;justify-content:center;gap:18px;padding:0 0 14px}.smallbtn{background:transparent;color:var(--muted);padding:8px 10px;font-weight:500}.foot{text-align:center;color:#71809e;font-size:11px;padding-bottom:8px}
-</style></head>
-<body><main class="app"><header><div class="brand">ATLAS</div><div class="status">● Osobní prostor</div></header><section class="hero"><div class="orb" aria-hidden="true"></div><h1>Jsem tady.</h1><div class="muted">Tvoje druhá digitální hlava.<br>Prozatím zkušební rozhraní.</div></section><div class="notice"><strong>Upozornění:</strong> Toto je první vzhledová verze. Zprávy zatím zůstávají pouze v tomto zařízení a odpovědi jsou demonstrační. Skutečnou AI, zabezpečenou paměť a hlas připojíme v dalších krocích.</div><section class="chat" id="chat" aria-live="polite"><div class="bubble bot">Ahoj. Jsem ATLAS – zatím ve své první podobě. Můžeš si vyzkoušet prostředí chatu. Až připojíme AI, budu umět skutečně odpovídat a pracovat s dlouhodobou pamětí.</div></section><form class="composer" id="form"><input id="msg" autocomplete="off" placeholder="Napiš mi zprávu…" aria-label="Zpráva"><button type="submit">Odeslat</button></form><nav class="bottom"><button class="smallbtn" id="clear">Vymazat ukázkový chat</button></nav><div class="foot">ATLAS · soukromý osobní asistent · verze 0.1</div></main>
-<script>
-const chat=document.getElementById('chat'),form=document.getElementById('form'),input=document.getElementById('msg');
-form.addEventListener('submit',e=>{e.preventDefault();const value=input.value.trim();if(!value)return;const u=document.createElement('div');u.className='bubble user';u.textContent=value;chat.appendChild(u);input.value='';const b=document.createElement('div');b.className='bubble bot';b.textContent='Zprávu jsem zobrazil v ukázkovém chatu. Skutečné odpovídání zapneme po bezpečném připojení AI serveru.';chat.appendChild(b);chat.scrollTop=chat.scrollHeight;});
-document.getElementById('clear').addEventListener('click',()=>{chat.innerHTML='<div class="bubble bot">Ukázkový chat je vymazaný. Až připojíme paměť, budeš ji moci spravovat samostatně.</div>';});
-if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
-</script></body></html>
+
+*{box-sizing:border-box}
+
+body{margin:0;background:#101827;color:#edf2fa;font-family:Arial,sans-serif;padding:24px 16px}
+
+main{max-width:520px;margin:40px auto}
+
+h1{font-size:38px;letter-spacing:5px;margin-bottom:5px}
+
+.sub{color:#91a4bd;margin-bottom:30px}
+
+.panel{background:#1b293c;border:1px solid #30435b;border-radius:16px;padding:20px;margin:18px 0}
+
+input,textarea,select{width:100%;padding:14px;margin:8px 0;background:#101827;color:white;border:1px solid #40536b;border-radius:9px;font-size:16px}
+
+textarea{min-height:90px;resize:vertical}
+
+button{background:#6b91c5;color:white;border:0;border-radius:9px;padding:13px 18px;font-size:15px;cursor:pointer}
+
+button:disabled{opacity:.5}
+
+.secondary{background:#34465e}
+
+.memory{padding:14px 0;border-bottom:1px solid #40536b;overflow-wrap:anywhere}
+
+.memory small{display:block;color:#91a4bd;margin-top:8px}
+
+.memory button{margin-top:8px;padding:8px 12px}
+
+#status{color:#a9c7ee;min-height:24px}
+
+.hidden{display:none}
+
+</style>
+
+</head>
+
+<body>
+
+<main>
+
+<h1>ATLAS</h1>
+
+<div class="sub">Tvůj osobní AI asistent</div>
+
+<div id="status">Připojuji databázi...</div>
+
+<section id="login" class="panel hidden">
+
+<h2>Přihlášení</h2>
+
+<input id="email" type="email" placeholder="E-mail" autocomplete="email">
+
+<input id="password" type="password" placeholder="Heslo" autocomplete="current-password">
+
+<button id="loginBtn">Přihlásit se</button>
+
+</section>
+
+<section id="app" class="hidden">
+
+<div class="panel">
+
+<h2>Moje paměť</h2>
+
+<p>Sem můžeš ukládat informace, které si má ATLAS pamatovat.</p>
+
+<textarea id="memoryText" placeholder="Co si mám zapamatovat?"></textarea>
+
+<select id="category">
+
+<option value="general">Obecné</option>
+
+<option value="work">Práce</option>
+
+<option value="personal">Osobní</option>
+
+<option value="plans">Plány</option>
+
+</select>
+
+<button id="saveBtn">Uložit vzpomínku</button>
+
+</div>
+
+<div class="panel">
+
+<h2>Uložené vzpomínky</h2>
+
+<div id="memories">Načítám...</div>
+
+</div>
+
+<button class="secondary" id="logoutBtn">Odhlásit se</button>
+
+</section>
+
+</main>
+
+<script type="module">
+
+import { createClient } from
+
+'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+const URL = 'https://lucnbhknfonebrawwwrq.supabase.co';
+
+const KEY = 'sb_publishable_OYD_zCo40omTZAnt_8wTRw_A4gWzbYy';
+
+const db = createClient(URL, KEY);
+
+const $ = id => document.getElementById(id);
+
+const status = message => $('status').textContent = message;
+
+function escapeHTML(value) {
+
+  return String(value).replace(/[&<>"']/g, char => ({
+
+    '&':'&amp;', '<':'&lt;', '>':'&gt;',
+
+    '"':'&quot;', "'":'&#39;'
+
+  })[char]);
+
+}
+
+async function loadMemories() {
+
+  $('memories').textContent = 'Načítám...';
+
+  const { data, error } = await db
+
+    .from('memories')
+
+    .select('id,content,category,created_at')
+
+    .order('created_at', { ascending:false });
+
+  if (error) {
+
+    status('Chyba načítání: ' + error.message);
+
+    return;
+
+  }
+
+  if (!data.length) {
+
+    $('memories').textContent = 'Zatím tu nic není.';
+
+    return;
+
+  }
+
+  $('memories').innerHTML = data.map(item => `
+
+    <div class="memory">
+
+      <div>${escapeHTML(item.content)}</div>
+
+      <small>${escapeHTML(item.category || 'general')}</small>
+
+      <button class="secondary" data-delete="${escapeHTML(item.id)}">
+
+        Smazat
+
+      </button>
+
+    </div>
+
+  `).join('');
+
+}
+
+async function showSession(session) {
+
+  const loggedIn = !!session;
+
+  $('login').classList.toggle('hidden', loggedIn);
+
+  $('app').classList.toggle('hidden', !loggedIn);
+
+  if (loggedIn) {
+
+    status('Přihlášeno. ATLAS je připraven.');
+
+    await loadMemories();
+
+  } else {
+
+    status('Přihlas se do ATLASu.');
+
+  }
+
+}
+
+$('loginBtn').addEventListener('click', async () => {
+
+  const email = $('email').value.trim();
+
+  const password = $('password').value;
+
+  if (!email || !password) {
+
+    status('Vyplň e-mail a heslo.');
+
+    return;
+
+  }
+
+  status('Přihlašuji...');
+
+  const { data, error } = await db.auth.signInWithPassword({
+
+    email, password
+
+  });
+
+  if (error) {
+
+    status('Chyba přihlášení: ' + error.message);
+
+    return;
+
+  }
+
+  await showSession(data.session);
+
+});
+
+$('saveBtn').addEventListener('click', async () => {
+
+  const content = $('memoryText').value.trim();
+
+  if (!content) {
+
+    status('Nejdřív napiš vzpomínku.');
+
+    return;
+
+  }
+
+  const { data: { user } } = await db.auth.getUser();
+
+  if (!user) {
+
+    status('Nejsi přihlášen.');
+
+    return;
+
+  }
+
+  const { error } = await db.from('memories').insert({
+
+    content,
+
+    category: $('category').value,
+
+    user_id: user.id
+
+  });
+
+  if (error) {
+
+    status('Chyba ukládání: ' + error.message);
+
+    return;
+
+  }
+
+  $('memoryText').value = '';
+
+  status('Vzpomínka byla uložena.');
+
+  await loadMemories();
+
+});
+
+$('memories').addEventListener('click', async event => {
+
+  const id = event.target.dataset.delete;
+
+  if (!id) return;
+
+  if (!confirm('Opravdu smazat tuto vzpomínku?')) return;
+
+  const { error } = await db.from('memories')
+
+    .delete().eq('id', id);
+
+  if (error) {
+
+    status('Chyba mazání: ' + error.message);
+
+    return;
+
+  }
+
+  status('Vzpomínka smazána.');
+
+  await loadMemories();
+
+});
+
+$('logoutBtn').addEventListener('click', async () => {
+
+  const { error } = await db.auth.signOut();
+
+  if (error) {
+
+    status('Chyba odhlášení: ' + error.message);
+
+    return;
+
+  }
+
+  await showSession(null);
+
+});
+
+db.auth.onAuthStateChange((_event, session) => {
+
+  setTimeout(() => showSession(session), 0);
+
+});
+
+const { data, error } = await db.auth.getSession();
+
+if (error) {
+
+  status('Chyba spojení: ' + error.message);
+
+} else {
+
+  await showSession(data.session);
+
+}
+
+</script>
+
+</body>
+
+</html>
