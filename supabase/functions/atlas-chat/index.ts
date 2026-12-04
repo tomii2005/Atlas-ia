@@ -77,11 +77,12 @@ Deno.serve(async (req) => {
     const result = await geminiResponse.json();
 
     if (!geminiResponse.ok) {
-      console.error("Gemini API error:", result);
-      return respond({
-        error: "Gemini teď neodpovědělo. Zkusíme to znovu."
-      }, 502);
-    }
+  console.error("Gemini API error:", result);
+  return respond({
+    error: "Gemini chyba " + geminiResponse.status + ": " +
+      (result.error?.message || JSON.stringify(result))
+  }, 502);
+}
 
     const answer =
       result.candidates?.[0]?.content?.parts
