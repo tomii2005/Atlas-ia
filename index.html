@@ -48,6 +48,16 @@ button:disabled{opacity:.5}
 
 .hidden{display:none}
 
+#chat-messages{min-height:180px;max-height:350px;overflow-y:auto;padding:10px;background:#101827;border-radius:10px;margin-bottom:12px;overflow-wrap:anywhere}
+
+.chat-message{padding:8px 10px;margin:8px 0;border-radius:9px;background:#1b293c;white-space:pre-wrap}
+
+.chat-user{border-left:3px solid #6b91c5}
+
+.chat-atlas{border-left:3px solid #70b58b}
+
+#chat-status{color:#a9c7ee;min-height:22px}
+
 </style>
 
 </head>
@@ -105,6 +115,24 @@ button:disabled{opacity:.5}
 <h2>Uložené vzpomínky</h2>
 
 <div id="memories">Načítám...</div>
+
+</div>
+
+<div class="panel">
+
+<h2>Chat s ATLASem</h2>
+
+<div id="chat-messages">
+
+<p class="chat-message chat-atlas">Ahoj, jsem ATLAS. Co dneska potřebuješ?</p>
+
+</div>
+
+<textarea id="chat-input" placeholder="Napiš zprávu..."></textarea>
+
+<button id="chat-send">Odeslat</button>
+
+<p id="chat-status"></p>
 
 </div>
 
@@ -333,6 +361,70 @@ $('logoutBtn').addEventListener('click', async () => {
   }
 
   await showSession(null);
+
+});
+
+function addChatMessage(role, text) {
+
+  const p = document.createElement('p');
+
+  p.className = 'chat-message ' +
+
+    (role === 'user' ? 'chat-user' : 'chat-atlas');
+
+  p.textContent = (role === 'user' ? 'Ty: ' : 'ATLAS: ') + text;
+
+  $('chat-messages').appendChild(p);
+
+  $('chat-messages').scrollTop = $('chat-messages').scrollHeight;
+
+}
+
+$('chat-send').addEventListener('click', async () => {
+
+  const input = $('chat-input');
+
+  const send = $('chat-send');
+
+  const chatStatus = $('chat-status');
+
+  const message = input.value.trim();
+
+  if (!message) return;
+
+  addChatMessage('user', message);
+
+  input.value = '';
+
+  send.disabled = true;
+
+  chatStatus.textContent = 'ATLAS přemýšlí...';
+
+  try {
+
+    const { data, error } = await db.functions.invoke('atlas-chat', {
+
+      body: { message }
+
+    });
+
+    if (error) throw error;
+
+    if (data.error) throw new Error(data.error);
+
+    addChatMessage('atlas', data.answer);
+
+    chatStatus.textContent = '';
+
+  } catch (error) {
+
+    chatStatus.textContent = 'Chyba: ' + error.message;
+
+  } finally {
+
+    send.disabled = false;
+
+  }
 
 });
 
