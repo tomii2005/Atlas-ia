@@ -7,8 +7,13 @@ const corsHeaders = {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
-  }
+  const headers = new Headers(corsHeaders);
+  headers.set(
+    "Access-Control-Allow-Headers",
+    req.headers.get("Access-Control-Request-Headers") || corsHeaders["Access-Control-Allow-Headers"]
+  );
+  return new Response("ok", { headers });
+}
 
   const respond = (data: unknown, status = 200) =>
     new Response(JSON.stringify(data), {
