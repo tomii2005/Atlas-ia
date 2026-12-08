@@ -72,9 +72,12 @@ Deno.serve(async (req) => {
             }]
           },
           contents: [{
-            role: "user",
-            parts: [{ text: message.trim() }]
-          }]
+  role: "user",
+  parts: [{ text: message.trim() }]
+}],
+tools: [{
+  google_search: {}
+}]
         }),
       }
     );
