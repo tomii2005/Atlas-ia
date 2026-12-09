@@ -236,7 +236,18 @@ Nevymýšlej odpověď. Vrať pouze jedno z požadovaných slov.`,
     }
 
     // 5. Gemini vytvoří konečnou odpověď
-    
+    const memoryContext = userMemories.length > 0
+  ? `
+DLOUHODOBÁ PAMĚŤ UŽIVATELE:
+${userMemories.map((item: any) =>
+  `- [${item.category || "obecné"}] ${item.content}`
+).join("\n")}
+
+Tyto informace používej jako kontext při odpovídání.
+Pokud se na něco uživatel ptá a odpověď znáš z paměti,
+nemusíš se ho na to znovu vyptávat.
+`
+  : "Zatím nemáš žádné uložené vzpomínky o uživateli.";
 const systemInstruction = `
 ${dateContext}
 
