@@ -5,6 +5,9 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
 };
 
+const GEMINI_URL =
+  "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     const headers = new Headers(corsHeaders);
@@ -23,6 +26,7 @@ Deno.serve(async (req) => {
     });
 
   try {
+    // 1. Kontrola přihlášení
     const authHeader = req.headers.get("Authorization");
 
     if (!authHeader?.startsWith("Bearer ")) {
@@ -44,6 +48,7 @@ Deno.serve(async (req) => {
       return respond({ error: "Přihlášení není platné." }, 401);
     }
 
+    // 2. Kontrola zprávy
     const { message } = await req.json();
 
     if (typeof message !== "string" || !message.trim()) {
@@ -54,6 +59,8 @@ Deno.serve(async (req) => {
       return respond({ error: "Zpráva je příliš dlouhá." }, 400);
     }
 
+    const userMessage = message.trim();
+
     const apiKey = Deno.env.get("GEMINI_API_KEY");
     const tavilyKey = Deno.env.get("TAVILY_API_KEY");
 
@@ -61,17 +68,74 @@ Deno.serve(async (req) => {
       return respond({ error: "Chybí nastavení Gemini API." }, 500);
     }
 
-    const userMessage = message.trim();
+    // Pomocná funkce pro komunikaci s Gemini
+    const askGemini = async (system: string, prompt: string) => {
+      const response = await fetch(GEMINI_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          system_instruction: {
+            parts: [{ text: system }]
+          },
+          contents: [{
+            role: "user",
+            parts: [{ text: prompt }]
+          }],
+        }),
+      });
 
-    // Rozpoznání požadavků na aktuální informace
-    const needsSearch =
-      /\b(aktuálně|aktualne|dnes|včera|vcera|zítra|zitra|nyní|nyni|teď|ted|nejnovější|nejnovejsi|současný|soucasny|aktuální|aktualni|novinky|novinek|vyhledej|vyhledej na internetu|najdi na internetu|najdi na webu|vyhledej na webu|ověř|over|ověř mi|over mi|zjisti|počasí|pocasi|kurz|cena|kolik stojí|kolik stoji|otevírací doba|oteviraci doba|recenze|výsledky|vysledky|kdo je|co se stalo|kdy bude|kdy vyjde|2026|2027|2028)\b/i
-        .test(userMessage);
+      const result = await response.json();
 
-    let searchContext = "";
+      if (!response.ok) {
+        console.error("Gemini API error:", result);
+        throw new Error(
+          "Gemini chyba " + response.status + ": " +
+          (result.error?.message || "Neznámá chyba")
+        );
+      }
+
+      return result.candidates?.[0]?.content?.parts
+        ?.map((part: { text?: string }) => part.text || "")
+        .join("") || "";
+    };
+
+    // 3. Gemini samostatně rozhodne, zda potřebuje internet
+    const decision = await askGemini(
+      `Jsi rozhodovací modul osobního AI asistenta.
+Tvým jediným úkolem je rozhodnout, zda uživatel potřebuje aktuální informace z internetu.
+
+Vrať přesně jedno slovo:
+SEARCH
+nebo
+NO_SEARCH
+
+SEARCH použij, pokud dotaz vyžaduje:
+- nejnovější, aktuální nebo právě platné informace,
+- současné ceny, nabídky, dostupnost a recenze,
+- aktuální zprávy, události a výsledky,
+- aktuální informace o produktech, firmách a technologiích,
+- počasí, otevírací dobu nebo informace o místech,
+- ověření konkrétního tvrzení nebo informace,
+- vyhledání konkrétních webových stránek nebo zdrojů.
+
+NO_SEARCH použij pro běžné znalostní otázky,
+vysvětlování pojmů, rady, kreativní úkoly,
+výpočty a běžnou konverzaci.
+
+Pokud si nejsi jistý, zvol SEARCH.
+Nevymýšlej odpověď. Vrať pouze jedno z požadovaných slov.`,
+      userMessage
+    );
+
+    const needsSearch = decision.trim().toUpperCase().startsWith("SEARCH");
+
     let sources: { title: string; url: string }[] = [];
+    let searchContext = "";
 
-    // Internetové vyhledávání přes Tavily
+    // 4. Pokud je potřeba, Atlas automaticky vyhledá na internetu
     if (needsSearch) {
       if (!tavilyKey) {
         return respond({
@@ -102,23 +166,26 @@ Deno.serve(async (req) => {
       if (!tavilyResponse.ok) {
         console.error("Tavily API error:", tavilyResult);
         return respond({
-          error: "Vyhledávání na internetu selhalo. Zkus to prosím znovu."
+          error: "Internetové vyhledávání selhalo. Zkus to prosím znovu."
         }, 502);
       }
 
-      sources = (tavilyResult.results || [])
+      const results = tavilyResult.results || [];
+
+      sources = results
         .filter((item: any) => item.url)
         .map((item: any) => ({
-          title: item.title || "Zdroj",
+          title: item.title || "Internetový zdroj",
           url: item.url,
         }));
 
-      searchContext = (tavilyResult.results || [])
+      searchContext = results
         .map((item: any, index: number) =>
           `ZDROJ ${index + 1}:\n` +
           `Název: ${item.title || "Bez názvu"}\n` +
-          `URL: ${item.url || ""}\n` +
-          `Informace: ${item.content || ""}`
+          `Adresa: ${item.url || ""}\n` +
+          `Datum: ${item.published_date || "Neuvedeno"}\n` +
+          `Obsah: ${item.content || ""}`
         )
         .join("\n\n");
 
@@ -127,68 +194,39 @@ Deno.serve(async (req) => {
       }
     }
 
+    // 5. Gemini vytvoří konečnou odpověď
     const systemInstruction = `
 Jsi ATLAS, osobní AI asistent.
 
 Mluvíš česky, přirozeně, klidně a přátelsky.
 Jsi věcný a upřímný.
-Nepřitakáváš automaticky, umíš slušně nesouhlasit.
+Nepřitakáváš automaticky a umíš slušně nesouhlasit.
 Odpovídáš srozumitelně a bez zbytečné omáčky.
 
 ${needsSearch ? `
-Dostal jsi výsledky internetového vyhledávání.
-Použij je k zodpovězení otázky.
-Nevymýšlej si informace, které ve zdrojích nejsou.
-Pokud jsou zdroje nejednoznačné nebo si odporují, upozorni na to.
-U aktuálních informací upřednostni novější a důvěryhodné zdroje.
-V odpovědi uváděj konkrétní odkazy na zdroje.
+Pro tuto odpověď máš k dispozici výsledky internetového vyhledávání.
+
+Použij nalezené informace.
+Nevydávej staré informace za aktuální.
+Nevymýšlej si fakta ani data.
+Pokud zdroje nestačí, otevřeně to řekni.
+Pokud si zdroje odporují, upozorni na to.
+Upřednostňuj důvěryhodné a novější zdroje.
+Na konci uveď odkazy na zdroje, které skutečně používáš.
 ` : `
-Odpověz běžným způsobem ze svých znalostí.
+Odpověz ze svých znalostí.
 Pokud si nejsi jistý, přiznej to.
-Netvrď, že jsi něco ověřil na internetu, pokud jsi nevyhledával.
+Netvrď, že jsi něco ověřil na internetu.
+Pokud otázka vyžaduje aktuální ověření, upozorni na to.
 `}
 `;
 
-    const finalMessage = needsSearch
+    const finalPrompt = needsSearch
       ? `OTÁZKA UŽIVATELE:\n${userMessage}\n\nVÝSLEDKY INTERNETOVÉHO VYHLEDÁVÁNÍ:\n${searchContext}`
       : userMessage;
 
-    const geminiResponse = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify({
-          system_instruction: {
-            parts: [{ text: systemInstruction }]
-          },
-          contents: [{
-            role: "user",
-            parts: [{ text: finalMessage }]
-          }],
-        }),
-      }
-    );
+    const answer = await askGemini(systemInstruction, finalPrompt);
 
-    const result = await geminiResponse.json();
-
-    if (!geminiResponse.ok) {
-      console.error("Gemini API error:", result);
-      return respond({
-        error: "Gemini chyba " + geminiResponse.status + ": " +
-          (result.error?.message || JSON.stringify(result))
-      }, 502);
-    }
-
-    const answer =
-      result.candidates?.[0]?.content?.parts
-        ?.map((part: { text?: string }) => part.text || "")
-        .join("") || "Zatím nemám odpověď.";
-
-    // Zdroje připojíme přímo k odpovědi
     const answerWithSources = sources.length > 0
       ? answer + "\n\nZdroje:\n" +
         sources.map((source, index) =>
@@ -204,8 +242,11 @@ Netvrď, že jsi něco ověřil na internetu, pokud jsi nevyhledával.
 
   } catch (error) {
     console.error("ATLAS error:", error);
+
     return respond({
-      error: "Nastala chyba při komunikaci s ATLASem."
+      error: error instanceof Error
+        ? error.message
+        : "Nastala chyba při komunikaci s ATLASem."
     }, 500);
   }
 });
