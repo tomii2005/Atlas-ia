@@ -1,5 +1,6 @@
 
 
+
 <!DOCTYPE html>
 
 <html lang="cs">
@@ -48,19 +49,27 @@ button:disabled{opacity:.5}
 
 .hidden{display:none}
 
-#chat-messages{min-height:180px;max-height:350px;overflow-y:auto;padding:10px;background:#101827;border-radius:10px;margin-bottom:12px;overflow-wrap:anywhere}
+#chat-messages{min-height:180px;max-height:420px;overflow-y:auto;padding:10px;background:#101827;border-radius:10px;margin-bottom:12px;overflow-wrap:anywhere}
 
-.chat-message{padding:8px 10px;margin:8px 0;border-radius:9px;background:#1b293c;white-space:pre-wrap}
+.chat-message{padding:10px;margin:8px 0;border-radius:9px;background:#1b293c;white-space:pre-wrap;overflow-wrap:anywhere}
 
 .chat-user{border-left:3px solid #6b91c5}
 
 .chat-atlas{border-left:3px solid #70b58b}
+
+.message-time{display:block;color:#91a4bd;font-size:11px;margin-top:7px}
 
 #chat-status{color:#a9c7ee;min-height:22px}
 
 .chat-controls{display:flex;gap:8px;flex-wrap:wrap}
 
 #chat-mic.listening{background:#c64e5a}
+
+.chat-header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+
+.chat-header h2{margin:0}
+
+#conversation-title{color:#91a4bd;font-size:13px;margin:10px 0}
 
 </style>
 
@@ -124,7 +133,15 @@ button:disabled{opacity:.5}
 
 <div class="panel">
 
+<div class="chat-header">
+
 <h2>Chat s ATLASem</h2>
+
+<button id="new-chat" class="secondary">＋ Nový rozhovor</button>
+
+</div>
+
+<div id="conversation-title">Načítám rozhovor...</div>
 
 <div id="chat-messages">
 
@@ -170,17 +187,55 @@ const $ = id => document.getElementById(id);
 
 const status = message => $('status').textContent = message;
 
+let currentConversationId = null;
+
+let currentUserId = null;
+
+let voiceEnabled = true;
+
+let isSending = false;
+
 function escapeHTML(value) {
 
   return String(value).replace(/[&<>"']/g, char => ({
 
-    '&':'&amp;', '<':'&lt;', '>':'&gt;',
+    '&':'&amp;',
 
-    '"':'&quot;', "'":'&#39;'
+    '<':'&lt;',
+
+    '>':'&gt;',
+
+    '"':'&quot;',
+
+    "'":'&#39;'
 
   })[char]);
 
 }
+
+function formatDateTime(value) {
+
+  if (!value) return '';
+
+  return new Intl.DateTimeFormat('cs-CZ', {
+
+    day:'2-digit',
+
+    month:'2-digit',
+
+    year:'numeric',
+
+    hour:'2-digit',
+
+    minute:'2-digit',
+
+    timeZone:'Europe/Prague'
+
+  }).format(new Date(value));
+
+}
+
+// PAMĚŤ UŽIVATELE
 
 async function loadMemories() {
 
@@ -196,7 +251,7 @@ async function loadMemories() {
 
   if (error) {
 
-    status('Chyba načítání: ' + error.message);
+    status('Chyba načítání paměti: ' + error.message);
 
     return;
 
@@ -230,6 +285,210 @@ async function loadMemories() {
 
 }
 
+// ZOBRAZENÍ ZPRÁV
+
+function addChatMessage(role, text, createdAt = new Date().toISOString()) {
+
+  const p = document.createElement('p');
+
+  p.className = 'chat-message ' +
+
+    (role === 'user' ? 'chat-user' : 'chat-atlas');
+
+  const content = document.createElement('span');
+
+  content.textContent =
+
+    (role === 'user' ? 'Ty: ' : 'ATLAS: ') + text;
+
+  const time = document.createElement('small');
+
+  time.className = 'message-time';
+
+  time.textContent = formatDateTime(createdAt);
+
+  p.appendChild(content);
+
+  p.appendChild(time);
+
+  $('chat-messages').appendChild(p);
+
+  $('chat-messages').scrollTop = $('chat-messages').scrollHeight;
+
+}
+
+function clearChat() {
+
+  $('chat-messages').innerHTML = '';
+
+}
+
+// VYTVOŘENÍ NOVÉHO ROZHOVORU
+
+async function createConversation() {
+
+  const { data: { user }, error: userError } = await db.auth.getUser();
+
+  if (userError || !user) {
+
+    throw new Error('Uživatel není přihlášen.');
+
+  }
+
+  const { data, error } = await db
+
+    .from('conversations')
+
+    .insert({
+
+      user_id: user.id,
+
+      title: 'Nový rozhovor'
+
+    })
+
+    .select('id,title,updated_at')
+
+    .single();
+
+  if (error) {
+
+    throw new Error('Nepodařilo se vytvořit rozhovor: ' + error.message);
+
+  }
+
+  currentConversationId = data.id;
+
+  clearChat();
+
+  $('conversation-title').textContent = data.title;
+
+  addChatMessage(
+
+    'assistant',
+
+    'Ahoj, jsem ATLAS. Co dneska potřebuješ?'
+
+  );
+
+  return data;
+
+}
+
+// NAČTENÍ HISTORIE ROZHOVORU
+
+async function loadConversation(conversationId) {
+
+  const { data: conversation, error: conversationError } = await db
+
+    .from('conversations')
+
+    .select('id,title,updated_at')
+
+    .eq('id', conversationId)
+
+    .single();
+
+  if (conversationError) {
+
+    throw new Error('Nepodařilo se načíst rozhovor: ' + conversationError.message);
+
+  }
+
+  const { data: messages, error: messagesError } = await db
+
+    .from('messages')
+
+    .select('id,role,content,created_at')
+
+    .eq('conversation_id', conversationId)
+
+    .order('created_at', { ascending:true });
+
+  if (messagesError) {
+
+    throw new Error('Nepodařilo se načíst historii: ' + messagesError.message);
+
+  }
+
+  currentConversationId = conversation.id;
+
+  $('conversation-title').textContent =
+
+    conversation.title || 'Nový rozhovor';
+
+  clearChat();
+
+  if (!messages.length) {
+
+    addChatMessage(
+
+      'assistant',
+
+      'Ahoj, jsem ATLAS. Co dneska potřebuješ?'
+
+    );
+
+  } else {
+
+    messages.forEach(item => {
+
+      addChatMessage(item.role, item.content, item.created_at);
+
+    });
+
+  }
+
+}
+
+// OBNOVENÍ POSLEDNÍHO ROZHOVORU
+
+async function loadOrCreateLatestConversation() {
+
+  $('conversation-title').textContent = 'Načítám rozhovor...';
+
+  const { data: { user }, error: userError } = await db.auth.getUser();
+
+  if (userError || !user) {
+
+    throw new Error('Nepodařilo se ověřit uživatele.');
+
+  }
+
+  const { data, error } = await db
+
+    .from('conversations')
+
+    .select('id')
+
+    .eq('user_id', user.id)
+
+    .order('updated_at', { ascending:false })
+
+    .limit(1)
+
+    .maybeSingle();
+
+  if (error) {
+
+    throw new Error('Chyba načítání rozhovorů: ' + error.message);
+
+  }
+
+  if (data) {
+
+    await loadConversation(data.id);
+
+  } else {
+
+    await createConversation();
+
+  }
+
+}
+
+// PŘIHLÁŠENÍ
+
 async function showSession(session) {
 
   const loggedIn = !!session;
@@ -238,15 +497,51 @@ async function showSession(session) {
 
   $('app').classList.toggle('hidden', !loggedIn);
 
-  if (loggedIn) {
+  if (!loggedIn) {
+
+    currentUserId = null;
+
+    currentConversationId = null;
+
+    clearChat();
+
+    $('conversation-title').textContent = '';
+
+    window.speechSynthesis?.cancel();
+
+    status('Přihlas se do ATLASu.');
+
+    return;
+
+  }
+
+  const userId = session.user.id;
+
+  if (currentUserId === userId) return;
+
+  currentUserId = userId;
+
+  currentConversationId = null;
+
+  status('Přihlášeno. Načítám ATLAS...');
+
+  try {
+
+    await Promise.all([
+
+      loadMemories(),
+
+      loadOrCreateLatestConversation()
+
+    ]);
 
     status('Přihlášeno. ATLAS je připraven.');
 
-    await loadMemories();
+  } catch (error) {
 
-  } else {
+    status('Chyba: ' + error.message);
 
-    status('Přihlas se do ATLASu.');
+    $('conversation-title').textContent = 'Rozhovor se nepodařilo načíst.';
 
   }
 
@@ -270,7 +565,9 @@ $('loginBtn').addEventListener('click', async () => {
 
   const { data, error } = await db.auth.signInWithPassword({
 
-    email, password
+    email,
+
+    password
 
   });
 
@@ -285,6 +582,36 @@ $('loginBtn').addEventListener('click', async () => {
   await showSession(data.session);
 
 });
+
+// NOVÝ ROZHOVOR
+
+$('new-chat').addEventListener('click', async () => {
+
+  if (isSending) return;
+
+  $('new-chat').disabled = true;
+
+  $('chat-status').textContent = 'Vytvářím nový rozhovor...';
+
+  try {
+
+    await createConversation();
+
+    $('chat-status').textContent = '';
+
+  } catch (error) {
+
+    $('chat-status').textContent = 'Chyba: ' + error.message;
+
+  } finally {
+
+    $('new-chat').disabled = false;
+
+  }
+
+});
+
+// UKLÁDÁNÍ VZPOMÍNEK
 
 $('saveBtn').addEventListener('click', async () => {
 
@@ -342,9 +669,13 @@ $('memories').addEventListener('click', async event => {
 
   if (!confirm('Opravdu smazat tuto vzpomínku?')) return;
 
-  const { error } = await db.from('memories')
+  const { error } = await db
 
-    .delete().eq('id', id);
+    .from('memories')
+
+    .delete()
+
+    .eq('id', id);
 
   if (error) {
 
@@ -360,43 +691,7 @@ $('memories').addEventListener('click', async event => {
 
 });
 
-$('logoutBtn').addEventListener('click', async () => {
-
-  const { error } = await db.auth.signOut();
-
-  if (error) {
-
-    status('Chyba odhlášení: ' + error.message);
-
-    return;
-
-  }
-
-  window.speechSynthesis?.cancel();
-
-  await showSession(null);
-
-});
-
-function addChatMessage(role, text) {
-
-  const p = document.createElement('p');
-
-  p.className = 'chat-message ' +
-
-    (role === 'user' ? 'chat-user' : 'chat-atlas');
-
-  p.textContent = (role === 'user' ? 'Ty: ' : 'ATLAS: ') + text;
-
-  $('chat-messages').appendChild(p);
-
-  $('chat-messages').scrollTop = $('chat-messages').scrollHeight;
-
-}
-
-/* HLASOVÝ VÝSTUP */
-
-let voiceEnabled = true;
+// HLASOVÝ VÝSTUP
 
 function speakText(text) {
 
@@ -448,7 +743,7 @@ $('voice-toggle').addEventListener('click', () => {
 
 });
 
-/* ODESÍLÁNÍ ZPRÁV */
+// ODESÍLÁNÍ ZPRÁV
 
 async function sendChatMessage(message) {
 
@@ -456,15 +751,27 @@ async function sendChatMessage(message) {
 
   const chatStatus = $('chat-status');
 
-  if (!message || send.disabled) return;
+  if (!message || isSending) return;
 
-  addChatMessage('user', message);
+  if (!currentConversationId) {
 
-  $('chat-input').value = '';
+    chatStatus.textContent = 'Nejdřív načítám rozhovor...';
+
+    return;
+
+  }
+
+  isSending = true;
 
   send.disabled = true;
 
   $('chat-mic').disabled = true;
+
+  $('new-chat').disabled = true;
+
+  addChatMessage('user', message);
+
+  $('chat-input').value = '';
 
   chatStatus.textContent = 'ATLAS přemýšlí...';
 
@@ -472,7 +779,13 @@ async function sendChatMessage(message) {
 
     const { data, error } = await db.functions.invoke('atlas-chat', {
 
-      body: { message }
+      body: {
+
+        message,
+
+        conversation_id: currentConversationId
+
+      }
 
     });
 
@@ -480,21 +793,63 @@ async function sendChatMessage(message) {
 
     if (data.error) throw new Error(data.error);
 
-    addChatMessage('atlas', data.answer);
+    addChatMessage('assistant', data.answer);
+
+    if (data.updated_at) {
+
+      // Čas poslední aktivity je uložen v databázi.
+
+    }
 
     chatStatus.textContent = '';
 
     speakText(data.answer);
 
+    // Aktualizace názvu rozhovoru po první zprávě.
+
+    const { data: conversation } = await db
+
+      .from('conversations')
+
+      .select('title')
+
+      .eq('id', currentConversationId)
+
+      .single();
+
+    if (conversation?.title) {
+
+      $('conversation-title').textContent = conversation.title;
+
+    }
+
   } catch (error) {
 
     chatStatus.textContent = 'Chyba: ' + error.message;
 
+    // Zpráva už mohla být uložena v databázi.
+
+    // Obnovíme proto skutečnou historii.
+
+    try {
+
+      await loadConversation(currentConversationId);
+
+    } catch (reloadError) {
+
+      console.error(reloadError);
+
+    }
+
   } finally {
+
+    isSending = false;
 
     send.disabled = false;
 
     $('chat-mic').disabled = false;
+
+    $('new-chat').disabled = false;
 
   }
 
@@ -508,7 +863,21 @@ $('chat-send').addEventListener('click', async () => {
 
 });
 
-/* HLASOVÝ VSTUP */
+$('chat-input').addEventListener('keydown', async event => {
+
+  if (event.key === 'Enter' && !event.shiftKey) {
+
+    event.preventDefault();
+
+    const message = $('chat-input').value.trim();
+
+    await sendChatMessage(message);
+
+  }
+
+});
+
+// HLASOVÝ VSTUP
 
 const SpeechRecognition =
 
@@ -596,7 +965,7 @@ $('chat-mic').addEventListener('click', () => {
 
     $('chat-status').textContent =
 
-      'Tento prohlížeč nepodporuje hlasové rozpoznávání. Zkus jiný prohlížeč.';
+      'Tento prohlížeč nepodporuje hlasové rozpoznávání.';
 
     return;
 
@@ -624,7 +993,27 @@ $('chat-mic').addEventListener('click', () => {
 
 });
 
-/* PŘIHLÁŠENÍ A DATABÁZE */
+// ODHLÁŠENÍ
+
+$('logoutBtn').addEventListener('click', async () => {
+
+  const { error } = await db.auth.signOut();
+
+  if (error) {
+
+    status('Chyba odhlášení: ' + error.message);
+
+    return;
+
+  }
+
+  window.speechSynthesis?.cancel();
+
+  await showSession(null);
+
+});
+
+// PŘIHLÁŠENÍ A DATABÁZE
 
 db.auth.onAuthStateChange((_event, session) => {
 
