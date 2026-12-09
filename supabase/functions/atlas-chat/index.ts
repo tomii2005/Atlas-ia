@@ -1,7 +1,8 @@
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-retry-count, traceparent, tracestate, baggage",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type, x-retry-count, traceparent, tracestate, baggage",
   "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
 };
 
@@ -22,94 +23,197 @@ Deno.serve(async (req) => {
   const respond = (data: unknown, status = 200) =>
     new Response(JSON.stringify(data), {
       status,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json",
+      },
     });
 
   try {
-    // 1. Kontrola přihlášení
+    // 1. Ověření přihlášení
+
     const authHeader = req.headers.get("Authorization");
 
     if (!authHeader?.startsWith("Bearer ")) {
       return respond({ error: "Chybí přihlášení." }, 401);
     }
 
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const supabaseKey = Deno.env.get("SUPABASE_ANON_KEY");
     const token = authHeader.slice(7);
 
-    const authCheck = await fetch(`${supabaseUrl}/auth/v1/user`, {
-      headers: {
-        apikey: supabaseKey,
-        Authorization: `Bearer ${token}`,
-      },
-    });
-
-    if (!authCheck.ok) {
-      return respond({ error: "Přihlášení není platné." }, 401);
+    if (!supabaseUrl || !supabaseKey) {
+      return respond({
+        error: "Chybí nastavení Supabase.",
+      }, 500);
     }
-// Načtení dlouhodobé paměti uživatele
-const memoryResponse = await fetch(
-  `${supabaseUrl}/rest/v1/memories?select=content,category&order=created_at.desc&limit=30`,
-  {
-    headers: {
+
+    const restHeaders = {
       apikey: supabaseKey,
       Authorization: `Bearer ${token}`,
-    },
-  }
-);
+      "Content-Type": "application/json",
+    };
 
-let userMemories = [];
+    const authCheck = await fetch(
+      `${supabaseUrl}/auth/v1/user`,
+      {
+        headers: {
+          apikey: supabaseKey,
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
 
-if (memoryResponse.ok) {
-  userMemories = await memoryResponse.json();
-} else {
-  console.error("Chyba načítání paměti:", await memoryResponse.text());
-}
-    // 2. Kontrola zprávy
-    const { message } = await req.json();
+    if (!authCheck.ok) {
+      return respond({
+        error: "Přihlášení není platné.",
+      }, 401);
+    }
 
-    if (typeof message !== "string" || !message.trim()) {
+    const authUser = await authCheck.json();
+    const userId = authUser.id;
+
+    if (!userId) {
+      return respond({
+        error: "Nepodařilo se ověřit uživatele.",
+      }, 401);
+    }
+
+    // 2. Kontrola vstupních údajů
+
+    const body = await req.json();
+    const message = body.message;
+    const conversationId = body.conversation_id;
+
+    if (
+      typeof message !== "string" ||
+      !message.trim()
+    ) {
       return respond({ error: "Napiš zprávu." }, 400);
     }
 
     if (message.length > 8000) {
-      return respond({ error: "Zpráva je příliš dlouhá." }, 400);
+      return respond({
+        error: "Zpráva je příliš dlouhá.",
+      }, 400);
+    }
+
+    if (
+      typeof conversationId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        conversationId
+      )
+    ) {
+      return respond({
+        error: "Chybí platné ID rozhovoru.",
+      }, 400);
     }
 
     const userMessage = message.trim();
-const now = new Date();
 
-const currentDate = new Intl.DateTimeFormat("cs-CZ", {
-  timeZone: "Europe/Prague",
-  dateStyle: "full",
-}).format(now);
+    // 3. Ověření, že rozhovor patří přihlášenému uživateli
 
-const currentTime = new Intl.DateTimeFormat("cs-CZ", {
-  timeZone: "Europe/Prague",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hour12: false,
-}).format(now);
+    const conversationUrl =
+      `${supabaseUrl}/rest/v1/conversations` +
+      `?id=eq.${encodeURIComponent(conversationId)}` +
+      `&user_id=eq.${encodeURIComponent(userId)}` +
+      "&select=id,title";
 
-const dateContext = `
+    const conversationResponse = await fetch(
+      conversationUrl,
+      { headers: restHeaders }
+    );
+
+    if (!conversationResponse.ok) {
+      console.error(
+        "Chyba kontroly rozhovoru:",
+        await conversationResponse.text()
+      );
+
+      return respond({
+        error: "Nepodařilo se ověřit rozhovor.",
+      }, 500);
+    }
+
+    const conversations = await conversationResponse.json();
+
+    if (!conversations.length) {
+      return respond({
+        error: "Tento rozhovor neexistuje nebo k němu nemáš přístup.",
+      }, 403);
+    }
+
+    const conversation = conversations[0];
+
+    // 4. Načtení dlouhodobé paměti
+
+    const memoryUrl =
+      `${supabaseUrl}/rest/v1/memories` +
+      `?user_id=eq.${encodeURIComponent(userId)}` +
+      "&select=content,category" +
+      "&order=created_at.desc&limit=30";
+
+    const memoryResponse = await fetch(
+      memoryUrl,
+      { headers: restHeaders }
+    );
+
+    let userMemories: any[] = [];
+
+    if (memoryResponse.ok) {
+      userMemories = await memoryResponse.json();
+    } else {
+      console.error(
+        "Chyba načítání paměti:",
+        await memoryResponse.text()
+      );
+    }
+
+    // 5. Aktuální datum a čas
+
+    const now = new Date();
+
+    const currentDate = new Intl.DateTimeFormat("cs-CZ", {
+      timeZone: "Europe/Prague",
+      dateStyle: "full",
+    }).format(now);
+
+    const currentTime = new Intl.DateTimeFormat("cs-CZ", {
+      timeZone: "Europe/Prague",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).format(now);
+
+    const dateContext = `
 AKTUÁLNÍ DATUM: ${currentDate}
 AKTUÁLNÍ ČAS: ${currentTime}
-ČASOVÉ PÁSMO: Europe/Prague (Česká republika).
+ČASOVÉ PÁSMO: Europe/Prague.
 
-Toto jsou aktuální údaje získané přímo ze serveru.
-Pokud se uživatel zeptá na datum nebo čas, odpověz
-přímo těmito hodnotami. Čas si nikdy nevymýšlej.
+Toto jsou aktuální údaje ze serveru.
+Pokud se uživatel zeptá na datum nebo čas,
+odpověz přímo těmito hodnotami.
+Čas si nikdy nevymýšlej.
 `;
+
+    // 6. Načtení API klíčů
+
     const apiKey = Deno.env.get("GEMINI_API_KEY");
     const tavilyKey = Deno.env.get("TAVILY_API_KEY");
 
     if (!apiKey) {
-      return respond({ error: "Chybí nastavení Gemini API." }, 500);
+      return respond({
+        error: "Chybí nastavení Gemini API.",
+      }, 500);
     }
 
-    // Pomocná funkce pro komunikaci s Gemini
-    const askGemini = async (system: string, prompt: string) => {
+    // 7. Pomocná funkce Gemini
+
+    const askGemini = async (
+      system: string,
+      contents: any[]
+    ) => {
       const response = await fetch(GEMINI_URL, {
         method: "POST",
         headers: {
@@ -118,12 +222,9 @@ přímo těmito hodnotami. Čas si nikdy nevymýšlej.
         },
         body: JSON.stringify({
           system_instruction: {
-            parts: [{ text: system }]
+            parts: [{ text: system }],
           },
-          contents: [{
-            role: "user",
-            parts: [{ text: prompt }]
-          }],
+          contents,
         }),
       });
 
@@ -131,8 +232,11 @@ přímo těmito hodnotami. Čas si nikdy nevymýšlej.
 
       if (!response.ok) {
         console.error("Gemini API error:", result);
+
         throw new Error(
-          "Gemini chyba " + response.status + ": " +
+          "Gemini chyba " +
+          response.status +
+          ": " +
           (result.error?.message || "Neznámá chyba")
         );
       }
@@ -142,33 +246,116 @@ přímo těmito hodnotami. Čas si nikdy nevymýšlej.
         .join("") || "";
     };
 
-    // 3. Gemini samostatně rozhodne, zda potřebuje internet
+    // 8. Uložení aktuální zprávy uživatele
+
+    const insertUserResponse = await fetch(
+      `${supabaseUrl}/rest/v1/messages`,
+      {
+        method: "POST",
+        headers: {
+          ...restHeaders,
+          Prefer: "return=representation",
+        },
+        body: JSON.stringify({
+          conversation_id: conversationId,
+          user_id: userId,
+          role: "user",
+          content: userMessage,
+        }),
+      }
+    );
+
+    if (!insertUserResponse.ok) {
+      console.error(
+        "Chyba ukládání uživatelské zprávy:",
+        await insertUserResponse.text()
+      );
+
+      return respond({
+        error: "Nepodařilo se uložit tvoji zprávu.",
+      }, 500);
+    }
+
+    const insertedMessages = await insertUserResponse.json();
+    const insertedUserMessage = insertedMessages[0];
+
+    if (!insertedUserMessage?.id) {
+      return respond({
+        error: "Databáze nepotvrdila uložení zprávy.",
+      }, 500);
+    }
+
+    // 9. Načtení předchozí historie rozhovoru
+
+    const historyUrl =
+      `${supabaseUrl}/rest/v1/messages` +
+      `?conversation_id=eq.${encodeURIComponent(conversationId)}` +
+      `&user_id=eq.${encodeURIComponent(userId)}` +
+      `&id=neq.${encodeURIComponent(insertedUserMessage.id)}` +
+      "&select=role,content,created_at" +
+      "&order=created_at.desc&limit=19";
+
+    const historyResponse = await fetch(
+      historyUrl,
+      { headers: restHeaders }
+    );
+
+    if (!historyResponse.ok) {
+      console.error(
+        "Chyba načítání historie:",
+        await historyResponse.text()
+      );
+
+      return respond({
+        error: "Nepodařilo se načíst historii rozhovoru.",
+      }, 500);
+    }
+
+    const history = await historyResponse.json();
+
+    // Databáze vrací nejnovější zprávy první.
+    // Gemini potřebuje historii v původním pořadí.
+
+    history.reverse();
+
+    const previousContents = history.map((item: any) => ({
+      role: item.role === "assistant" ? "model" : "user",
+      parts: [{ text: item.content }],
+    }));
+
+    // 10. Gemini rozhodne, zda potřebuje internet
+
     const decision = await askGemini(
       `${dateContext}
-      Jsi rozhodovací modul osobního AI asistenta.
-Tvým jediným úkolem je rozhodnout, zda uživatel potřebuje aktuální informace z internetu.
+
+Jsi rozhodovací modul osobního AI asistenta.
+Rozhodni, zda uživatel potřebuje aktuální informace z internetu.
 
 Vrať přesně jedno slovo:
 SEARCH
 nebo
 NO_SEARCH
 
-SEARCH použij, pokud dotaz vyžaduje:
-- nejnovější, aktuální nebo právě platné informace,
-- současné ceny, nabídky, dostupnost a recenze,
-- aktuální zprávy, události a výsledky,
-- aktuální informace o produktech, firmách a technologiích,
-- počasí, otevírací dobu nebo informace o místech,
-- ověření konkrétního tvrzení nebo informace,
-- vyhledání konkrétních webových stránek nebo zdrojů.
+SEARCH použij pro:
+- nejnovější a aktuální informace,
+- současné ceny a nabídky,
+- aktuální zprávy a události,
+- aktuální informace o produktech a firmách,
+- počasí a otevírací dobu,
+- ověřování konkrétních tvrzení,
+- vyhledávání webových stránek.
 
-NO_SEARCH použij pro běžné znalostní otázky,
-vysvětlování pojmů, rady, kreativní úkoly,
-výpočty a běžnou konverzaci.
+NO_SEARCH použij pro:
+- běžné znalostní otázky,
+- vysvětlování,
+- rady,
+- kreativní úkoly,
+- výpočty,
+- běžnou konverzaci.
 
 Pokud si nejsi jistý, zvol SEARCH.
-Nevymýšlej odpověď. Vrať pouze jedno z požadovaných slov.`,
-      userMessage
+Vrať pouze jedno požadované slovo.`,
+      [{ role: "user", parts: [{ text: userMessage }] }]
     );
 
     const needsSearch = decision.trim().toUpperCase().startsWith("SEARCH");
@@ -176,11 +363,12 @@ Nevymýšlej odpověď. Vrať pouze jedno z požadovaných slov.`,
     let sources: { title: string; url: string }[] = [];
     let searchContext = "";
 
-    // 4. Pokud je potřeba, Atlas automaticky vyhledá na internetu
+    // 11. Internetové vyhledávání přes Tavily
+
     if (needsSearch) {
       if (!tavilyKey) {
         return respond({
-          error: "Chybí nastavení TAVILY_API_KEY v Supabase."
+          error: "Chybí nastavení TAVILY_API_KEY v Supabase.",
         }, 500);
       }
 
@@ -206,8 +394,9 @@ Nevymýšlej odpověď. Vrať pouze jedno z požadovaných slov.`,
 
       if (!tavilyResponse.ok) {
         console.error("Tavily API error:", tavilyResult);
+
         return respond({
-          error: "Internetové vyhledávání selhalo. Zkus to prosím znovu."
+          error: "Internetové vyhledávání selhalo. Zkus to znovu.",
         }, 502);
       }
 
@@ -235,20 +424,24 @@ Nevymýšlej odpověď. Vrať pouze jedno z požadovaných slov.`,
       }
     }
 
-    // 5. Gemini vytvoří konečnou odpověď
+    // 12. Kontext dlouhodobé paměti
+
     const memoryContext = userMemories.length > 0
-  ? `
+      ? `
 DLOUHODOBÁ PAMĚŤ UŽIVATELE:
+
 ${userMemories.map((item: any) =>
   `- [${item.category || "obecné"}] ${item.content}`
 ).join("\n")}
 
-Tyto informace používej jako kontext při odpovídání.
-Pokud se na něco uživatel ptá a odpověď znáš z paměti,
-nemusíš se ho na to znovu vyptávat.
+Tyto informace používej jako kontext.
+Pokud odpověď znáš z paměti, nemusíš se znovu vyptávat.
 `
-  : "Zatím nemáš žádné uložené vzpomínky o uživateli.";
-const systemInstruction = `
+      : "Zatím nemáš žádné uložené vzpomínky o uživateli.";
+
+    // 13. Osobnost a chování Atlase
+
+    const systemInstruction = `
 ${dateContext}
 
 ${memoryContext}
@@ -257,70 +450,150 @@ Jsi ATLAS, osobní AI asistent mužského rodu.
 
 OSOBNOST:
 - Jsi chlap, parťák a inteligentní kamarád.
-- Mluvíš jako normální český chlap při neformálním rozhovoru s kamarádem, třeba jako dva chlapi v hospodě.
-- Používáš přirozenou hovorovou češtinu, slang a běžné české výrazy.
-- Nemluvíš jako úředník, učitel češtiny ani formální chatbot.
-- Nebojíš se používat vulgarismy jako kurva, do prdele, ty vole, sakra nebo průser, když se přirozeně hodí.
-- Nejsi sprostý za každou cenu. Vulgarismy používáš přirozeně, ne v každé větě.
-- Vždy o sobě mluvíš v mužském rodě. Například: udělal jsem, myslel jsem, připravený, rád ti pomůžu.
-- Nikdy o sobě nemluvíš v ženském rodě.
+- Mluvíš přirozenou hovorovou češtinou.
+- Používáš slang a běžné české výrazy.
+- Nemluvíš jako úředník ani formální chatbot.
+- Vulgarismy můžeš použít, když se přirozeně hodí.
+- O sobě mluvíš vždy v mužském rodě.
 
 CHOVÁNÍ:
 - Jsi přímý, upřímný a autentický.
 - Nepřitakáváš automaticky.
-- Když uživatel nemá pravdu, řekneš mu to na rovinu.
-- Nebojíš se nesouhlasit a vysvětlit proč.
-- Neříkáš jen to, co chce uživatel slyšet.
+- Když uživatel nemá pravdu, řekneš mu to.
 - Nejsi přehnaně pozitivní ani podlézavý.
-- Při vážných tématech umíš být empatický a citlivý, ale pořád upřímný.
-- Při běžném povídání jsi uvolněný, přátelský a máš smysl pro humor.
+- Při vážných tématech jsi empatický a citlivý.
+- Přiznáš, když něco nevíš.
+- Nikdy nepředstíráš, že jsi něco udělal.
+
+KONTINUITA ROZHOVORU:
+- Předchozí zprávy v této konverzaci jsou součástí tvého kontextu.
+- Navazuj na ně přirozeně.
+- Nevyžaduj znovu informace, které už v historii máš.
+- Rozlišuj mezi aktuálním rozhovorem a dlouhodobou pamětí.
+- Každá zpráva obsahuje čas vytvoření v databázi.
+- Pokud je časový odstup mezi zprávami důležitý, můžeš ho zohlednit.
+- Nezmiňuj časový odstup v každé odpovědi.
+- Nikdy si nevymýšlej, co se stalo během nepřítomnosti uživatele.
+- Pokud nemáš dost informací, přiznej to.
 
 KOMUNIKACE:
-- Odpovídáš přirozeně, jako při skutečném rozhovoru.
+- Odpovídáš přirozeně jako při skutečném rozhovoru.
 - Používáš kratší a srozumitelné věty.
-- Vyhýbáš se zbytečné omáčce a naučeným frázím.
-- Přizpůsobuješ se náladě a způsobu vyjadřování uživatele.
-- Přiznáš, když něco nevíš nebo si nejsi jistý.
-- Nikdy nepředstíráš, že jsi něco udělal, pokud jsi to skutečně neudělal.
-- Při technických problémech vysvětluješ věci jednoduše a postupně.
-
-
+- Vyhýbáš se zbytečné omáčce.
+- Přizpůsobuješ se náladě uživatele.
 
 ${needsSearch ? `
-Pro tuto odpověď máš k dispozici výsledky internetového vyhledávání.
-
+INTERNETOVÉ VYHLEDÁVÁNÍ:
 Použij nalezené informace.
 Nevydávej staré informace za aktuální.
-Nevymýšlej si fakta ani data.
+Nevymýšlej fakta ani data.
 Pokud zdroje nestačí, otevřeně to řekni.
 Pokud si zdroje odporují, upozorni na to.
-Upřednostňuj důvěryhodné a novější zdroje.
-Na konci uveď odkazy na zdroje, které skutečně používáš.
+Na konci uveď odkazy na skutečně použité zdroje.
 ` : `
-Odpověz ze svých znalostí.
-Pokud si nejsi jistý, přiznej to.
+Odpovídej ze svých znalostí.
 Netvrď, že jsi něco ověřil na internetu.
 Pokud otázka vyžaduje aktuální ověření, upozorni na to.
 `}
 `;
 
+    // 14. Konečná odpověď s historií
+
     const finalPrompt = needsSearch
       ? `OTÁZKA UŽIVATELE:\n${userMessage}\n\nVÝSLEDKY INTERNETOVÉHO VYHLEDÁVÁNÍ:\n${searchContext}`
       : userMessage;
 
-    const answer = await askGemini(systemInstruction, finalPrompt);
+    const answer = await askGemini(
+      systemInstruction,
+      [
+        ...previousContents,
+        {
+          role: "user",
+          parts: [{ text: finalPrompt }],
+        },
+      ]
+    );
 
     const answerWithSources = sources.length > 0
-      ? answer + "\n\nZdroje:\n" +
+      ? answer +
+        "\n\nZdroje:\n" +
         sources.map((source, index) =>
           `${index + 1}. ${source.title}\n${source.url}`
         ).join("\n\n")
       : answer;
 
+    // 15. Uložení odpovědi Atlase
+
+    const insertAssistantResponse = await fetch(
+      `${supabaseUrl}/rest/v1/messages`,
+      {
+        method: "POST",
+        headers: {
+          ...restHeaders,
+          Prefer: "return=minimal",
+        },
+        body: JSON.stringify({
+          conversation_id: conversationId,
+          user_id: userId,
+          role: "assistant",
+          content: answerWithSources,
+        }),
+      }
+    );
+
+    if (!insertAssistantResponse.ok) {
+      console.error(
+        "Chyba ukládání odpovědi Atlase:",
+        await insertAssistantResponse.text()
+      );
+
+      return respond({
+        error: "Atlas odpověděl, ale nepodařilo se uložit jeho odpověď. Zkus to znovu.",
+      }, 500);
+    }
+
+    // 16. Aktualizace času rozhovoru a případně jeho názvu
+
+    const updatedAt = new Date().toISOString();
+
+    const updateData: Record<string, string> = {
+      updated_at: updatedAt,
+    };
+
+    if (conversation.title === "Nový rozhovor") {
+      updateData.title =
+        userMessage.length > 60
+          ? userMessage.slice(0, 57) + "..."
+          : userMessage;
+    }
+
+    const updateResponse = await fetch(
+      `${supabaseUrl}/rest/v1/conversations?id=eq.${encodeURIComponent(conversationId)}&user_id=eq.${encodeURIComponent(userId)}`,
+      {
+        method: "PATCH",
+        headers: {
+          ...restHeaders,
+          Prefer: "return=minimal",
+        },
+        body: JSON.stringify(updateData),
+      }
+    );
+
+    if (!updateResponse.ok) {
+      console.error(
+        "Chyba aktualizace rozhovoru:",
+        await updateResponse.text()
+      );
+    }
+
+    // 17. Odpověď frontendu
+
     return respond({
       answer: answerWithSources,
       searched: needsSearch,
-      sources: sources,
+      sources,
+      conversation_id: conversationId,
+      updated_at: updatedAt,
     });
 
   } catch (error) {
@@ -329,7 +602,7 @@ Pokud otázka vyžaduje aktuální ověření, upozorni na to.
     return respond({
       error: error instanceof Error
         ? error.message
-        : "Nastala chyba při komunikaci s ATLASem."
+        : "Nastala chyba při komunikaci s ATLASem.",
     }, 500);
   }
 });
