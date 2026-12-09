@@ -58,6 +58,10 @@ button:disabled{opacity:.5}
 
 #chat-status{color:#a9c7ee;min-height:22px}
 
+.chat-controls{display:flex;gap:8px;flex-wrap:wrap}
+
+#chat-mic.listening{background:#c64e5a}
+
 </style>
 
 </head>
@@ -130,7 +134,15 @@ button:disabled{opacity:.5}
 
 <textarea id="chat-input" placeholder="Napiš zprávu..."></textarea>
 
+<div class="chat-controls">
+
 <button id="chat-send">Odeslat</button>
+
+<button id="chat-mic" class="secondary">🎙️ Mikrofon</button>
+
+<button id="voice-toggle">🔊 Hlas zapnutý</button>
+
+</div>
 
 <p id="chat-status"></p>
 
@@ -360,6 +372,8 @@ $('logoutBtn').addEventListener('click', async () => {
 
   }
 
+  window.speechSynthesis?.cancel();
+
   await showSession(null);
 
 });
@@ -380,23 +394,77 @@ function addChatMessage(role, text) {
 
 }
 
-$('chat-send').addEventListener('click', async () => {
+/* HLASOVÝ VÝSTUP */
 
-  const input = $('chat-input');
+let voiceEnabled = true;
+
+function speakText(text) {
+
+  if (!voiceEnabled || !('speechSynthesis' in window)) return;
+
+  window.speechSynthesis.cancel();
+
+  const utterance = new SpeechSynthesisUtterance(text);
+
+  utterance.lang = 'cs-CZ';
+
+  utterance.rate = 1;
+
+  utterance.pitch = 1;
+
+  const voices = window.speechSynthesis.getVoices();
+
+  const czechVoice = voices.find(voice =>
+
+    voice.lang.toLowerCase().startsWith('cs')
+
+  );
+
+  if (czechVoice) {
+
+    utterance.voice = czechVoice;
+
+  }
+
+  window.speechSynthesis.speak(utterance);
+
+}
+
+$('voice-toggle').addEventListener('click', () => {
+
+  voiceEnabled = !voiceEnabled;
+
+  $('voice-toggle').textContent = voiceEnabled
+
+    ? '🔊 Hlas zapnutý'
+
+    : '🔇 Hlas vypnutý';
+
+  if (!voiceEnabled && 'speechSynthesis' in window) {
+
+    window.speechSynthesis.cancel();
+
+  }
+
+});
+
+/* ODESÍLÁNÍ ZPRÁV */
+
+async function sendChatMessage(message) {
 
   const send = $('chat-send');
 
   const chatStatus = $('chat-status');
 
-  const message = input.value.trim();
-
-  if (!message) return;
+  if (!message || send.disabled) return;
 
   addChatMessage('user', message);
 
-  input.value = '';
+  $('chat-input').value = '';
 
   send.disabled = true;
+
+  $('chat-mic').disabled = true;
 
   chatStatus.textContent = 'ATLAS přemýšlí...';
 
@@ -416,6 +484,8 @@ $('chat-send').addEventListener('click', async () => {
 
     chatStatus.textContent = '';
 
+    speakText(data.answer);
+
   } catch (error) {
 
     chatStatus.textContent = 'Chyba: ' + error.message;
@@ -424,9 +494,137 @@ $('chat-send').addEventListener('click', async () => {
 
     send.disabled = false;
 
+    $('chat-mic').disabled = false;
+
+  }
+
+}
+
+$('chat-send').addEventListener('click', async () => {
+
+  const message = $('chat-input').value.trim();
+
+  await sendChatMessage(message);
+
+});
+
+/* HLASOVÝ VSTUP */
+
+const SpeechRecognition =
+
+  window.SpeechRecognition || window.webkitSpeechRecognition;
+
+let recognition = null;
+
+let isListening = false;
+
+if (SpeechRecognition) {
+
+  recognition = new SpeechRecognition();
+
+  recognition.lang = 'cs-CZ';
+
+  recognition.continuous = false;
+
+  recognition.interimResults = false;
+
+  recognition.maxAlternatives = 1;
+
+  recognition.onstart = () => {
+
+    isListening = true;
+
+    $('chat-mic').classList.add('listening');
+
+    $('chat-mic').textContent = '🔴 Poslouchám...';
+
+    $('chat-status').textContent = 'Mluv na ATLAS...';
+
+  };
+
+  recognition.onresult = async event => {
+
+    const transcript = event.results[0][0].transcript.trim();
+
+    if (transcript) {
+
+      $('chat-input').value = transcript;
+
+      $('chat-status').textContent = 'Rozpoznáno: ' + transcript;
+
+      await sendChatMessage(transcript);
+
+    }
+
+  };
+
+  recognition.onerror = event => {
+
+    const messages = {
+
+      'not-allowed': 'Povol přístup k mikrofonu v prohlížeči.',
+
+      'no-speech': 'Neslyšel jsem žádnou řeč. Zkus to znovu.',
+
+      'network': 'Rozpoznávání řeči má problém se sítí.',
+
+      'audio-capture': 'Mikrofon se nepodařilo otevřít.'
+
+    };
+
+    $('chat-status').textContent =
+
+      messages[event.error] || 'Chyba mikrofonu: ' + event.error;
+
+  };
+
+  recognition.onend = () => {
+
+    isListening = false;
+
+    $('chat-mic').classList.remove('listening');
+
+    $('chat-mic').textContent = '🎙️ Mikrofon';
+
+  };
+
+}
+
+$('chat-mic').addEventListener('click', () => {
+
+  if (!recognition) {
+
+    $('chat-status').textContent =
+
+      'Tento prohlížeč nepodporuje hlasové rozpoznávání. Zkus jiný prohlížeč.';
+
+    return;
+
+  }
+
+  if (isListening) {
+
+    recognition.stop();
+
+    return;
+
+  }
+
+  try {
+
+    recognition.start();
+
+  } catch (error) {
+
+    $('chat-status').textContent =
+
+      'Mikrofon se nepodařilo spustit. Zkus to znovu.';
+
   }
 
 });
+
+/* PŘIHLÁŠENÍ A DATABÁZE */
 
 db.auth.onAuthStateChange((_event, session) => {
 
