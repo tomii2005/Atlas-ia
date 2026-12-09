@@ -111,7 +111,7 @@ Deno.serve(async (req) => {
 
     const userMessage = message.trim();
 
-    // 3. Ověření, že rozhovor patří přihlášenému uživateli
+    // 3. Ověření vlastnictví rozhovoru
 
     const conversationUrl =
       `${supabaseUrl}/rest/v1/conversations` +
@@ -285,7 +285,7 @@ odpověz přímo těmito hodnotami.
       }, 500);
     }
 
-    // 9. Načtení předchozí historie rozhovoru
+    // 9. Načtení předchozí historie
 
     const historyUrl =
       `${supabaseUrl}/rest/v1/messages` +
@@ -313,9 +313,6 @@ odpověz přímo těmito hodnotami.
 
     const history = await historyResponse.json();
 
-    // Databáze vrací nejnovější zprávy první.
-    // Gemini potřebuje historii v původním pořadí.
-
     history.reverse();
 
     const previousContents = history.map((item: any) => ({
@@ -323,42 +320,26 @@ odpověz přímo těmito hodnotami.
       parts: [{ text: item.content }],
     }));
 
-    // 10. Gemini rozhodne, zda potřebuje internet
+    // 10. Rychlé lokální rozhodování o vyhledávání
 
-    const decision = await askGemini(
-      `${dateContext}
+    const searchPattern =
+      /\b(vyhledej|vyhledat|najdi|najít|ověř|ověřit|zjisti|zjistit|aktuální|nejnovější|dnes|včera|zítra|teď|nyní|momentálně|současný|současná|současné|cena|ceny|kolik stojí|dostupnost|skladem|koupit|objednat|otevírací doba|počasí|předpověď|kurz|kurzy|výsledky|zprávy|novinky|aktualizace|verze|jízdní řád|rezervace)\b/i;
 
-Jsi rozhodovací modul osobního AI asistenta.
-Rozhodni, zda uživatel potřebuje aktuální informace z internetu.
+    const needsSearch = searchPattern.test(userMessage);
 
-Vrať přesně jedno slovo:
-SEARCH
-nebo
-NO_SEARCH
+    // Rozpoznání krátkého navazujícího dotazu
 
-SEARCH použij pro:
-- nejnovější a aktuální informace,
-- současné ceny a nabídky,
-- aktuální zprávy a události,
-- aktuální informace o produktech a firmách,
-- počasí a otevírací dobu,
-- ověřování konkrétních tvrzení,
-- vyhledávání webových stránek.
+    const previousUserMessage = [...history]
+      .reverse()
+      .find((item: any) => item.role === "user")?.content || "";
 
-NO_SEARCH použij pro:
-- běžné znalostní otázky,
-- vysvětlování,
-- rady,
-- kreativní úkoly,
-- výpočty,
-- běžnou konverzaci.
+    const isFollowUp =
+      userMessage.length < 120 &&
+      /\b(a kolik|kolik stojí|jaká je cena|a cena|a kdy|a kde|a jak|a co|ještě|tam|ten|ta|to|oni|ona|on)\b/i.test(userMessage);
 
-Pokud si nejsi jistý, zvol SEARCH.
-Vrať pouze jedno požadované slovo.`,
-      [{ role: "user", parts: [{ text: userMessage }] }]
-    );
-
-    const needsSearch = decision.trim().toUpperCase().startsWith("SEARCH");
+    const searchQuery = isFollowUp && previousUserMessage
+      ? `${previousUserMessage}\n${userMessage}`
+      : userMessage;
 
     let sources: { title: string; url: string }[] = [];
     let searchContext = "";
@@ -381,7 +362,7 @@ Vrať pouze jedno požadované slovo.`,
           },
           body: JSON.stringify({
             api_key: tavilyKey,
-            query: userMessage,
+            query: searchQuery,
             search_depth: "basic",
             max_results: 5,
             include_answer: false,
@@ -552,7 +533,7 @@ Pokud otázka vyžaduje aktuální ověření, upozorni na to.
       }, 500);
     }
 
-    // 16. Aktualizace času rozhovoru a případně jeho názvu
+    // 16. Aktualizace času rozhovoru a případně názvu
 
     const updatedAt = new Date().toISOString();
 
