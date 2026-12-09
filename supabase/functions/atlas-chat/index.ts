@@ -225,6 +225,10 @@ odpověz přímo těmito hodnotami.
             parts: [{ text: system }],
           },
           contents,
+          generationConfig: {
+            temperature: 0.7,
+            maxOutputTokens: 1800,
+          },
         }),
       });
 
@@ -239,6 +243,10 @@ odpověz přímo těmito hodnotami.
           ": " +
           (result.error?.message || "Neznámá chyba")
         );
+      }
+
+      if (result.candidates?.[0]?.finishReason === "SAFETY") {
+        return "Tuhle odpověď nemohu bezpečně poskytnout.";
       }
 
       return result.candidates?.[0]?.content?.parts
@@ -312,7 +320,6 @@ odpověz přímo těmito hodnotami.
     }
 
     const history = await historyResponse.json();
-
     history.reverse();
 
     const previousContents = history.map((item: any) => ({
@@ -320,22 +327,41 @@ odpověz přímo těmito hodnotami.
       parts: [{ text: item.content }],
     }));
 
-    // 10. Rychlé lokální rozhodování o vyhledávání
+    // 10. Normalizace českého textu
+
+    const normalizeText = (text: string) =>
+      text
+        .normalize("NFD")
+        .replace(/\p{Diacritic}/gu, "")
+        .toLowerCase();
+
+    const normalizedMessage = normalizeText(userMessage);
+
+    // 11. Inteligentnější rozpoznávání vyhledávání
 
     const searchPattern =
-      /\b(vyhledej|vyhledat|najdi|najít|ověř|ověřit|zjisti|zjistit|aktuální|nejnovější|dnes|včera|zítra|teď|nyní|momentálně|současný|současná|současné|cena|ceny|kolik stojí|dostupnost|skladem|koupit|objednat|otevírací doba|počasí|předpověď|kurz|kurzy|výsledky|zprávy|novinky|aktualizace|verze|jízdní řád|rezervace)\b/i;
+      /(^|[^a-z0-9])(vyhledej|vyhledat|najdi|najit|over|overit|zjisti|zjistit|aktualni|nejnovejsi|dnes|vcera|zitra|ted|nyni|momentálne|momentálne|soucasny|soucasna|soucasne|cena|ceny|kolik stoji|dostupnost|skladem|koupit|objednat|oteviraci doba|pocasi|predpoved|kurz|kurzy|vysledky|zpravy|novinky|aktualizace|verze|jizdni rad|rezervace)(?=$|[^a-z0-9])/i;
 
-    const needsSearch = searchPattern.test(userMessage);
+    const searchIntentPattern =
+      /\b(what is happening|latest|current|today|weather|price|news)\b/i;
 
-    // Rozpoznání krátkého navazujícího dotazu
+    const needsSearch =
+      searchPattern.test(normalizedMessage) ||
+      searchIntentPattern.test(normalizedMessage);
+
+    // 12. Rozpoznání navazující otázky
 
     const previousUserMessage = [...history]
       .reverse()
       .find((item: any) => item.role === "user")?.content || "";
 
+    const normalizedFollowUp = normalizeText(userMessage);
+
     const isFollowUp =
       userMessage.length < 120 &&
-      /\b(a kolik|kolik stojí|jaká je cena|a cena|a kdy|a kde|a jak|a co|ještě|tam|ten|ta|to|oni|ona|on)\b/i.test(userMessage);
+      /(^|[^a-z0-9])(a kolik|kolik stoji|jaka je cena|a cena|a kdy|a kde|a jak|a co|jeste|tam|ten|ta|to|oni|ona|on)(?=$|[^a-z0-9])/i.test(
+        normalizedFollowUp
+      );
 
     const searchQuery = isFollowUp && previousUserMessage
       ? `${previousUserMessage}\n${userMessage}`
@@ -344,7 +370,36 @@ odpověz přímo těmito hodnotami.
     let sources: { title: string; url: string }[] = [];
     let searchContext = "";
 
-    // 11. Internetové vyhledávání přes Tavily
+    // 13. Příprava kvalitnějšího vyhledávacího dotazu
+
+    let optimizedQuery = searchQuery;
+
+    const normalizedQuery = normalizeText(searchQuery);
+
+    if (
+      /\b(pocasi|teplota|predpoved|meteostanice)\b/i.test(
+        normalizedQuery
+      )
+    ) {
+      optimizedQuery =
+        `${searchQuery} aktuální počasí teplota dnes meteorologická data`;
+    } else if (
+      /\b(cena|ceny|kolik stoji|dostupnost|skladem)\b/i.test(
+        normalizedQuery
+      )
+    ) {
+      optimizedQuery =
+        `${searchQuery} aktuální cena dostupnost`;
+    } else if (
+      /\b(nejnovejsi|aktualni|dnes|zpravy|novinky)\b/i.test(
+        normalizedQuery
+      )
+    ) {
+      optimizedQuery =
+        `${searchQuery} nejnovější aktuální informace`;
+    }
+
+    // 14. Internetové vyhledávání přes Tavily
 
     if (needsSearch) {
       if (!tavilyKey) {
@@ -362,9 +417,10 @@ odpověz přímo těmito hodnotami.
           },
           body: JSON.stringify({
             api_key: tavilyKey,
-            query: searchQuery,
-            search_depth: "basic",
-            max_results: 5,
+            query: optimizedQuery,
+            search_depth: "advanced",
+            topic: "general",
+            max_results: 8,
             include_answer: false,
             include_raw_content: false,
           }),
@@ -381,31 +437,69 @@ odpověz přímo těmito hodnotami.
         }, 502);
       }
 
-      const results = tavilyResult.results || [];
+      const results = Array.isArray(tavilyResult.results)
+        ? tavilyResult.results
+        : [];
 
-      sources = results
-        .filter((item: any) => item.url)
-        .map((item: any) => ({
-          title: item.title || "Internetový zdroj",
-          url: item.url,
-        }));
+      // 15. Filtrace nekvalitních a duplicitních výsledků
 
-      searchContext = results
+      const seenUrls = new Set<string>();
+
+      const filteredResults = results
+        .filter((item: any) => {
+          if (!item.url || !item.content) return false;
+
+          try {
+            const parsedUrl = new URL(item.url);
+
+            if (
+              parsedUrl.protocol !== "https:" &&
+              parsedUrl.protocol !== "http:"
+            ) {
+              return false;
+            }
+
+            const cleanUrl =
+              parsedUrl.origin + parsedUrl.pathname;
+
+            if (seenUrls.has(cleanUrl)) return false;
+
+            seenUrls.add(cleanUrl);
+
+            return true;
+          } catch {
+            return false;
+          }
+        })
+        .sort(
+          (a: any, b: any) =>
+            (b.score || 0) - (a.score || 0)
+        )
+        .slice(0, 5);
+
+      sources = filteredResults.map((item: any) => ({
+        title: item.title || "Internetový zdroj",
+        url: item.url,
+      }));
+
+      searchContext = filteredResults
         .map((item: any, index: number) =>
           `ZDROJ ${index + 1}:\n` +
           `Název: ${item.title || "Bez názvu"}\n` +
           `Adresa: ${item.url || ""}\n` +
-          `Datum: ${item.published_date || "Neuvedeno"}\n` +
-          `Obsah: ${item.content || ""}`
+          `Datum publikace: ${item.published_date || "Neuvedeno"}\n` +
+          `Relevance vyhledávání: ${item.score ?? "Neuvedena"}\n` +
+          `Obsah: ${(item.content || "").slice(0, 5000)}`
         )
         .join("\n\n");
 
       if (!searchContext) {
-        searchContext = "Vyhledávání nevrátilo žádné výsledky.";
+        searchContext =
+          "Vyhledávání nevrátilo žádné použitelné výsledky.";
       }
     }
 
-    // 12. Kontext dlouhodobé paměti
+    // 16. Kontext dlouhodobé paměti
 
     const memoryContext = userMemories.length > 0
       ? `
@@ -420,7 +514,36 @@ Pokud odpověď znáš z paměti, nemusíš se znovu vyptávat.
 `
       : "Zatím nemáš žádné uložené vzpomínky o uživateli.";
 
-    // 13. Osobnost a chování Atlase
+    // 17. Osobnost a chování Atlase
+
+    const searchInstructions = needsSearch
+      ? `
+INTERNETOVÉ VYHLEDÁVÁNÍ:
+
+Dostal jsi výsledky internetového vyhledávání.
+
+Pravidla:
+- Používej pouze informace, které skutečně vyplývají z výsledků.
+- Nezaměňuj datum publikace článku za datum měření nebo platnosti dat.
+- U aktuálních informací vždy posuzuj jejich stáří.
+- Staré informace nikdy nevydávej za současné.
+- Nesouvisející zdroj nepoužívej.
+- Pokud zdroj neposkytuje konkrétní hodnotu, nevymýšlej si ji.
+- Pokud výsledky nestačí, otevřeně to přiznej.
+- Nikdy netvrď, že jsi navštívil stránku nebo ověřil údaj, pokud to výsledky nedokládají.
+- Odkazuj pouze na zdroje, které skutečně podporují tvoji odpověď.
+- Pokud zdroje neposkytují aktuální údaj, řekni to přímo.
+- U počasí nerozhoduj podle obecného ročního období. Potřebuješ konkrétní meteorologická data.
+- Nezaměňuj počasí v jiném městě za počasí v místě, na které se uživatel ptá.
+
+VÝSLEDKY VYHLEDÁVÁNÍ:
+${searchContext}
+`
+      : `
+Odpovídej ze svých znalostí.
+Netvrď, že jsi něco ověřil na internetu.
+Pokud otázka vyžaduje aktuální ověření, upozorni na to.
+`;
 
     const systemInstruction = `
 ${dateContext}
@@ -463,25 +586,19 @@ KOMUNIKACE:
 - Vyhýbáš se zbytečné omáčce.
 - Přizpůsobuješ se náladě uživatele.
 
-${needsSearch ? `
-INTERNETOVÉ VYHLEDÁVÁNÍ:
-Použij nalezené informace.
-Nevydávej staré informace za aktuální.
-Nevymýšlej fakta ani data.
-Pokud zdroje nestačí, otevřeně to řekni.
-Pokud si zdroje odporují, upozorni na to.
-Na konci uveď odkazy na skutečně použité zdroje.
-` : `
-Odpovídej ze svých znalostí.
-Netvrď, že jsi něco ověřil na internetu.
-Pokud otázka vyžaduje aktuální ověření, upozorni na to.
-`}
+${searchInstructions}
 `;
 
-    // 14. Konečná odpověď s historií
+    // 18. Konečná odpověď s historií
 
     const finalPrompt = needsSearch
-      ? `OTÁZKA UŽIVATELE:\n${userMessage}\n\nVÝSLEDKY INTERNETOVÉHO VYHLEDÁVÁNÍ:\n${searchContext}`
+      ? `OTÁZKA UŽIVATELE:
+${userMessage}
+
+VÝSLEDKY INTERNETOVÉHO VYHLEDÁVÁNÍ:
+${searchContext}
+
+Odpověz na otázku pouze podle ověřitelných informací výše.`
       : userMessage;
 
     const answer = await askGemini(
@@ -495,6 +612,8 @@ Pokud otázka vyžaduje aktuální ověření, upozorni na to.
       ]
     );
 
+    // 19. Připojení zdrojů
+
     const answerWithSources = sources.length > 0
       ? answer +
         "\n\nZdroje:\n" +
@@ -503,7 +622,7 @@ Pokud otázka vyžaduje aktuální ověření, upozorni na to.
         ).join("\n\n")
       : answer;
 
-    // 15. Uložení odpovědi Atlase
+    // 20. Uložení odpovědi Atlase
 
     const insertAssistantResponse = await fetch(
       `${supabaseUrl}/rest/v1/messages`,
@@ -533,7 +652,7 @@ Pokud otázka vyžaduje aktuální ověření, upozorni na to.
       }, 500);
     }
 
-    // 16. Aktualizace času rozhovoru a případně názvu
+    // 21. Aktualizace času rozhovoru a názvu
 
     const updatedAt = new Date().toISOString();
 
@@ -567,7 +686,7 @@ Pokud otázka vyžaduje aktuální ověření, upozorni na to.
       );
     }
 
-    // 17. Odpověď frontendu
+    // 22. Odpověď frontendu
 
     return respond({
       answer: answerWithSources,
