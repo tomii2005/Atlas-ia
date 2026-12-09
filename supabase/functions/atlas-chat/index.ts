@@ -60,7 +60,20 @@ Deno.serve(async (req) => {
     }
 
     const userMessage = message.trim();
+const now = new Date();
 
+const currentDateTime = new Intl.DateTimeFormat("cs-CZ", {
+  timeZone: "Europe/Prague",
+  dateStyle: "full",
+  timeStyle: "long",
+}).format(now);
+
+const dateContext = `
+AKTUÁLNÍ DATUM A ČAS:
+${currentDateTime}
+Časové pásmo: Europe/Prague.
+Toto datum a čas jsou autoritativní.
+`;
     const apiKey = Deno.env.get("GEMINI_API_KEY");
     const tavilyKey = Deno.env.get("TAVILY_API_KEY");
 
@@ -104,7 +117,8 @@ Deno.serve(async (req) => {
 
     // 3. Gemini samostatně rozhodne, zda potřebuje internet
     const decision = await askGemini(
-      `Jsi rozhodovací modul osobního AI asistenta.
+      `${dateContext}
+      Jsi rozhodovací modul osobního AI asistenta.
 Tvým jediným úkolem je rozhodnout, zda uživatel potřebuje aktuální informace z internetu.
 
 Vrať přesně jedno slovo:
@@ -196,6 +210,8 @@ Nevymýšlej odpověď. Vrať pouze jedno z požadovaných slov.`,
 
     // 5. Gemini vytvoří konečnou odpověď
     const systemInstruction = `
+${dateContext}
+
 Jsi ATLAS, osobní AI asistent.
 
 Mluvíš česky, přirozeně, klidně a přátelsky.
