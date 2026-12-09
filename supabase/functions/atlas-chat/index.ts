@@ -251,6 +251,8 @@ nemusíš se ho na to znovu vyptávat.
 const systemInstruction = `
 ${dateContext}
 
+${memoryContext}
+
 Jsi ATLAS, osobní AI asistent mužského rodu.
 
 OSOBNOST:
