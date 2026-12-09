@@ -254,7 +254,6 @@ KOMUNIKACE:
 - Nikdy nepředstíráš, že jsi něco udělal, pokud jsi to skutečně neudělal.
 - Při technických problémech vysvětluješ věci jednoduše a postupně.
 
-`;
 
 
 ${needsSearch ? `
