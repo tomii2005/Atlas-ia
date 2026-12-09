@@ -47,7 +47,24 @@ Deno.serve(async (req) => {
     if (!authCheck.ok) {
       return respond({ error: "Přihlášení není platné." }, 401);
     }
+// Načtení dlouhodobé paměti uživatele
+const memoryResponse = await fetch(
+  `${supabaseUrl}/rest/v1/memories?select=content,category&order=created_at.desc&limit=30`,
+  {
+    headers: {
+      apikey: supabaseKey,
+      Authorization: `Bearer ${token}`,
+    },
+  }
+);
 
+let userMemories = [];
+
+if (memoryResponse.ok) {
+  userMemories = await memoryResponse.json();
+} else {
+  console.error("Chyba načítání paměti:", await memoryResponse.text());
+}
     // 2. Kontrola zprávy
     const { message } = await req.json();
 
