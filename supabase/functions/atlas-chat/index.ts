@@ -62,17 +62,27 @@ Deno.serve(async (req) => {
     const userMessage = message.trim();
 const now = new Date();
 
-const currentDateTime = new Intl.DateTimeFormat("cs-CZ", {
+const currentDate = new Intl.DateTimeFormat("cs-CZ", {
   timeZone: "Europe/Prague",
   dateStyle: "full",
-  timeStyle: "long",
+}).format(now);
+
+const currentTime = new Intl.DateTimeFormat("cs-CZ", {
+  timeZone: "Europe/Prague",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
 }).format(now);
 
 const dateContext = `
-AKTUÁLNÍ DATUM A ČAS:
-${currentDateTime}
-Časové pásmo: Europe/Prague.
-Toto datum a čas jsou autoritativní.
+AKTUÁLNÍ DATUM: ${currentDate}
+AKTUÁLNÍ ČAS: ${currentTime}
+ČASOVÉ PÁSMO: Europe/Prague (Česká republika).
+
+Toto jsou aktuální údaje získané přímo ze serveru.
+Pokud se uživatel zeptá na datum nebo čas, odpověz
+přímo těmito hodnotami. Čas si nikdy nevymýšlej.
 `;
     const apiKey = Deno.env.get("GEMINI_API_KEY");
     const tavilyKey = Deno.env.get("TAVILY_API_KEY");
