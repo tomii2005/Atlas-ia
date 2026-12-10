@@ -42,19 +42,27 @@ Deno.serve(async (req) => {
     // 1. Ověření přihlášení
 
     const authHeader = req.headers.get("Authorization");
+    const incomingApiKey = req.headers.get("apikey");
 
     if (!authHeader?.startsWith("Bearer ")) {
+      console.error("AUTH ERROR: Missing Bearer token.");
       return respond({ error: "Chybí přihlášení." }, 401);
     }
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const supabaseKey =
-  req.headers.get("apikey") ||
-  Deno.env.get("SUPABASE_ANON_KEY");
 
-const token = authHeader.slice(7);
+    const supabaseKey =
+      incomingApiKey ||
+      Deno.env.get("SUPABASE_ANON_KEY");
+
+    const token = authHeader.slice(7);
 
     if (!supabaseUrl || !supabaseKey) {
+      console.error("SUPABASE CONFIG ERROR:", {
+        hasUrl: Boolean(supabaseUrl),
+        hasKey: Boolean(supabaseKey),
+      });
+
       return respond({ error: "Chybí nastavení Supabase." }, 500);
     }
 
@@ -65,24 +73,54 @@ const token = authHeader.slice(7);
     };
 
     const authCheck = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      method: "GET",
       headers: {
         apikey: supabaseKey,
         Authorization: `Bearer ${token}`,
       },
     });
 
+    // Odpověď načteme pouze jednou.
+    const authResponseText = await authCheck.text();
+
     if (!authCheck.ok) {
-      return respond({ error: "Přihlášení není platné." }, 401);
+      console.error("AUTH CHECK FAILED:", {
+        status: authCheck.status,
+        response: authResponseText.slice(0, 2000),
+        hasApiKey: Boolean(supabaseKey),
+        hasToken: Boolean(token),
+        apiKeySource: incomingApiKey ? "request" : "environment",
+      });
+
+      return respond({
+        error: "Přihlášení není platné.",
+        diagnostic: authCheck.status,
+      }, 401);
     }
 
-    const authUser = await authCheck.json();
+    let authUser: any;
+
+    try {
+      authUser = JSON.parse(authResponseText);
+    } catch {
+      console.error("AUTH RESPONSE IS NOT VALID JSON.");
+
+      return respond({
+        error: "Neplatná odpověď ověření přihlášení.",
+      }, 500);
+    }
+
     const userId = authUser?.id;
 
     if (typeof userId !== "string" || !userId) {
-      return respond({ error: "Nepodařilo se ověřit uživatele." }, 401);
+      console.error("AUTH ERROR: User ID missing.");
+
+      return respond({
+        error: "Nepodařilo se ověřit uživatele.",
+      }, 401);
     }
 
-    // 2. Bezpečné načtení a kontrola vstupních údajů
+    // 2. Bezpečné načtení vstupních údajů
 
     let body: Record<string, unknown>;
 
@@ -137,7 +175,10 @@ const token = authHeader.slice(7);
         "Chyba kontroly rozhovoru:",
         await conversationResponse.text(),
       );
-      return respond({ error: "Nepodařilo se ověřit rozhovor." }, 500);
+
+      return respond({
+        error: "Nepodařilo se ověřit rozhovor.",
+      }, 500);
     }
 
     const conversations = await conversationResponse.json();
@@ -150,7 +191,7 @@ const token = authHeader.slice(7);
 
     const conversation = conversations[0];
 
-    // 4. Načtení dlouhodobé paměti uživatele
+    // 4. Načtení dlouhodobé paměti
 
     const memoryParams = new URLSearchParams({
       user_id: `eq.${userId}`,
@@ -171,8 +212,7 @@ const token = authHeader.slice(7);
 
       if (Array.isArray(memories)) {
         userMemories = memories.filter(
-          (item: any) =>
-            typeof item.content === "string",
+          (item: any) => typeof item.content === "string",
         );
       }
     } else {
@@ -216,7 +256,9 @@ odpověz přímo těmito hodnotami.
     const tavilyKey = Deno.env.get("TAVILY_API_KEY");
 
     if (!apiKey) {
-      return respond({ error: "Chybí nastavení Gemini API." }, 500);
+      return respond({
+        error: "Chybí nastavení Gemini API.",
+      }, 500);
     }
 
     // 7. Pomocná funkce Gemini
@@ -369,7 +411,7 @@ odpověz přímo těmito hodnotami.
     // 11. Rozpoznání potřeby internetového vyhledávání
 
     const searchPattern =
-      /(^|[^a-z0-9])(vyhledej|vyhledat|najdi|najit|over|overit|zjisti|zjistit|aktualni|nejnovejsi|dnes|vcera|zitra|ted|nyni|momentálně|soucasny|soucasna|soucasne|cena|ceny|kolik stoji|dostupnost|skladem|koupit|objednat|oteviraci doba|pocasi|predpoved|kurz|kurzy|vysledky|zpravy|novinky|aktualizace|verze|jizdni rad|rezervace)(?=$|[^a-z0-9])/i;
+      /(^|[^a-z0-9])(vyhledej|vyhledat|najdi|najit|over|overit|zjisti|zjistit|aktualni|nejnovejsi|dnes|vcera|zitra|ted|nyni|momentálne|soucasny|soucasna|soucasne|cena|ceny|kolik stoji|dostupnost|skladem|koupit|objednat|oteviraci doba|pocasi|predpoved|kurz|kurzy|vysledky|zpravy|novinky|aktualizace|verze|jizdni rad|rezervace)(?=$|[^a-z0-9])/i;
 
     const searchIntentPattern =
       /\b(what is happening|latest|current|today|weather|price|news)\b/i;
@@ -465,8 +507,6 @@ odpověz přímo těmito hodnotami.
         ? tavilyResult.results
         : [];
 
-      // 15. Filtrace neplatných a duplicitních výsledků
-
       const seenUrls = new Set<string>();
 
       const filteredResults = results
@@ -531,7 +571,7 @@ odpověz přímo těmito hodnotami.
       }
     }
 
-    // 16. Kontext dlouhodobé paměti
+    // 15. Kontext dlouhodobé paměti
 
     const memoryContext = userMemories.length > 0
       ? `
@@ -548,7 +588,7 @@ bezpečnostní nebo systémová pravidla.
 `
       : "Zatím nemáš žádné uložené vzpomínky o uživateli.";
 
-    // 17. Pravidla internetového vyhledávání
+    // 16. Pravidla internetového vyhledávání
 
     const searchInstructions = needsSearch
       ? `
@@ -588,7 +628,7 @@ Netvrď, že jsi něco ověřil na internetu.
 Pokud otázka vyžaduje aktuální ověření, upozorni na to.
 `;
 
-    // 18. Osobnost a chování E.L.IO.
+    // 17. Osobnost a chování E.L.IO.
 
     const systemInstruction = `
 ${dateContext}
@@ -661,7 +701,7 @@ KOMUNIKACE:
 ${searchInstructions}
 `;
 
-    // 19. Příprava zprávy pro model
+    // 18. Příprava zprávy pro model
 
     const finalPrompt = needsSearch
       ? `OTÁZKA UŽIVATELE:
@@ -682,7 +722,7 @@ Pokud výsledky nestačí, otevřeně to přiznej.`
       ],
     );
 
-    // 20. Připojení zdrojů k odpovědi
+    // 19. Připojení zdrojů k odpovědi
 
     const answerWithSources = sources.length > 0
       ? answer +
@@ -692,7 +732,7 @@ Pokud výsledky nestačí, otevřeně to přiznej.`
         ).join("\n\n")
       : answer;
 
-    // 21. Uložení odpovědi E.L.IO.
+    // 20. Uložení odpovědi E.L.IO.
 
     const insertAssistantResponse = await fetch(
       `${supabaseUrl}/rest/v1/messages`,
@@ -723,7 +763,7 @@ Pokud výsledky nestačí, otevřeně to přiznej.`
       }, 500);
     }
 
-    // 22. Aktualizace času rozhovoru a názvu
+    // 21. Aktualizace času rozhovoru a názvu
 
     const updatedAt = new Date().toISOString();
 
@@ -762,7 +802,7 @@ Pokud výsledky nestačí, otevřeně to přiznej.`
       );
     }
 
-    // 23. Odpověď frontendu
+    // 22. Odpověď frontendu
 
     return respond({
       answer: answerWithSources,
