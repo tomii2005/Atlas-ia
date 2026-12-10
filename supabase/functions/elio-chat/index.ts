@@ -48,8 +48,11 @@ Deno.serve(async (req) => {
     }
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const supabaseKey = Deno.env.get("SUPABASE_ANON_KEY");
-    const token = authHeader.slice(7);
+    const supabaseKey =
+  req.headers.get("apikey") ||
+  Deno.env.get("SUPABASE_ANON_KEY");
+
+const token = authHeader.slice(7);
 
     if (!supabaseUrl || !supabaseKey) {
       return respond({ error: "Chybí nastavení Supabase." }, 500);
