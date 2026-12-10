@@ -1,5 +1,6 @@
 
-name: Deploy ATLAS
+
+name: Deploy E.L.IO. and ATLAS
 
 on:
   push:
@@ -10,6 +11,7 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -21,3 +23,8 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: supabase functions deploy atlas-chat --project-ref lucnbhknfonebrawwwrq --yes
+
+      - name: Deploy E.L.IO. chat
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy elio-chat --project-ref lucnbhknfonebrawwwrq --yes
