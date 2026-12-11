@@ -1103,9 +1103,18 @@ async function loadNotes(){
     .eq('user_id',currentUserId)
     .order('updated_at',{ascending:false});
 
-  if(error){
-    $('notes-list').textContent = 'Chyba načítání poznámek.';
-    console.error(error);
+    if(error){
+    const reason = [
+      error.code,
+      error.message,
+      error.details,
+      error.hint
+    ].filter(Boolean).join(' | ');
+
+    $('notes-list').textContent =
+      'Chyba načítání poznámek: ' + (reason || 'Neznámá chyba');
+
+    console.error('E.L.IO. NOTES ERROR:', error);
     return;
   }
 
