@@ -25,15 +25,7 @@
 }
 
 *{box-sizing:border-box}
-<script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/Atlas-ia/service-worker.js")
-      .then(() => console.log("E.L.IO. Service Worker registered"))
-      .catch(error => console.error("Service Worker error:", error));
-  });
-}
-</script>
+
 body{
   margin:0;
   min-height:100vh;
@@ -1884,5 +1876,15 @@ updateVoiceButtons();
 
 </script>
 
+  <script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/Atlas-ia/service-worker.js")
+      .then(() => console.log("E.L.IO. Service Worker registered"))
+      .catch(error => console.error("Service Worker error:", error));
+  });
+}
+</script>
+  
 </body>
 </html>
