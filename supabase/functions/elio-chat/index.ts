@@ -414,7 +414,7 @@ odpověz přímo těmito hodnotami.
       const result = await safeJson(response);
 
       if (!response.ok) {
-        console.error("Gemini API error:", result);
+        console.error("Gemini API error status:", response.status);
 
         throw new Error(
           "Gemini chyba " +
@@ -438,7 +438,7 @@ odpověz přímo těmito hodnotami.
       if (!answer) {
         console.error(
           "Gemini returned no answer:",
-          JSON.stringify(result).slice(0, 2000),
+          candidate?.finishReason || "unknown",
         );
 
         throw new Error(
@@ -1015,8 +1015,11 @@ Pokud výsledky nestačí, otevřeně to přiznej.
     // 21. GENEROVÁNÍ ODPOVĚDI
     // --------------------------------------------------
 
+    // Explicit memory requests produce a proposal, never an automatic write.
+    const memoryMatch = userMessage.match(/^\s*(?:zapamatuj si|ulož si do paměti|remember that|remember this:?)\s*[:,-]?\s+(.{3,1000})$/isu);
+    const proposedMemory = memoryMatch && !sensitiveQuery && !/\b(heslo|password|token|secret|pin|diagn[oó]za|diagnosis)\b/i.test(memoryMatch[1]) ? memoryMatch[1].trim() : null;
     const answer = await askGemini(
-      systemInstruction,
+      systemInstruction + (proposedMemory ? "\nAn explicit memory proposal will be displayed for user approval. Do not claim it has been saved." : "") + "\nFor complex decisions, internally check assumptions, contradictions and missing evidence before answering. For projects, distinguish completed work from planned work; give practical next actions. Never invent task completion, deadlines or external actions.",
       [
         ...previousContents,
         {
@@ -1117,13 +1120,14 @@ Pokud výsledky nestačí, otevřeně to přiznej.
 
     return respond({
       answer: answerWithSources,
+      memory_proposal: proposedMemory,
       searched: needsSearch,
       sources,
       conversation_id: conversationId,
       updated_at: updatedAt,
     });
   } catch (error) {
-    console.error("E.L.IO. error:", error);
+    console.error("E.L.IO. error:", error instanceof Error ? error.name : "unknown");
 
     const message =
       error instanceof Error
