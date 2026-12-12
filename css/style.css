@@ -810,3 +810,14 @@ button:focus-visible{outline:2px solid #a8d8ff;outline-offset:3px}
 @keyframes elio-voice-pulse{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.035);filter:brightness(1.25)}}
 @media(max-width:760px){.main{padding:20px 14px calc(100px + env(safe-area-inset-bottom))}.panel{padding:16px;border-radius:18px}.chat-message{font-size:14px;max-width:94%}.chat-panel{min-height:65vh}#mobile-nav{background:#0b1220ee;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}#mobile-nav button.active{color:#a8d8ff}.voice-screen{padding:28px 12px}}
 @media(prefers-reduced-motion:reduce){.voice-orb.active{animation:none!important}button{transition:none}}
+/* E.L.IO. – Cosmic background */
+
+#login {
+  background: #020711 url("../assets/elio-background.png")
+    center center / cover no-repeat;
+  min-height: 100vh;
+}
+
+#login::before {
+  display: none;
+}
