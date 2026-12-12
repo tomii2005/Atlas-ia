@@ -483,3 +483,301 @@ button.full{width:100%;margin-top:10px}
   color:var(--muted);
   line-height:1.6;
 }
+
+/* =================================
+   E.L.IO. – PREMIUM AUTH EXPERIENCE
+================================= */
+
+#login{
+  width:100%;
+  min-height:100vh;
+  margin:0;
+  padding:55px 7%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  overflow:hidden;
+  position:relative;
+  background:
+    radial-gradient(ellipse at 28% 48%,#17285a 0%,transparent 38%),
+    radial-gradient(ellipse at 80% 20%,#24164c 0%,transparent 35%),
+    #070912;
+}
+
+#login::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  opacity:.22;
+  background-image:
+    radial-gradient(1px 1px at 15% 20%,#fff 50%,transparent 100%),
+    radial-gradient(1px 1px at 75% 30%,#fff 50%,transparent 100%),
+    radial-gradient(1px 1px at 45% 80%,#fff 50%,transparent 100%),
+    radial-gradient(2px 2px at 90% 75%,#fff 50%,transparent 100%);
+  background-size:190px 190px;
+}
+
+.auth-layout{
+  width:min(1250px,100%);
+  min-height:650px;
+  display:grid;
+  grid-template-columns:1.2fr .8fr;
+  align-items:center;
+  gap:55px;
+  position:relative;
+  z-index:1;
+}
+
+.auth-visual{
+  text-align:center;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+}
+
+.auth-brand{
+  font-size:clamp(35px,5vw,58px);
+  font-weight:800;
+  letter-spacing:12px;
+  background:linear-gradient(100deg,#fff,#a9d9ff,#8b75ff);
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+}
+
+.auth-eyebrow{
+  margin-top:12px;
+  font-size:11px;
+  letter-spacing:4px;
+  color:#929dbb;
+}
+
+.elio-orb{
+  width:clamp(250px,33vw,390px);
+  aspect-ratio:1;
+  position:relative;
+  display:grid;
+  place-items:center;
+  margin:45px 0 35px;
+  perspective:900px;
+}
+
+.orb-core{
+  width:66%;
+  height:66%;
+  border-radius:50%;
+  position:relative;
+  display:grid;
+  place-items:center;
+  overflow:hidden;
+  background:
+    radial-gradient(circle at 35% 28%,#c9edff 0%,#4a91d9 12%,#183b78 35%,#10152f 67%,#070912 100%);
+  border:1px solid #a8d9ff88;
+  box-shadow:
+    inset -20px -25px 55px #020512,
+    inset 10px 10px 35px #a5e5ff55,
+    0 0 35px #4baaff99,
+    0 0 100px #367dff55,
+    0 0 160px #694cff33;
+  animation:orb-breathe 5s ease-in-out infinite;
+}
+
+.orb-core::before{
+  content:"";
+  position:absolute;
+  inset:10%;
+  border-radius:50%;
+  border:1px solid #c1eaff44;
+  box-shadow:0 0 25px #77caff44;
+}
+
+.orb-light{
+  position:absolute;
+  width:70%;
+  height:35%;
+  top:12%;
+  left:15%;
+  border-radius:50%;
+  background:#b9e8ff55;
+  filter:blur(28px);
+}
+
+.orb-core span{
+  position:relative;
+  z-index:2;
+  color:white;
+  font-size:clamp(19px,3vw,30px);
+  font-weight:800;
+  letter-spacing:5px;
+  text-shadow:0 0 18px #9ddcff;
+}
+
+.orb-ring{
+  position:absolute;
+  width:95%;
+  height:35%;
+  border:1px solid #7bcaff77;
+  border-radius:50%;
+  box-shadow:0 0 18px #428fff44;
+  transform:rotate(-25deg);
+}
+
+.orb-ring-one{
+  animation:ring-one 12s linear infinite;
+}
+
+.orb-ring-two{
+  width:110%;
+  height:48%;
+  border-color:#a38bff66;
+  transform:rotate(55deg);
+  animation:ring-two 16s linear infinite;
+}
+
+.orb-ring-three{
+  width:120%;
+  height:58%;
+  border-color:#54c9ff44;
+  transform:rotate(-65deg);
+  animation:ring-one 22s linear infinite reverse;
+}
+
+.auth-description{
+  color:#e7edff;
+  font-size:19px;
+  letter-spacing:2px;
+}
+
+.auth-subdescription{
+  color:#818ba9;
+  font-size:12px;
+  letter-spacing:2px;
+  margin-top:12px;
+}
+
+.auth-content{
+  width:100%;
+  max-width:410px;
+  justify-self:center;
+}
+
+.auth-content .panel{
+  background:linear-gradient(145deg,#151b2bdc,#0d1120ee);
+  border:1px solid #52658a66;
+  border-radius:22px;
+  padding:35px;
+  box-shadow:
+    0 25px 80px #0008,
+    0 0 45px #477eff12;
+  backdrop-filter:blur(20px);
+}
+
+.auth-content h2{
+  font-size:25px;
+  margin-bottom:12px;
+  color:#f2f5ff;
+}
+
+.auth-content input{
+  background:#080d19;
+  border:1px solid #34415d;
+  border-radius:12px;
+  padding:15px;
+  margin:9px 0;
+}
+
+.auth-content button.full{
+  padding:14px;
+  border-radius:12px;
+}
+
+.auth-content button.primary{
+  background:linear-gradient(110deg,#286acb,#7558e8);
+  box-shadow:0 5px 25px #4b79ff33;
+}
+
+.auth-content button.secondary{
+  background:#171e31;
+  border-color:#35415c;
+}
+
+#status{
+  color:#a9d9ff;
+  margin-top:15px;
+}
+
+@keyframes orb-breathe{
+  0%,100%{
+    transform:scale(1);
+    filter:brightness(1);
+  }
+  50%{
+    transform:scale(1.035);
+    filter:brightness(1.2);
+  }
+}
+
+@keyframes ring-one{
+  from{transform:rotate(-25deg)}
+  to{transform:rotate(335deg)}
+}
+
+@keyframes ring-two{
+  from{transform:rotate(55deg)}
+  to{transform:rotate(-305deg)}
+}
+
+@media(max-width:850px){
+  #login{
+    padding:35px 20px;
+  }
+
+  .auth-layout{
+    grid-template-columns:1fr;
+    gap:25px;
+  }
+
+  .elio-orb{
+    width:230px;
+    margin:30px 0;
+  }
+
+  .auth-content{
+    max-width:430px;
+  }
+
+  .auth-content .panel{
+    padding:25px;
+  }
+}
+
+@media(max-width:480px){
+  #login{
+    padding:30px 16px;
+  }
+
+  .auth-eyebrow{
+    font-size:9px;
+    letter-spacing:2px;
+  }
+
+  .elio-orb{
+    width:195px;
+    margin:25px 0;
+  }
+
+  .auth-description{
+    font-size:16px;
+  }
+
+  .auth-content .panel{
+    padding:23px 19px;
+  }
+}
+
+@media(prefers-reduced-motion:reduce){
+  .orb-core,.orb-ring{
+    animation:none!important;
+  }
+}
