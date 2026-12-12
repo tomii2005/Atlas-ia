@@ -329,7 +329,8 @@ Deno.serve(async (req) => {
 
     // Rank saved memories locally; no extra AI call or automatic writes.
     const terms = (value: string) => new Set(normalizeText(value).match(/[a-z0-9]{3,}/g) || []);
-    const queryTerms = terms(userMessage);
+    const recallStop = new Set("pamatujes pamatuj vzpominas prosim nazev jmeno jak jmenuje moje meho muj jsem jsme jsme si testovaci remember name what was the my you about previous chat conversation".split(" "));
+    const queryTerms = new Set([...terms(userMessage)].filter(t=>!recallStop.has(t)));
     const ranked = userMemories.map((item, index) => ({item,index,score:[...terms(item.content)].filter(t=>queryTerms.has(t)).length})).sort((a,b)=>b.score-a.score || a.index-b.index);
     const selected: Memory[] = []; let memoryBudget = 12000;
     for (const {item} of ranked.slice(0,30)) { if(item.content.length <= memoryBudget){selected.push(item);memoryBudget-=item.content.length;} }
@@ -759,7 +760,7 @@ odpověz přímo těmito hodnotami.
       try {
         const params = new URLSearchParams({user_id:`eq.${userId}`,conversation_id:`neq.${conversationId}`,role:"eq.user",select:"content,created_at",order:"created_at.desc",limit:"100"});
         const response = await fetchWithTimeout(`${supabaseUrl}/rest/v1/messages?${params}`,{headers:restHeaders},5000);
-        if(response.ok){const rows=await safeJson(response);if(Array.isArray(rows)){const hits=rows.filter(x=>typeof x.content==="string").map(x=>({x,score:[...terms(x.content)].filter(t=>queryTerms.has(t)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,6);recallContext=JSON.stringify(hits.map(({x})=>({created_at:x.created_at,content:x.content.slice(0,1000)})));}}
+        if(response.ok){const rows=await safeJson(response);if(Array.isArray(rows)){const hits=rows.filter(x=>typeof x.content==="string").map(x=>({x,score:[...terms(x.content)].filter(t=>queryTerms.has(t)).length})).sort((a,b)=>b.score-a.score).slice(0,8);recallContext=JSON.stringify(hits.map(({x})=>({created_at:x.created_at,content:x.content.slice(0,1000)})));}}
       } catch { /* Optional context must not prevent a reply. */ }
     }
     const memoryContext =
