@@ -45,60 +45,84 @@
 
     </div>
 
-    <div class="auth-content">
+    
+<div class="auth-content">
 
-      <div class="panel">
+  <div class="panel cosmic-panel">
 
-        <div id="login-form">
-          <h2>Přihlášení</h2>
+    <div id="login-form">
 
-          <p class="auth-note">Vítej zpět ve svém osobním ekosystému.</p>
-
-          <input id="email" type="email"
-            placeholder="E-mail" autocomplete="email">
-
-          <input id="password" type="password"
-            placeholder="Heslo" autocomplete="current-password">
-
-          <button class="primary full" id="loginBtn">
-            Přihlásit se
-          </button>
-
-          <button class="secondary full" id="showRegisterBtn">
-            Vytvořit nový účet
-          </button>
-        </div>
-
-        <div id="register-form" class="hidden">
-          <h2>Vytvořit účet</h2>
-
-          <p class="auth-note">
-            Vytvoř si vlastní osobní prostředí E.L.IO.
-            Tvoje soukromá paměť a konverzace budou
-            oddělené od ostatních uživatelů.
-          </p>
-
-          <input id="registerEmail" type="email"
-            placeholder="E-mail" autocomplete="email">
-
-          <input id="registerPassword" type="password"
-            placeholder="Heslo" autocomplete="new-password">
-
-          <input id="registerPasswordConfirm" type="password"
-            placeholder="Potvrzení hesla" autocomplete="new-password">
-
-          <button class="primary full" id="registerBtn">
-            Vytvořit účet
-          </button>
-
-          <button class="secondary full" id="showLoginBtn">
-            Zpět na přihlášení
-          </button>
-        </div>
-
+      <div class="auth-tabs">
+        <span class="auth-tab active">Přihlášení</span>
+        <button class="auth-tab" id="showRegisterBtn">
+          Registrace
+        </button>
       </div>
 
-      <div id="status"></div>
+      <div class="cosmic-field">
+        <span>✉</span>
+        <input id="email" type="email"
+          placeholder="E-mailová adresa"
+          autocomplete="email">
+      </div>
+
+      <div class="cosmic-field">
+        <span>♙</span>
+        <input id="password" type="password"
+          placeholder="Heslo"
+          autocomplete="current-password">
+      </div>
+
+      <button class="primary full cosmic-submit" id="loginBtn">
+        Přihlásit se →
+      </button>
+
+      <div class="cosmic-divider">
+        INTELLIGENCE ECOSYSTEM
+      </div>
+
+    </div>
+
+    <div id="register-form" class="hidden">
+
+      <div class="auth-tabs">
+        <button class="auth-tab" id="showLoginBtn">
+          Přihlášení
+        </button>
+        <span class="auth-tab active">Registrace</span>
+      </div>
+
+      <div class="cosmic-field">
+        <span>✉</span>
+        <input id="registerEmail" type="email"
+          placeholder="E-mailová adresa"
+          autocomplete="email">
+      </div>
+
+      <div class="cosmic-field">
+        <span>♙</span>
+        <input id="registerPassword" type="password"
+          placeholder="Heslo"
+          autocomplete="new-password">
+      </div>
+
+      <div class="cosmic-field">
+        <span>♙</span>
+        <input id="registerPasswordConfirm" type="password"
+          placeholder="Potvrzení hesla"
+          autocomplete="new-password">
+      </div>
+
+      <button class="primary full cosmic-submit" id="registerBtn">
+        Vytvořit účet →
+      </button>
+
+    </div>
+
+  </div>
+
+  <div id="status"></div>
+
 
     </div>
   </div>
