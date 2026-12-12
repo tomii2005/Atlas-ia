@@ -1389,15 +1389,7 @@ updateVoiceButtons();
 
 </script>
 
-  <script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/Atlas-ia/service-worker.js")
-      .then(() => console.log("E.L.IO. Service Worker registered"))
-      .catch(error => console.error("Service Worker error:", error));
-  });
-}
-</script>
+ <script src="/Atlas-ia/js/pwa.js"></script>
   
 </body>
 </html>
