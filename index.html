@@ -50,40 +50,42 @@
 
   <div class="panel cosmic-panel">
 
-    <div id="login-form">
+    
+<div id="login-form">
 
-      <div class="auth-tabs">
-        <span class="auth-tab active">Přihlášení</span>
-        <button class="auth-tab" id="showRegisterBtn">
-          Registrace
-        </button>
-      </div>
+  <div class="cosmic-field">
+    <span>♙</span>
+    <input id="email" type="email"
+      placeholder="E-mailová adresa"
+      autocomplete="email">
+  </div>
 
-      <div class="cosmic-field">
-        <span>✉</span>
-        <input id="email" type="email"
-          placeholder="E-mailová adresa"
-          autocomplete="email">
-      </div>
+  <div class="cosmic-field">
+    <span>🔒</span>
+    <input id="password" type="password"
+      placeholder="Heslo"
+      autocomplete="current-password">
+  </div>
 
-      <div class="cosmic-field">
-        <span>♙</span>
-        <input id="password" type="password"
-          placeholder="Heslo"
-          autocomplete="current-password">
-      </div>
+  <button class="primary full cosmic-submit" id="loginBtn">
+    → Přihlásit se
+  </button>
 
-      <button class="primary full cosmic-submit" id="loginBtn">
-        Přihlásit se →
-      </button>
+  <div class="cosmic-divider">nebo</div>
 
-      <div class="cosmic-divider">
-        INTELLIGENCE ECOSYSTEM
-      </div>
+  <div class="cosmic-actions">
+    <button class="secondary" id="showRegisterBtn">
+      Registrovat se
+    </button>
 
-    </div>
+    <button class="secondary" id="forgotPasswordBtn" disabled>
+      Zapomenuté heslo
+    </button>
+  </div>
 
-    <div id="register-form" class="hidden">
+</div>
+
+
 
       <div class="auth-tabs">
         <button class="auth-tab" id="showLoginBtn">
