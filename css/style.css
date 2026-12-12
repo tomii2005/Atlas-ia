@@ -856,3 +856,90 @@ button:focus-visible{outline:2px solid #a8d8ff;outline-offset:3px}
     inset 0 0 25px #008cff33;
   padding: 28px 32px;
 }
+/* E.L.IO. – Cosmic authentication panel */
+
+.auth-content {
+  max-width: 400px;
+  width: 100%;
+}
+
+.auth-content .cosmic-panel {
+  padding: 22px 26px;
+  border-radius: 20px;
+  background: rgba(3, 12, 28, .65);
+  border: 1px solid #65caff;
+  box-shadow:
+    0 0 20px #008cff55,
+    inset 0 0 20px #008cff15;
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+.auth-tabs {
+  display: flex;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #65caff44;
+}
+
+.auth-tab {
+  flex: 1;
+  text-align: center;
+  padding: 12px 5px;
+  background: transparent;
+  color: #8299b8;
+  font-size: 15px;
+}
+
+.auth-tab.active {
+  color: #8edfff;
+  border-bottom: 2px solid #65caff;
+  text-shadow: 0 0 12px #00aaff;
+}
+
+.cosmic-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 0 14px;
+  border: 1px solid #4386b966;
+  border-radius: 9px;
+  background: #04102099;
+}
+
+.cosmic-field span {
+  color: #7bd5ff;
+  font-size: 19px;
+}
+
+.cosmic-field input {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  margin: 0;
+  padding: 12px 0;
+  min-width: 0;
+}
+
+.cosmic-field:focus-within {
+  border-color: #65caff;
+  box-shadow: 0 0 12px #008cff44;
+}
+
+.auth-content .cosmic-submit {
+  background: linear-gradient(110deg,
+    #0078cf, #1649b8, #6546d5);
+  border: 1px solid #71cfff;
+  box-shadow: 0 0 18px #008cff66;
+  letter-spacing: 1px;
+  padding: 12px;
+  border-radius: 9px;
+}
+
+.cosmic-divider {
+  text-align: center;
+  font-size: 9px;
+  letter-spacing: 3px;
+  color: #8299b8;
+  margin-top: 20px;
+}
