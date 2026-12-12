@@ -569,7 +569,7 @@ odpověz přímo těmito hodnotami.
     const searchIntentPattern =
       /\b(what is happening|latest|current|today|weather|price|news)\b/i;
 
-    const privateRecall = /\b(pamatujes|pamatuj|vzpominas|probirali|resili jsme|minule jsme|remember|previous chat|last conversation|we discussed)\b/i.test(normalizedMessage);
+    const privateRecall = /\b(pamatujes|pamatuj|vzpominas|probirali|resili jsme|minule jsme|remember|previous chat|last conversation|we discussed|mluvili|mluvil|jinem rozhovoru|jinych rozhovorech|predchozich rozhovorech|drive|rikal jsem|psal jsem|minule|other chats|another conversation|earlier)\b/i.test(normalizedMessage);
     const explicitWeb = /\b(vyhledej|vyhledat|na internetu|search the web|look up online)\b/i.test(normalizedMessage);
     const localClock = /^(kolik je hodin|jake je dnes datum|what time is it|what is today.s date)[?!. ]*$/i.test(normalizedMessage);
     const needsSearch = !localClock && (!privateRecall || explicitWeb) && (searchPattern.test(normalizedMessage) || searchIntentPattern.test(normalizedMessage) || explicitWeb);
@@ -760,7 +760,7 @@ odpověz přímo těmito hodnotami.
       try {
         const params = new URLSearchParams({user_id:`eq.${userId}`,conversation_id:`neq.${conversationId}`,role:"eq.user",select:"content,created_at",order:"created_at.desc",limit:"100"});
         const response = await fetchWithTimeout(`${supabaseUrl}/rest/v1/messages?${params}`,{headers:restHeaders},5000);
-        if(!response.ok){console.warn("Cross-chat recall HTTP",response.status);} if(response.ok){const rows=await safeJson(response);if(Array.isArray(rows)){const hits=rows.filter(x=>typeof x.content==="string").map(x=>({x,score:[...terms(x.content)].filter(t=>queryTerms.has(t)).length})).sort((a,b)=>b.score-a.score).slice(0,8);recallContext=JSON.stringify(hits.map(({x})=>({created_at:x.created_at,content:x.content.slice(0,1000)})));}}
+        if(!response.ok){console.warn("Cross-chat recall HTTP",response.status);} if(response.ok){const rows=await safeJson(response);if(Array.isArray(rows)){console.info("Cross-chat recall rows",rows.length);const hits=rows.filter(x=>typeof x.content==="string").map(x=>({x,score:[...terms(x.content)].filter(t=>queryTerms.has(t)).length})).sort((a,b)=>b.score-a.score).slice(0,8);recallContext=JSON.stringify(hits.map(({x})=>({created_at:x.created_at,content:x.content.slice(0,1000)})));}}
       } catch (error) { console.warn("Cross-chat recall failed",error instanceof Error?error.name:"unknown"); }
     }
     const memoryContext =
