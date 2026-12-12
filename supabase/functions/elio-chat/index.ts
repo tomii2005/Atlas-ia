@@ -214,6 +214,9 @@ Deno.serve(async (req) => {
 
     const message = body.message;
     const conversationId = body.conversation_id;
+    const language = body.language === 'en' ? 'en' : 'cs';
+    let timezone = 'Europe/Prague';
+    if(typeof body.timezone === 'string' && body.timezone.length <= 100){try{new Intl.DateTimeFormat('en',{timeZone:body.timezone});timezone=body.timezone;}catch{/* fallback */}}
 
     if (typeof message !== "string" || !message.trim()) {
       return respond({ error: "Napiš zprávu." }, 400);
@@ -331,12 +334,12 @@ Deno.serve(async (req) => {
     const now = new Date();
 
     const currentDate = new Intl.DateTimeFormat("cs-CZ", {
-      timeZone: "Europe/Prague",
+      timeZone: timezone,
       dateStyle: "full",
     }).format(now);
 
     const currentTime = new Intl.DateTimeFormat("cs-CZ", {
-      timeZone: "Europe/Prague",
+      timeZone: timezone,
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
@@ -346,7 +349,7 @@ Deno.serve(async (req) => {
     const dateContext = `
 AKTUÁLNÍ DATUM: ${currentDate}
 AKTUÁLNÍ ČAS: ${currentTime}
-ČASOVÉ PÁSMO: Europe/Prague.
+ČASOVÉ PÁSMO: ${timezone}.
 
 Toto jsou aktuální údaje ze serveru.
 Pokud se uživatel zeptá na datum nebo čas,
@@ -521,6 +524,12 @@ odpověz přímo těmito hodnotami.
     }
 
     history.reverse();
+    const receivedAt = new Date(insertedUserMessage.created_at || now.toISOString());
+    const previous = history[history.length - 1] as ConversationMessage | undefined;
+    const previousUser = [...history].reverse().find((item: ConversationMessage)=>item.role==="user") as ConversationMessage | undefined;
+    const elapsed = (stamp?: string) => {const t=stamp?Date.parse(stamp):NaN;return Number.isFinite(t)?Math.max(0,Math.floor((receivedAt.getTime()-t)/1000)):null;};
+    const temporalContext = JSON.stringify({received_at:receivedAt.toISOString(),previous_message_at:previous?.created_at??null,seconds_since_previous_message:elapsed(previous?.created_at),seconds_since_previous_user_message:elapsed(previousUser?.created_at),timezone});
+
 
     const previousContents = history
       .filter(
@@ -534,7 +543,7 @@ odpověz přímo těmito hodnotami.
           item.role === "assistant" ? "model" : "user",
         parts: [
           {
-            text: item.content.slice(0, 12000),
+            text: `[Message timestamp UTC: ${item.created_at || 'unknown'}]\n${item.content.slice(0, 12000)}`,
           },
         ],
       }));
@@ -946,6 +955,7 @@ ${memoryContext}
 
 ${personalityInstruction}
 
+Preferred response language: ${language === "en" ? "English" : "Czech"}. This overrides the default Czech language in the personality instructions, not the identity.\nServer-derived temporal metadata: ${temporalContext}. Use elapsed times when relevant; do not infer what the user did during a gap. Null means unknown.\n
 ${searchInstructions}
 `;
 
