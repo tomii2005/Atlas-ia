@@ -16,63 +16,92 @@
 
 <!-- LOGIN -->
 
+
 <section id="login" class="hidden">
 
-  <div class="login-logo">
-    <div class="logo">E.L.IO.</div>
-    <div class="tagline">EVOLVING INTELLIGENCE ECOSYSTEM</div>
-  </div>
+  <div class="auth-layout">
 
-  <div class="panel">
+    <div class="auth-visual">
 
-    <div id="login-form">
-      <h2>Přihlášení</h2>
+      <div class="auth-brand">E.L.IO.</div>
+      <div class="auth-eyebrow">EVOLVING INTELLIGENCE ECOSYSTEM</div>
 
-      <input id="email" type="email"
-        placeholder="E-mail" autocomplete="email">
+      <div class="elio-orb">
+        <div class="orb-ring orb-ring-one"></div>
+        <div class="orb-ring orb-ring-two"></div>
+        <div class="orb-ring orb-ring-three"></div>
+        <div class="orb-core">
+          <div class="orb-light"></div>
+          <span>E.L.IO.</span>
+        </div>
+      </div>
 
-      <input id="password" type="password"
-        placeholder="Heslo" autocomplete="current-password">
+      <div class="auth-description">
+        Intelligence that evolves.
+      </div>
+      <div class="auth-subdescription">
+        Learning · Intelligence · Organism
+      </div>
 
-      <button class="primary full" id="loginBtn">
-        Přihlásit se
-      </button>
-
-      <button class="secondary full" id="showRegisterBtn">
-        Vytvořit nový účet
-      </button>
     </div>
 
-    <div id="register-form" class="hidden">
-      <h2>Vytvořit účet</h2>
+    <div class="auth-content">
 
-      <p class="auth-note">
-        Vytvoř si vlastní osobní prostředí E.L.IO.
-        Tvoje soukromá paměť a konverzace budou
-        oddělené od ostatních uživatelů.
-      </p>
+      <div class="panel">
 
-      <input id="registerEmail" type="email"
-        placeholder="E-mail" autocomplete="email">
+        <div id="login-form">
+          <h2>Přihlášení</h2>
 
-      <input id="registerPassword" type="password"
-        placeholder="Heslo" autocomplete="new-password">
+          <p class="auth-note">Vítej zpět ve svém osobním ekosystému.</p>
 
-      <input id="registerPasswordConfirm" type="password"
-        placeholder="Potvrzení hesla" autocomplete="new-password">
+          <input id="email" type="email"
+            placeholder="E-mail" autocomplete="email">
 
-      <button class="primary full" id="registerBtn">
-        Vytvořit účet
-      </button>
+          <input id="password" type="password"
+            placeholder="Heslo" autocomplete="current-password">
 
-      <button class="secondary full" id="showLoginBtn">
-        Zpět na přihlášení
-      </button>
+          <button class="primary full" id="loginBtn">
+            Přihlásit se
+          </button>
+
+          <button class="secondary full" id="showRegisterBtn">
+            Vytvořit nový účet
+          </button>
+        </div>
+
+        <div id="register-form" class="hidden">
+          <h2>Vytvořit účet</h2>
+
+          <p class="auth-note">
+            Vytvoř si vlastní osobní prostředí E.L.IO.
+            Tvoje soukromá paměť a konverzace budou
+            oddělené od ostatních uživatelů.
+          </p>
+
+          <input id="registerEmail" type="email"
+            placeholder="E-mail" autocomplete="email">
+
+          <input id="registerPassword" type="password"
+            placeholder="Heslo" autocomplete="new-password">
+
+          <input id="registerPasswordConfirm" type="password"
+            placeholder="Potvrzení hesla" autocomplete="new-password">
+
+          <button class="primary full" id="registerBtn">
+            Vytvořit účet
+          </button>
+
+          <button class="secondary full" id="showLoginBtn">
+            Zpět na přihlášení
+          </button>
+        </div>
+
+      </div>
+
+      <div id="status"></div>
+
     </div>
-
   </div>
-
-  <div id="status"></div>
 
 </section>
 
