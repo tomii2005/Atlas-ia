@@ -316,7 +316,8 @@
 
       </div>
 
-      <div class="panel">
+      <div class="panel"><h2>Osobnost E.L.IO.</h2><p class="muted">Pravdivost a bezpečnost mají vždy přednost.</p><select id="personality-mode" aria-label="Personality"><option value="balanced">Vyvážený</option><option value="empathetic">Empatický</option><option value="direct">Rázný</option><option value="realist">Realista</option><option value="analyst">Analytik</option><option value="friend">Kamarád</option><option value="mentor">Mentor</option><option value="strategist">Stratég</option><option value="optimist">Optimista</option><option value="custom">Vlastní charakter</option></select><div id="personality-traits" class="hidden"><label style="display:block;margin:12px 0"><span>Empatie</span> <output id="trait-empathy-value">50%</output><input type="range" min="0" max="100" step="5" value="50" id="trait-empathy" style="width:100%;accent-color:#38bdf8"></label><label style="display:block;margin:12px 0"><span>Přímost</span> <output id="trait-directness-value">50%</output><input type="range" min="0" max="100" step="5" value="50" id="trait-directness" style="width:100%;accent-color:#38bdf8"></label><label style="display:block;margin:12px 0"><span>Humor</span> <output id="trait-humor-value">50%</output><input type="range" min="0" max="100" step="5" value="50" id="trait-humor" style="width:100%;accent-color:#38bdf8"></label><label style="display:block;margin:12px 0"><span>Analytické uvažování</span> <output id="trait-analysis-value">50%</output><input type="range" min="0" max="100" step="5" value="50" id="trait-analysis" style="width:100%;accent-color:#38bdf8"></label><label style="display:block;margin:12px 0"><span>Detailnost</span> <output id="trait-detail-value">50%</output><input type="range" min="0" max="100" step="5" value="50" id="trait-detail" style="width:100%;accent-color:#38bdf8"></label><label style="display:block;margin:12px 0"><span>Formálnost</span> <output id="trait-formality-value">50%</output><input type="range" min="0" max="100" step="5" value="50" id="trait-formality" style="width:100%;accent-color:#38bdf8"></label><label style="display:block;margin:12px 0"><span>Optimismus</span> <output id="trait-optimism-value">50%</output><input type="range" min="0" max="100" step="5" value="50" id="trait-optimism" style="width:100%;accent-color:#38bdf8"></label></div><button id="save-personality" class="secondary">Uložit charakter</button><p id="personality-status" class="muted" role="status"></p></div>
+<div class="panel">
         <h2>O E.L.IO.</h2>
         <div class="logo" style="font-size:27px">
           E.L.IO.
@@ -1025,7 +1026,9 @@ async function sendChatMessage(message){
         message,
         conversation_id:conversationId,
         language:lang.value,
-        timezone:Intl.DateTimeFormat().resolvedOptions().timeZone
+        timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
+        personality:personalityProfile.mode,
+        traits:personalityProfile.traits
       }
     });
 
@@ -1226,6 +1229,7 @@ async function showSession(session){
 
   loadingUserId = userId;
   currentUserId = userId;
+  loadPersonality(session.user);
   currentConversationId = null;
 
   setStatus('Načítám osobní prostředí E.L.IO...');
@@ -1374,6 +1378,16 @@ db.auth.onAuthStateChange((_event,session)=>{
     showSession(session);
   },0);
 });
+
+
+const personalityKeys=["empathy","directness","humor","analysis","detail","formality","optimism"];
+let personalityProfile={mode:"balanced",traits:{}};
+[["Vyvážený","Balanced"],["Empatický","Empathetic"],["Rázný","Direct"],["Realista","Realist"],["Analytik","Analyst"],["Kamarád","Friend"],["Mentor","Mentor"],["Stratég","Strategist"],["Optimista","Optimist"],["Vlastní charakter","Custom"],["Empatie","Empathy"],["Přímost","Directness"],["Humor","Humor"],["Analytické uvažování","Analytical thinking"],["Detailnost","Detail"],["Formálnost","Formality"],["Optimismus","Optimism"],["Osobnost E.L.IO.","E.L.IO. personality"],["Pravdivost a bezpečnost mají vždy přednost.","Accuracy and safety always take priority."],["Uložit charakter","Save personality"],["Uloženo","Saved"],["Uložení selhalo","Save failed"]].forEach(([a,b])=>{translations.set(a,b);reverseTranslations.set(b,a)});
+function renderPersonality(){ $('personality-mode').value=personalityProfile.mode; $('personality-traits').classList.toggle('hidden',personalityProfile.mode!=='custom'); for(const k of personalityKeys){const v=personalityProfile.traits[k]??50;$('trait-'+k).value=v;$('trait-'+k+'-value').textContent=v+'%';}}
+function loadPersonality(user){const p=user?.user_metadata?.elio_personality;personalityProfile={mode:["balanced","empathetic","direct","realist","analyst","friend","mentor","strategist","optimist","custom"].includes(p?.mode)?p.mode:"balanced",traits:Object.fromEntries(personalityKeys.map(k=>[k,typeof p?.traits?.[k]==="number"?Math.max(0,Math.min(100,p.traits[k])):50]))};renderPersonality();$('personality-status').textContent='';}
+$('personality-mode').onchange=()=>{$('personality-traits').classList.toggle('hidden',$('personality-mode').value!=='custom')};
+for(const k of personalityKeys){$('trait-'+k).oninput=()=>{$('trait-'+k+'-value').textContent=$('trait-'+k).value+'%'}}
+$('save-personality').onclick=async()=>{if(!currentUserId)return;const b=$('save-personality');b.disabled=true;const p={mode:$('personality-mode').value,traits:Object.fromEntries(personalityKeys.map(k=>[k,Number($('trait-'+k).value)]))};try{const {error}=await db.auth.updateUser({data:{elio_personality:p}});if(error)throw error;personalityProfile=p;$('personality-status').textContent=tr('Uloženo');}catch{$('personality-status').textContent=tr('Uložení selhalo');}finally{b.disabled=false;}};
 
 // INICIALIZACE
 
