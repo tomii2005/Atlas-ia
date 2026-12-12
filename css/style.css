@@ -1002,3 +1002,46 @@ button:focus-visible{outline:2px solid #a8d8ff;outline-offset:3px}
     padding: 14px 18px;
   }
 }
+/* E.L.IO. – Login actions */
+
+.cosmic-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.cosmic-actions button.secondary {
+  background: rgba(2, 12, 28, .75);
+  border: 1px solid #65bfff;
+  border-radius: 12px;
+  color: #e4f4ff;
+  padding: 11px 6px;
+  font-size: 13px;
+  box-shadow: inset 0 0 12px #008cff15;
+}
+
+.cosmic-actions button.secondary:hover {
+  background: #103456;
+  box-shadow: 0 0 15px #00aaff55;
+}
+
+.cosmic-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 13px 0;
+  color: #e4f4ff;
+  font-size: 13px;
+  letter-spacing: 0;
+}
+
+.cosmic-divider::before,
+.cosmic-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(
+    90deg, transparent, #65bfff, transparent
+  );
+}
