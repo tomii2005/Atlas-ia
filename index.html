@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#080A12">
 <title>E.L.IO. – Intelligence Ecosystem</title>
 
-<link rel="stylesheet" href="/Atlas-ia/css/style.css?v=5">
+<link rel="stylesheet" href="/Atlas-ia/css/style.css?v=6">
 </head>
 
 <body>
@@ -18,119 +18,32 @@
 
 
 <section id="login" class="hidden">
-
-  <div class="auth-layout">
-
-    <div class="auth-visual">
-
-      <div class="auth-brand">E.L.IO.</div>
-      <div class="auth-eyebrow">EVOLVING INTELLIGENCE ECOSYSTEM</div>
-
-      <div class="elio-orb">
-        <div class="orb-ring orb-ring-one"></div>
-        <div class="orb-ring orb-ring-two"></div>
-        <div class="orb-ring orb-ring-three"></div>
-        <div class="orb-core">
-          <div class="orb-light"></div>
-          <span>E.L.IO.</span>
-        </div>
-      </div>
-
-      <div class="auth-description">
-        Intelligence that evolves.
-      </div>
-      <div class="auth-subdescription">
-        Learning · Intelligence · Organism
-      </div>
-
-    </div>
-
-    
-<div class="auth-content">
-
-  <div class="panel cosmic-panel">
-
-    
+<header><strong>E.L.IO.</strong><span>Intelligence Ecosystem</span>
+<label><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12H22M12 2Q3 12 12 22Q21 12 12 2M4 7H20M4 17H20"/></svg><select id="authLang" aria-label="Jazyk / Language"><option value="cs">CZ</option><option value="en">EN</option></select></label></header>
+<h1 aria-label="E.L.IO."><svg viewBox="0 0 266 66" aria-hidden="true"><path stroke="white" fill="none" stroke-width="6" d="M53 6H14Q6 6 6 14V52Q6 60 14 60H53M6 33H49M69 56V63M87 3V52Q87 60 95 60H130M143 56V63M164 3V63M213 6C174 6 174 60 213 60H219C258 60 258 6 219 6ZM260 56V63"/></svg></h1>
+<div class="motto">EVOLVING INTELLIGENCE ECOSYSTEM</div>
+<div class="glass">
 <div id="login-form">
+<div class="entry"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 21a9 7 0 0 1 18 0Z"/></svg><input id="email" type="email" autocomplete="email" placeholder="E-mailová adresa" aria-label="E-mailová adresa" data-en="Email address"></div>
+<div class="entry"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v12H4ZM7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg><input id="password" type="password" autocomplete="current-password" placeholder="Heslo" aria-label="Heslo" data-en="Password"><button type="button" aria-label="Zobrazit heslo" aria-pressed="false" aria-controls="password"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg></button></div>
 
-  <div class="cosmic-field">
-    <span>♙</span>
-    <input id="email" type="email"
-      placeholder="E-mailová adresa"
-      autocomplete="email">
-  </div>
-
-  <div class="cosmic-field">
-    <span>🔒</span>
-    <input id="password" type="password"
-      placeholder="Heslo"
-      autocomplete="current-password">
-  </div>
-
-  <button class="primary full cosmic-submit" id="loginBtn">
-    → Přihlásit se
-  </button>
-
-  <div class="cosmic-divider">nebo</div>
-
-  <div class="cosmic-actions">
-    <button class="secondary" id="showRegisterBtn">
-      Registrovat se
-    </button>
-
-    <button class="secondary" id="forgotPasswordBtn" disabled>
-      Zapomenuté heslo
-    </button>
-  </div>
-
+<button id="loginBtn"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12H21M13 4L21 12L13 20"/></svg><span data-en="Sign in">Přihlásit se</span></button>
+<div class="or"><span data-en="or">nebo</span></div>
+<div class="choices"><button id="showRegisterBtn"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 21a9 7 0 0 1 18 0ZM20 6V12M17 9H23"/></svg><span data-en="Sign up">Registrovat se</span></button>
+<button id="forgotPasswordBtn" disabled title="Obnova hesla zatím není dostupná"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12A10 10 0 1 1 5 19M2 6V12H8"/></svg><span data-en="Forgot password">Zapomenuté heslo</span></button></div>
 </div>
+<div id="register-form" class="hidden">
+<div class="entry"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 21a9 7 0 0 1 18 0Z"/></svg><input id="registerEmail" type="email" autocomplete="email" placeholder="E-mailová adresa" aria-label="E-mailová adresa" data-en="Email address"></div>
+<div class="entry"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v12H4ZM7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg><input id="registerPassword" type="password" autocomplete="new-password" placeholder="Heslo" aria-label="Heslo" data-en="Password"><button type="button" aria-label="Zobrazit heslo" aria-pressed="false" aria-controls="registerPassword"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg></button></div>
+<div class="entry"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v12H4ZM7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg><input id="registerPasswordConfirm" type="password" autocomplete="new-password" placeholder="Potvrzení hesla" aria-label="Potvrzení hesla" data-en="Confirm password"><button type="button" aria-label="Zobrazit heslo" aria-pressed="false" aria-controls="registerPasswordConfirm"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg></button></div>
 
-
-
-      <div class="auth-tabs">
-        <button class="auth-tab" id="showLoginBtn">
-          Přihlášení
-        </button>
-        <span class="auth-tab active">Registrace</span>
-      </div>
-
-      <div class="cosmic-field">
-        <span>✉</span>
-        <input id="registerEmail" type="email"
-          placeholder="E-mailová adresa"
-          autocomplete="email">
-      </div>
-
-      <div class="cosmic-field">
-        <span>♙</span>
-        <input id="registerPassword" type="password"
-          placeholder="Heslo"
-          autocomplete="new-password">
-      </div>
-
-      <div class="cosmic-field">
-        <span>♙</span>
-        <input id="registerPasswordConfirm" type="password"
-          placeholder="Potvrzení hesla"
-          autocomplete="new-password">
-      </div>
-
-      <button class="primary full cosmic-submit" id="registerBtn">
-        Vytvořit účet →
-      </button>
-
-    </div>
-
-  </div>
-
-  <div id="status"></div>
-
-
-    </div>
-  </div>
-
+<button id="registerBtn"><span data-en="Create account">Vytvořit účet</span></button>
+</div>
+<button id="showLoginBtn" class="hidden"><span data-en="Back to sign in">Zpět na přihlášení</span></button>
+<div id="status" role="status"></div>
+</div>
+<footer><div><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4C10 0 5 2 5 6Q1 7 3 12Q0 16 6 18Q6 24 12 21Q18 24 18 18Q24 16 21 12Q23 7 19 6C19 2 14 0 12 4V21M6 9Q9 9 9 13M18 9Q15 9 15 13M6 18L8 16M18 18L16 16"/></svg><span data-en="Memory and knowledge">Paměť a znalosti</span></div><div><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M14 1L4 14H11L9 23L20 9H13Z"/></svg><span data-en="Smart answers">Chytré odpovědi</span></div><div><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12C-2 -8 -2 32 12 12S26 32 12 12"/></svg><span data-en="Continuous learning">Neustálé učení</span></div><div><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1L22 5Q22 18 12 23Q2 18 2 5ZM9 11H15V16H9ZM10 11V9a2 2 0 0 1 4 0v2"/></svg><span data-en="Your privacy comes first">Vaše soukromí na prvním místě</span></div></footer>
 </section>
-
 <!-- APLIKACE -->
 
 <section id="app" class="hidden">
@@ -505,7 +418,43 @@ function formatDate(value){
   }).format(new Date(value));
 }
 
+const lang = $('authLang');
+function localizeLogin(){
+  const en = lang.value === 'en';
+  $('login').lang = lang.value;
+  $('forgotPasswordBtn').title = en ? 'Password recovery is not available yet' : 'Obnova hesla zatím není dostupná';
+  document.querySelectorAll('#login [data-en]').forEach(el=>{
+    const key = el.tagName === 'INPUT' ? 'placeholder' : 'textContent';
+    el.dataset.cs ||= el[key];
+    el[key] = el.dataset[lang.value];
+    if(key === 'placeholder') el.setAttribute('aria-label',el[key]);
+  });
+  document.querySelectorAll('.entry button').forEach(b=>b.setAttribute('aria-label',en?'Show password':'Zobrazit heslo'));
+  setStatus('');
+}
+lang.onchange=localizeLogin;
+localizeLogin();
+document.querySelectorAll('.entry button').forEach(b=>{
+  b.onclick=()=>{
+    const input=$(b.getAttribute('aria-controls'));
+    input.type=input.type==='password'?'text':'password';
+    b.setAttribute('aria-pressed',String(input.type==='text'));
+  };
+});
+$('login').addEventListener('keydown',e=>{
+  if(e.key==='Enter' && e.target.tagName==='INPUT' && !e.isComposing){
+    e.preventDefault();
+    $(e.target.closest('#register-form')?'registerBtn':'loginBtn').click();
+  }
+});
 function showAuthMode(mode){
+  if(authBusy && mode==='register') return;
+  setStatus('');
+  $('showLoginBtn').classList.toggle('hidden',mode==='login');
+  document.querySelectorAll('.entry button').forEach(b=>{
+    $(b.getAttribute('aria-controls')).type='password';
+    b.setAttribute('aria-pressed','false');
+  });
   const registering = mode === 'register';
 
   $('login-form').classList.toggle('hidden',registering);
@@ -1260,7 +1209,7 @@ function showLoggedOut(){
     recognition.stop();
   }
 
-  setStatus('Přihlas se do E.L.IO.');
+  showAuthMode('login');
 }
 
 async function showSession(session){
@@ -1320,14 +1269,14 @@ $('loginBtn').addEventListener('click',async()=>{
   const password = $('password').value;
 
   if(!email || !password){
-    setStatus('Vyplň e-mail a heslo.');
+    setStatus((lang.value==='en'?'Enter your email and password.':'Vyplň e-mail a heslo.'));
     return;
   }
 
   authBusy = true;
   $('loginBtn').disabled = true;
 
-  setStatus('Přihlašuji...');
+  setStatus((lang.value==='en'?'Signing in...':'Přihlašuji...'));
 
   try{
     const {data,error} = await db.auth.signInWithPassword({
@@ -1340,7 +1289,7 @@ $('loginBtn').addEventListener('click',async()=>{
     await showSession(data.session);
 
   }catch(error){
-    setStatus('Chyba přihlášení: '+error.message);
+    setStatus((lang.value==='en'?'Sign-in error: ':'Chyba přihlášení: ')+error.message);
   }finally{
     authBusy = false;
     $('loginBtn').disabled = false;
@@ -1357,24 +1306,24 @@ $('registerBtn').addEventListener('click',async()=>{
   const confirmPassword = $('registerPasswordConfirm').value;
 
   if(!email || !password || !confirmPassword){
-    setStatus('Vyplň všechna pole.');
+    setStatus((lang.value==='en'?'Complete all fields.':'Vyplň všechna pole.'));
     return;
   }
 
   if(password.length < 6){
-    setStatus('Heslo musí mít alespoň 6 znaků.');
+    setStatus((lang.value==='en'?'Use at least 6 characters.':'Heslo musí mít alespoň 6 znaků.'));
     return;
   }
 
   if(password !== confirmPassword){
-    setStatus('Hesla se neshodují.');
+    setStatus((lang.value==='en'?'Passwords do not match.':'Hesla se neshodují.'));
     return;
   }
 
   authBusy = true;
   $('registerBtn').disabled = true;
 
-  setStatus('Vytvářím účet...');
+  setStatus((lang.value==='en'?'Creating account...':'Vytvářím účet...'));
 
   try{
     const {data,error} = await db.auth.signUp({
@@ -1388,7 +1337,7 @@ $('registerBtn').addEventListener('click',async()=>{
       await showSession(data.session);
     }else{
       setStatus(
-        'Registrace proběhla. Potvrď svůj e-mail a poté se přihlas.'
+        (lang.value==='en'?'Confirm your email, then sign in.':'Registrace proběhla. Potvrď svůj e-mail a poté se přihlas.')
       );
 
       $('registerPassword').value = '';
@@ -1396,7 +1345,7 @@ $('registerBtn').addEventListener('click',async()=>{
     }
 
   }catch(error){
-    setStatus('Chyba registrace: '+error.message);
+    setStatus((lang.value==='en'?'Registration error: ':'Chyba registrace: ')+error.message);
   }finally{
     authBusy = false;
     $('registerBtn').disabled = false;
