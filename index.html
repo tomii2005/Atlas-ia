@@ -9,557 +9,99 @@
 <meta name="theme-color" content="#080A12">
 <title>E.L.IO. – Intelligence Ecosystem</title>
 
-<style>
-:root{
-  --bg:#080A12;
-  --surface:#111522;
-  --surface2:#171C2C;
-  --border:#292E43;
-  --blue:#5145E5;
-  --violet:#8B5CF6;
-  --glow:#C4B5FD;
-  --text:#F2F1FA;
-  --muted:#9295AD;
-  --green:#70C9A0;
-  --red:#E16D83;
-}
-
-*{box-sizing:border-box}
-
-body{
-  margin:0;
-  min-height:100vh;
-  background:
-    radial-gradient(ellipse at 50% -20%,#29205B 0%,transparent 45%),
-    var(--bg);
-  color:var(--text);
-  font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-}
-
-button,input,textarea,select{font:inherit}
-
-button{
-  border:0;
-  cursor:pointer;
-  transition:.2s;
-}
-
-button:disabled{opacity:.45;cursor:not-allowed}
-
-.hidden{display:none!important}
-
-#login{
-  width:min(430px,calc(100% - 32px));
-  margin:12vh auto;
-}
-
-.login-logo{
-  text-align:center;
-  margin-bottom:30px;
-}
-
-.logo{
-  font-size:42px;
-  font-weight:800;
-  letter-spacing:8px;
-  background:linear-gradient(100deg,#fff,#A99BFF,#6558EE);
-  -webkit-background-clip:text;
-  background-clip:text;
-  color:transparent;
-}
-
-.tagline{
-  color:var(--muted);
-  font-size:12px;
-  letter-spacing:2px;
-  margin-top:10px;
-}
-
-.panel{
-  background:rgba(17,21,34,.92);
-  border:1px solid var(--border);
-  border-radius:17px;
-  padding:20px;
-  margin-bottom:16px;
-  box-shadow:0 12px 35px #00000020;
-}
-
-h1,h2,h3{margin-top:0}
-
-h2{font-size:19px}
-
-h3{font-size:15px}
-
-p{line-height:1.55}
-
-.muted{color:var(--muted)}
-
-input,textarea,select{
-  width:100%;
-  padding:13px 14px;
-  margin:7px 0;
-  color:var(--text);
-  background:#0C101C;
-  border:1px solid var(--border);
-  border-radius:10px;
-  outline:none;
-}
-
-input:focus,textarea:focus,select:focus{
-  border-color:var(--violet);
-  box-shadow:0 0 0 2px #8B5CF622;
-}
-
-textarea{
-  min-height:100px;
-  resize:vertical;
-}
-
-button.primary{
-  background:linear-gradient(110deg,var(--blue),var(--violet));
-  color:white;
-  padding:12px 18px;
-  border-radius:10px;
-  font-weight:600;
-}
-
-button.primary:hover{filter:brightness(1.15)}
-
-button.secondary{
-  background:#22283B;
-  color:#D9D5F9;
-  padding:11px 15px;
-  border:1px solid #343952;
-  border-radius:10px;
-}
-
-button.secondary:hover{background:#303651}
-
-button.danger{
-  color:#F49AAA;
-  background:#48202D;
-  padding:8px 12px;
-  border-radius:8px;
-}
-
-button.full{width:100%;margin-top:10px}
-
-#status{
-  min-height:22px;
-  color:var(--glow);
-  font-size:13px;
-  text-align:center;
-  margin:12px 0;
-  overflow-wrap:anywhere;
-}
-
-#app{
-  min-height:100vh;
-  display:flex;
-}
-
-.sidebar{
-  width:245px;
-  flex-shrink:0;
-  padding:25px 16px;
-  background:#0C0F19;
-  border-right:1px solid var(--border);
-  display:flex;
-  flex-direction:column;
-  min-height:100vh;
-}
-
-.side-logo{
-  font-size:25px;
-  font-weight:800;
-  letter-spacing:4px;
-  padding:8px 10px 28px;
-  color:#B9ABFF;
-}
-
-.side-label{
-  color:#777C98;
-  font-size:10px;
-  letter-spacing:2px;
-  padding:12px 10px 7px;
-}
-
-.nav-button{
-  width:100%;
-  text-align:left;
-  color:#B3B5C9;
-  background:transparent;
-  padding:12px;
-  border-radius:10px;
-  margin:3px 0;
-  font-size:14px;
-}
-
-.nav-button:hover,.nav-button.active{
-  color:white;
-  background:linear-gradient(90deg,#5145E533,#8B5CF622);
-}
-
-.nav-button.active{
-  border-left:3px solid var(--violet);
-}
-
-.sidebar-bottom{margin-top:auto}
-
-.main{
-  min-width:0;
-  flex:1;
-  max-width:1250px;
-  margin:auto;
-  padding:30px;
-}
-
-.topbar{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:15px;
-  margin-bottom:25px;
-  flex-wrap:wrap;
-}
-
-.topbar h1{
-  font-size:23px;
-  margin:0;
-}
-
-.topbar-right{
-  display:flex;
-  align-items:center;
-  gap:12px;
-  color:var(--muted);
-  font-size:12px;
-}
-
-.status-dot{
-  display:inline-block;
-  width:8px;
-  height:8px;
-  border-radius:50%;
-  background:var(--green);
-  margin-right:6px;
-  box-shadow:0 0 10px #70C9A088;
-}
-
-.view{display:none}
-.view.active{display:block}
-
-.chat-layout{
-  display:grid;
-  grid-template-columns:minmax(0,1fr);
-  gap:16px;
-}
-
-.chat-panel{
-  display:flex;
-  flex-direction:column;
-  min-height:65vh;
-}
-
-.chat-header{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:10px;
-  flex-wrap:wrap;
-  padding-bottom:14px;
-  border-bottom:1px solid var(--border);
-}
-
-.chat-header h2{margin:0}
-
-#conversation-title{
-  font-size:12px;
-  color:var(--muted);
-  margin-top:5px;
-}
-
-#chat-messages{
-  flex:1;
-  min-height:280px;
-  max-height:60vh;
-  overflow-y:auto;
-  padding:15px 3px;
-  overflow-wrap:anywhere;
-}
-
-.chat-message{
-  width:fit-content;
-  max-width:90%;
-  padding:13px 16px;
-  margin:12px 0;
-  border-radius:14px;
-  white-space:pre-wrap;
-  overflow-wrap:anywhere;
-  line-height:1.6;
-  font-size:14px;
-}
-
-.chat-user{
-  margin-left:auto;
-  background:linear-gradient(120deg,#4036B8,#5145E5);
-  color:white;
-  border-bottom-right-radius:4px;
-}
-
-.chat-assistant{
-  background:#1A2031;
-  border:1px solid #30364C;
-  border-bottom-left-radius:4px;
-}
-
-.message-time{
-  display:block;
-  color:#A2A4BB;
-  font-size:10px;
-  margin-top:8px;
-}
-
-.chat-input-area{
-  border-top:1px solid var(--border);
-  padding-top:14px;
-}
-
-.chat-input-area textarea{
-  min-height:75px;
-  max-height:180px;
-}
-
-.controls{
-  display:flex;
-  flex-wrap:wrap;
-  gap:8px;
-  margin-top:7px;
-}
-
-.controls button{font-size:13px}
-
-#chat-status{
-  min-height:22px;
-  font-size:12px;
-  color:var(--glow);
-}
-
-.listening{
-  background:#842D49!important;
-  color:white!important;
-}
-
-.item{
-  padding:15px 0;
-  border-bottom:1px solid var(--border);
-  overflow-wrap:anywhere;
-}
-
-.item:last-child{border-bottom:0}
-
-.item small{
-  display:block;
-  color:var(--muted);
-  margin:7px 0;
-  font-size:11px;
-}
-
-.item-actions{
-  display:flex;
-  gap:7px;
-  margin-top:10px;
-}
-
-.archive-item{
-  display:block;
-  width:100%;
-  text-align:left;
-  color:var(--text);
-  background:#171C2C;
-  border:1px solid var(--border);
-  border-radius:11px;
-  padding:14px;
-  margin:8px 0;
-}
-
-.archive-item:hover{border-color:var(--violet)}
-
-.archive-item strong{
-  display:block;
-  font-size:14px;
-  margin-bottom:5px;
-}
-
-.archive-item small{
-  color:var(--muted);
-  font-size:11px;
-}
-
-.note-editor{
-  display:grid;
-  grid-template-columns:1fr;
-  gap:8px;
-}
-
-.voice-screen{
-  text-align:center;
-  padding:35px 15px;
-}
-
-.voice-orb{
-  width:145px;
-  height:145px;
-  margin:25px auto;
-  border-radius:50%;
-  background:radial-gradient(circle at 35% 30%,#B8A7FF,#5145E5 45%,#211A55);
-  box-shadow:0 0 45px #745DFF55;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  font-size:45px;
-}
-
-.voice-orb.active{
-  animation:pulse 1.5s infinite;
-}
-
-@keyframes pulse{
-  0%,100%{box-shadow:0 0 30px #745DFF55}
-  50%{box-shadow:0 0 75px #9A7CFFFF}
-}
-
-.settings-row{
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  gap:15px;
-  padding:15px 0;
-  border-bottom:1px solid var(--border);
-}
-
-.settings-row:last-child{border:0}
-
-#mobile-nav{display:none}
-
-@media(max-width:760px){
-  #app{display:block}
-
-  .sidebar{
-    display:none;
-  }
-
-  .main{
-    padding:20px 14px 100px;
-  }
-
-  .topbar{margin-bottom:18px}
-
-  .chat-panel{min-height:65vh}
-
-  #chat-messages{max-height:52vh}
-
-  #mobile-nav{
-    display:flex;
-    position:fixed;
-    z-index:20;
-    bottom:0;
-    left:0;
-    right:0;
-    background:#101421F5;
-    backdrop-filter:blur(15px);
-    border-top:1px solid var(--border);
-    justify-content:space-around;
-    padding:8px 3px calc(8px + env(safe-area-inset-bottom));
-  }
-
-  #mobile-nav button{
-    background:transparent;
-    color:var(--muted);
-    font-size:10px;
-    padding:7px 3px;
-    flex:1;
-  }
-
-  #mobile-nav button.active{color:#B9ABFF}
-
-  #mobile-nav span{
-    display:block;
-    font-size:19px;
-    margin-bottom:4px;
-  }
-}
-
-.auth-note{
-  font-size:12px;
-  color:var(--muted);
-  line-height:1.6;
-}
-
-</style>
+<link rel="stylesheet" href="/Atlas-ia/css/style.css">
 </head>
 
 <body>
 
 <!-- LOGIN -->
 
+
 <section id="login" class="hidden">
 
-  <div class="login-logo">
-    <div class="logo">E.L.IO.</div>
-    <div class="tagline">EVOLVING INTELLIGENCE ECOSYSTEM</div>
-  </div>
+  <div class="auth-layout">
 
-  <div class="panel">
+    <div class="auth-visual">
 
-    <div id="login-form">
-      <h2>Přihlášení</h2>
+      <div class="auth-brand">E.L.IO.</div>
+      <div class="auth-eyebrow">EVOLVING INTELLIGENCE ECOSYSTEM</div>
 
-      <input id="email" type="email"
-        placeholder="E-mail" autocomplete="email">
+      <div class="elio-orb">
+        <div class="orb-ring orb-ring-one"></div>
+        <div class="orb-ring orb-ring-two"></div>
+        <div class="orb-ring orb-ring-three"></div>
+        <div class="orb-core">
+          <div class="orb-light"></div>
+          <span>E.L.IO.</span>
+        </div>
+      </div>
 
-      <input id="password" type="password"
-        placeholder="Heslo" autocomplete="current-password">
+      <div class="auth-description">
+        Intelligence that evolves.
+      </div>
+      <div class="auth-subdescription">
+        Learning · Intelligence · Organism
+      </div>
 
-      <button class="primary full" id="loginBtn">
-        Přihlásit se
-      </button>
-
-      <button class="secondary full" id="showRegisterBtn">
-        Vytvořit nový účet
-      </button>
     </div>
 
-    <div id="register-form" class="hidden">
-      <h2>Vytvořit účet</h2>
+    <div class="auth-content">
 
-      <p class="auth-note">
-        Vytvoř si vlastní osobní prostředí E.L.IO.
-        Tvoje soukromá paměť a konverzace budou
-        oddělené od ostatních uživatelů.
-      </p>
+      <div class="panel">
 
-      <input id="registerEmail" type="email"
-        placeholder="E-mail" autocomplete="email">
+        <div id="login-form">
+          <h2>Přihlášení</h2>
 
-      <input id="registerPassword" type="password"
-        placeholder="Heslo" autocomplete="new-password">
+          <p class="auth-note">Vítej zpět ve svém osobním ekosystému.</p>
 
-      <input id="registerPasswordConfirm" type="password"
-        placeholder="Potvrzení hesla" autocomplete="new-password">
+          <input id="email" type="email"
+            placeholder="E-mail" autocomplete="email">
 
-      <button class="primary full" id="registerBtn">
-        Vytvořit účet
-      </button>
+          <input id="password" type="password"
+            placeholder="Heslo" autocomplete="current-password">
 
-      <button class="secondary full" id="showLoginBtn">
-        Zpět na přihlášení
-      </button>
+          <button class="primary full" id="loginBtn">
+            Přihlásit se
+          </button>
+
+          <button class="secondary full" id="showRegisterBtn">
+            Vytvořit nový účet
+          </button>
+        </div>
+
+        <div id="register-form" class="hidden">
+          <h2>Vytvořit účet</h2>
+
+          <p class="auth-note">
+            Vytvoř si vlastní osobní prostředí E.L.IO.
+            Tvoje soukromá paměť a konverzace budou
+            oddělené od ostatních uživatelů.
+          </p>
+
+          <input id="registerEmail" type="email"
+            placeholder="E-mail" autocomplete="email">
+
+          <input id="registerPassword" type="password"
+            placeholder="Heslo" autocomplete="new-password">
+
+          <input id="registerPasswordConfirm" type="password"
+            placeholder="Potvrzení hesla" autocomplete="new-password">
+
+          <button class="primary full" id="registerBtn">
+            Vytvořit účet
+          </button>
+
+          <button class="secondary full" id="showLoginBtn">
+            Zpět na přihlášení
+          </button>
+        </div>
+
+      </div>
+
+      <div id="status"></div>
+
     </div>
-
   </div>
-
-  <div id="status"></div>
 
 </section>
 
@@ -1876,15 +1418,7 @@ updateVoiceButtons();
 
 </script>
 
-  <script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/Atlas-ia/service-worker.js")
-      .then(() => console.log("E.L.IO. Service Worker registered"))
-      .catch(error => console.error("Service Worker error:", error));
-  });
-}
-</script>
+ <script src="/Atlas-ia/js/pwa.js"></script>
   
 </body>
 </html>
