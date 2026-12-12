@@ -761,6 +761,13 @@ function showMemoryProposal(content){
   yes.onclick=async()=>{if(!owner||currentUserId!==owner||currentConversationId!==conversation)return;yes.disabled=true;try{const {data,error}=await db.from('memories').select('content').eq('user_id',owner).eq('content',content).limit(1);if(error)throw error;if(currentUserId!==owner)return;if(!data.length){const {error:e}=await db.from('memories').insert({content,category:'general',user_id:owner});if(e)throw e;}label.textContent=lang.value==='en'?'Saved to memory':'Informace uložena do paměti.';yes.remove();no.remove();await loadMemories();}catch{label.textContent=lang.value==='en'?'Save failed':'Uložení selhalo';yes.disabled=false;}};
   panel.append(label,yes,no);$('chat-messages').append(panel);$('chat-messages').scrollTop=$('chat-messages').scrollHeight;
 }
+function renderAnswer(target,content){
+  const inline=(node,value)=>{for(const part of value.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g)){if(!part)continue;const tag=part.startsWith('**')&&part.endsWith('**')?'strong':part.startsWith('`')&&part.endsWith('`')?'code':null;if(tag){const e=document.createElement(tag);e.textContent=tag==='strong'?part.slice(2,-2):part.slice(1,-1);node.append(e)}else node.append(document.createTextNode(part));}};
+  const blocks=content.split(/(```[\s\S]*?```)/g);
+  for(const block of blocks){if(!block)continue;if(block.startsWith('```')&&block.endsWith('```')){const raw=block.slice(3,-3);const nl=raw.indexOf('\n');const language=nl>=0?raw.slice(0,nl).trim():'';const code=nl>=0?raw.slice(nl+1):raw;const wrap=document.createElement('div');wrap.style.cssText='margin:10px 0;border:1px solid #385779;border-radius:10px;overflow:hidden';const head=document.createElement('div');head.style.cssText='display:flex;align-items:center;justify-content:space-between;padding:6px 10px';const title=document.createElement('small');title.textContent=language||'Code';const b=document.createElement('button');b.className='secondary';b.style.cssText='width:auto;padding:4px 8px;font-size:12px';b.textContent=lang.value==='en'?'Copy code':'Kopírovat kód';b.onclick=async()=>{try{await navigator.clipboard.writeText(code);b.textContent=lang.value==='en'?'Copied':'Zkopírováno'}catch{b.textContent=lang.value==='en'?'Copy failed':'Kopírování selhalo'}};head.append(title,b);const pre=document.createElement('pre');pre.style.cssText='white-space:pre;overflow:auto;max-width:100%;margin:0;padding:12px;background:#060d19';const c=document.createElement('code');c.textContent=code;pre.append(c);wrap.append(head,pre);target.append(wrap);continue;}
+  let list=null;for(const line of block.split('\n')){const heading=line.match(/^(#{1,4})\s+(.+)$/);const item=line.match(/^\s*([-*]|\d+\.)\s+(.+)$/);if(item){const type=/\d/.test(item[1])?'ol':'ul';if(!list||list.tagName.toLowerCase()!==type){list=document.createElement(type);list.style.paddingLeft='24px';target.append(list)}const li=document.createElement('li');inline(li,item[2]);list.append(li);continue;}list=null;const e=document.createElement(heading?'h'+Math.min(4,heading[1].length+1):'div');e.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;min-height:0.6em';inline(e,heading?heading[2]:line);target.append(e);}}
+}
+
 function addChatMessage(role,content,createdAt){
   if(role==='user'||createdAt) document.querySelector('.chat-panel').classList.remove('command-home');
   const date=new Date(createdAt||Date.now());
@@ -774,8 +781,8 @@ function addChatMessage(role,content,createdAt){
 
   const text = document.createElement('div');
 
-  text.textContent =
-    (role === 'user' ? 'Ty: ':'E.L.IO.: ')+content;
+  if(role==='user')text.textContent=(lang.value==='en'?'You: ':'Ty: ')+content;
+  else{const name=document.createElement('strong');name.textContent='E.L.IO.';text.append(name);renderAnswer(text,content);}
 
   const time = document.createElement('small');
 
@@ -787,6 +794,7 @@ function addChatMessage(role,content,createdAt){
   p.appendChild(time);
   const copy=document.createElement('button');copy.className='secondary';copy.style.cssText='font-size:11px;padding:4px 8px;margin-left:8px;width:auto';copy.textContent=lang.value==='en'?'Copy':'Kopírovat';copy.onclick=async()=>{try{await navigator.clipboard.writeText(content);copy.textContent=lang.value==='en'?'Copied':'Zkopírováno';}catch{copy.textContent=lang.value==='en'?'Copy failed':'Kopírování selhalo';}};p.appendChild(copy);
 
+  if(role==='assistant'&&'speechSynthesis' in window){const play=document.createElement('button');play.className='secondary';play.style.cssText='font-size:11px;padding:4px 8px;margin-left:8px;width:auto';play.textContent=lang.value==='en'?'Read aloud':'Přečíst';play.onclick=()=>speakText(content,true);const stop=document.createElement('button');stop.className='secondary';stop.style.cssText=play.style.cssText;stop.textContent=lang.value==='en'?'Stop':'Zastavit';stop.onclick=()=>window.speechSynthesis.cancel();p.append(play,stop);}
   $('chat-messages').appendChild(p);
 
   $('chat-messages').scrollTop =
@@ -963,12 +971,12 @@ $('new-chat').addEventListener('click',async()=>{
 
 // HLASOVÝ VÝSTUP
 
-function speakText(text){
-  if(!voiceEnabled || !('speechSynthesis' in window)) return;
+function speakText(text,force=false){
+  if((!voiceEnabled&&!force) || !('speechSynthesis' in window)) return;
 
   window.speechSynthesis.cancel();
 
-  const utterance = new SpeechSynthesisUtterance(text);
+  const utterance = new SpeechSynthesisUtterance(text.replace(/```[\s\S]*?```/g,lang.value==='en'?' Code block. ':' Blok kódu. ').replace(/[*#`]/g,''));
 
   utterance.lang = lang.value==='en'?'en-GB':'cs-CZ';
   utterance.rate = voiceRate;
