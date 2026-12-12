@@ -572,7 +572,9 @@ odpověz přímo těmito hodnotami.
     const privateRecall = /\b(pamatujes|pamatuj|vzpominas|probirali|resili jsme|minule jsme|remember|previous chat|last conversation|we discussed|mluvili|mluvil|jinem rozhovoru|jinych rozhovorech|predchozich rozhovorech|drive|rikal jsem|psal jsem|minule|other chats|another conversation|earlier)\b/i.test(normalizedMessage);
     const explicitWeb = /\b(vyhledej|vyhledat|na internetu|search the web|look up online)\b/i.test(normalizedMessage);
     const localClock = /^(kolik je hodin|jake je dnes datum|what time is it|what is today.s date)[?!. ]*$/i.test(normalizedMessage);
-    const needsSearch = !localClock && (!privateRecall || explicitWeb) && (searchPattern.test(normalizedMessage) || searchIntentPattern.test(normalizedMessage) || explicitWeb);
+    const sensitiveQuery = /\b(heslo|password|api key|api klic|access token|rodne cislo|cislo uctu|private key|tajny klic)\b/i.test(normalizedMessage) || /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(userMessage);
+    const personalNarrative = /\b(moje|moji|muj|meho|mam|mel jsem|cit(im|il)|moje rodina|my family|my password|i feel|i have)\b/i.test(normalizedMessage);
+    const needsSearch = !localClock && !privateRecall && !sensitiveQuery && (!personalNarrative || explicitWeb) && (searchPattern.test(normalizedMessage) || searchIntentPattern.test(normalizedMessage) || explicitWeb);
 
     // --------------------------------------------------
     // 12. ROZPOZNÁNÍ NAVAZUJÍCÍ OTÁZKY
@@ -592,9 +594,7 @@ odpověz přímo těmito hodnotami.
         .test(normalizedMessage);
 
     const searchQuery =
-      isFollowUp && previousUserMessage
-        ? `${previousUserMessage}\n${userMessage}`
-        : userMessage;
+      userMessage;
 
     let sources: SearchSource[] = [];
     let searchContext = "";
@@ -667,7 +667,7 @@ odpověz přímo těmito hodnotami.
       const tavilyResult = await safeJson(tavilyResponse);
 
       if (!tavilyResponse.ok) {
-        console.error("Tavily API error:", tavilyResult);
+        console.error("Tavily API error status:", tavilyResponse.status);
 
         return respond(
           {
@@ -980,6 +980,7 @@ ${memoryContext}
 ${personalityInstruction}
 
 ${realityCore}
+Search privacy: never claim a web search happened if none occurred. If a follow-up lacks a public search subject, ask for the subject instead of guessing. If private details prevent search, ask for a public, non-sensitive query. Clearly distinguish verified information from estimates.
 Do not append source lists or links unless the user explicitly requests them.
 
 ADAPTIVE MEMORY POLICY:
