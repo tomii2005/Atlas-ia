@@ -749,6 +749,16 @@ function clearChat(){
   $('chat-messages').innerHTML = '';
 }
 
+function showMemoryProposal(content){
+  const owner=currentUserId, conversation=currentConversationId;
+  const panel=document.createElement('div');panel.className='item';
+  const label=document.createElement('div');label.textContent=(lang.value==='en'?'Remember this? ':'Zapamatovat si? ')+content;
+  const yes=document.createElement('button');yes.className='secondary';yes.textContent=lang.value==='en'?'Save to memory':'Uložit do paměti';
+  const no=document.createElement('button');no.className='secondary';no.textContent=lang.value==='en'?'Dismiss':'Odmítnout';
+  no.onclick=()=>panel.remove();
+  yes.onclick=async()=>{if(!owner||currentUserId!==owner||currentConversationId!==conversation)return;yes.disabled=true;try{const {data,error}=await db.from('memories').select('content').eq('user_id',owner).eq('content',content).limit(1);if(error)throw error;if(currentUserId!==owner)return;if(!data.length){const {error:e}=await db.from('memories').insert({content,category:'general',user_id:owner});if(e)throw e;}label.textContent=lang.value==='en'?'Saved to memory':'Informace uložena do paměti.';yes.remove();no.remove();await loadMemories();}catch{label.textContent=lang.value==='en'?'Save failed':'Uložení selhalo';yes.disabled=false;}};
+  panel.append(label,yes,no);$('chat-messages').append(panel);$('chat-messages').scrollTop=$('chat-messages').scrollHeight;
+}
 function addChatMessage(role,content,createdAt){
   if(role==='user'||createdAt) document.querySelector('.chat-panel').classList.remove('command-home');
   const date=new Date(createdAt||Date.now());
@@ -773,6 +783,7 @@ function addChatMessage(role,content,createdAt){
 
   p.appendChild(text);
   p.appendChild(time);
+  const copy=document.createElement('button');copy.className='secondary';copy.style.cssText='font-size:11px;padding:4px 8px;margin-left:8px;width:auto';copy.textContent=lang.value==='en'?'Copy':'Kopírovat';copy.onclick=async()=>{try{await navigator.clipboard.writeText(content);copy.textContent=lang.value==='en'?'Copied':'Zkopírováno';}catch{copy.textContent=lang.value==='en'?'Copy failed':'Kopírování selhalo';}};p.appendChild(copy);
 
   $('chat-messages').appendChild(p);
 
@@ -1036,7 +1047,7 @@ async function sendChatMessage(message){
     if(data?.error) throw new Error(data.error);
     if(!data?.answer) throw new Error('Server nevrátil odpověď.');
 
-    if(currentConversationId===conversationId) addChatMessage('assistant',data.answer);
+    if(currentConversationId===conversationId){addChatMessage('assistant',data.answer);if(data.memory_proposal) showMemoryProposal(data.memory_proposal);}
 
     $('chat-status').textContent = '';
 
