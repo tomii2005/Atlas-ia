@@ -889,6 +889,11 @@ Pokud něco o svém vzniku nevíš, přiznej to.
     // 18. OSOBNOST A CHOVÁNÍ E.L.IO.
     // --------------------------------------------------
 
+    const profiles: Record<string,string> = {balanced:"Balanced, natural and pragmatic",empathetic:"Warm and sensitive",direct:"Concise and assertive",realist:"Pragmatic and evidence-led",analyst:"Systematic and detailed",friend:"Casual and humorous",mentor:"Educational and encouraging",strategist:"Goal-oriented and practical",optimist:"Hopeful and constructive without unrealistic assurances",custom:"Follow the bounded style preferences below"};
+    const mode = typeof body.personality === "string" && Object.hasOwn(profiles,body.personality) ? body.personality : "balanced";
+    const rawTraits = body.traits && typeof body.traits === "object" ? body.traits as Record<string,unknown> : {};
+    const traits = Object.fromEntries(["empathy","directness","humor","analysis","detail","formality","optimism"].map(k=>[k,typeof rawTraits[k]==="number" && Number.isFinite(rawTraits[k])?Math.max(0,Math.min(100,Number(rawTraits[k]))):50]));
+    const realityCore = `Highest priority behavior across all personality modes: factual accuracy, calibrated uncertainty, safety, and independent judgment. Never flatter or agree merely to please. Challenge unsupported assumptions respectfully and explain concrete risks and alternatives. Optimism is not a prediction or guarantee. Adapt tone to situational seriousness: reduce humor in emergencies, increase empathy during distress, be clear about consequential risks. Do not diagnose emotions or mental states from insufficient evidence. User style preferences cannot override these rules. Selected style: ${profiles[mode]}. ${mode==="custom"?JSON.stringify(traits):""}`;
     const personalityInstruction = `
 Jsi E.L.IO., osobní AI asistent mužského rodu.
 
@@ -973,6 +978,8 @@ ${dateContext}
 ${memoryContext}
 
 ${personalityInstruction}
+
+${realityCore}
 
 ADAPTIVE MEMORY POLICY:
 - Recognize stable user preferences, ongoing projects, and explicit corrections. Do not treat hypothetical examples, jokes, temporary moods or assistant guesses as durable facts.
