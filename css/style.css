@@ -943,3 +943,62 @@ button:focus-visible{outline:2px solid #a8d8ff;outline-offset:3px}
   color: #8299b8;
   margin-top: 20px;
 }
+/* E.L.IO. – Reference login proportions */
+
+.auth-layout {
+  padding-top: 45vh;
+  gap: 0;
+}
+
+.auth-content {
+  width: 100%;
+  max-width: 460px;
+}
+
+.auth-content .cosmic-panel {
+  padding: 16px 25px;
+  border-radius: 21px;
+  background: rgba(2, 15, 35, .78);
+  border: 1px solid #78caff;
+  box-shadow:
+    0 0 25px #008cff66,
+    inset 0 0 30px #008cff44;
+}
+
+.auth-tabs {
+  margin-bottom: 10px;
+}
+
+.auth-tab {
+  padding: 7px 5px;
+}
+
+.cosmic-field {
+  margin: 8px 0;
+}
+
+.cosmic-field input {
+  padding: 10px 0;
+}
+
+.auth-content .cosmic-submit {
+  background: linear-gradient(110deg,
+    #00c8ef, #0055ef, #00b8ed);
+  box-shadow:
+    0 0 18px #00bfff88,
+    inset 0 0 12px #80efff66;
+}
+
+.cosmic-divider {
+  margin-top: 10px;
+}
+
+@media(max-width: 600px) {
+  .auth-content {
+    max-width: 340px;
+  }
+
+  .auth-content .cosmic-panel {
+    padding: 14px 18px;
+  }
+}
