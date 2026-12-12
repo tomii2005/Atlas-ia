@@ -579,3 +579,43 @@ button:focus-visible{outline:2px solid #a8d8ff;outline-offset:3px}
  #login footer span,#login footer div:last-child span{width:7em;max-width:7em}
  .motto{letter-spacing:.21em}
 }
+
+
+/* E.L.IO. — orbital interface / development phase 1 */
+#app{
+ --bg:#030812;--surface:#071a30;--surface2:#0b2138;
+ --border:#204765;--blue:#006bff;--violet:#8e58e8;
+ --glow:#a5eaff;--text:#eef8ff;--muted:#a1b9cf;
+ background:radial-gradient(ellipse at 75% 0%,#07345b80,transparent 52%),radial-gradient(ellipse at 0% 100%,#30165b45,transparent 42%),#030812;
+}
+#app .sidebar{background:linear-gradient(160deg,#081b30,#040a15 70%);border-right:1px solid #2b739b55;box-shadow:8px 0 32px #0003}
+#app .side-logo{color:#e5faff;text-shadow:0 0 8px #00aaff,0 0 24px #007bff88;letter-spacing:4px}
+#app .side-label{color:#86a8c4}
+#app .nav-button{color:#b4cde1;min-height:44px}
+#app .nav-button:hover,#app .nav-button.active{color:#effcff;background:linear-gradient(90deg,#006bff30,#00d9ff0a);border-color:#37c9ff55}
+#app .nav-button.active{border-left:3px solid #00d9ff;box-shadow:inset 4px 0 15px #00aaff12}
+#app .topbar{border-color:#287ca44d}
+#app .topbar h1{color:#e7f8ff;text-shadow:0 0 18px #00aaff44}
+#app .panel{background:linear-gradient(145deg,#0b2035ed,#061222f5);border-color:#28658a80;box-shadow:0 16px 48px #0005,inset 0 1px 0 #7fd8ff12}
+#app .chat-header,#app .chat-input-area,#app .item,#app .settings-row{border-color:#24516d80}
+#app .chat-user{background:linear-gradient(135deg,#0755a3,#123c7b);border-color:#48c9ff66}
+#app .chat-assistant{background:#0b1c2e;border-color:#28516b;color:#e8f5ff}
+#app .message-time{color:#a7c3d8}
+#app input,#app textarea,#app select{background:#04101f;border-color:#2b5675;color:#eef8ff}
+#app input:focus,#app textarea:focus,#app select:focus{border-color:#43d5ff;box-shadow:0 0 0 2px #00caff22}
+#app button.primary{background:linear-gradient(110deg,#0076dc,#004bd3);border:1px solid #52d8ff88;box-shadow:0 4px 18px #007bff35,inset 0 1px 0 #b5efff40}
+#app button.secondary{background:#0b2035;color:#ccecff;border-color:#315f80}
+#app button.secondary:hover,#app .archive-item:hover{background:#10304a;border-color:#47caff}
+#app .archive-item{background:#081b2e;border-color:#254c69}
+#app .voice-orb{background:radial-gradient(circle at 34% 26%,#c9faff 0%,#20baff 10%,#0759ad 29%,#09294e 53%,#040c20 78%);border:1px solid #8cecff;box-shadow:inset -16px -20px 45px #020617,inset 5px 5px 28px #53dfff88,0 0 38px #00aaff88,0 0 90px #6136e644}
+#app .voice-orb::before{inset:-17%;border:2px solid #56dfffaa;border-right-color:#a475ff;box-shadow:0 0 15px #00bfff88;transform:rotate(-25deg) scaleY(.42)}
+#app .voice-orb::after{text-shadow:0 0 8px #00d9ff,0 0 24px #008aff}
+#app button:focus-visible{outline:2px solid #72e6ff;outline-offset:3px}
+@media(max-width:760px){
+ #app .main{padding:16px 12px calc(100px + env(safe-area-inset-bottom))}
+ #app .panel{border-radius:16px}
+ #app #mobile-nav{background:#061526f5;border-color:#287ca477}
+ #app #mobile-nav button{min-height:44px;color:#a1b9cf}
+ #app #mobile-nav button.active{color:#73e5ff;text-shadow:0 0 12px #00aaff}
+ #app .chat-message{padding:12px 14px}
+}
