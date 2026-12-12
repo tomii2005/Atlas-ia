@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#080A12">
 <title>E.L.IO. – Intelligence Ecosystem</title>
 
-<link rel="stylesheet" href="/Atlas-ia/css/style.css?v=6">
+<link rel="stylesheet" href="/Atlas-ia/css/style.css?v=integration-v7">
 </head>
 
 <body>
@@ -54,32 +54,26 @@
 
     <div class="side-label">HLAVNÍ PROSTŘEDÍ</div>
 
-    <button class="nav-button active" data-view="chat">
-      ◈ &nbsp; Konverzace
+    <button class="nav-button active" data-view="chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v12H9l-5 4z"/></svg><span>Konverzace</span>
     </button>
 
-    <button class="nav-button" data-view="archive">
-      ▤ &nbsp; Archiv
+    <button class="nav-button" data-view="archive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/></svg><span>Archiv</span>
     </button>
 
     <div class="side-label">OSOBNÍ PROSTOR</div>
 
-    <button class="nav-button" data-view="notes">
-      ▧ &nbsp; Poznámky
+    <button class="nav-button" data-view="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6"/></svg><span>Poznámky</span>
     </button>
 
-    <button class="nav-button" data-view="memory">
-      ◉ &nbsp; Dlouhodobá paměť
+    <button class="nav-button" data-view="memory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a4 4 0 0 0-7 3 4 4 0 0 0-1 7 4 4 0 0 0 8 3V5Zm0 0a4 4 0 0 1 7 3 4 4 0 0 1 1 7 4 4 0 0 1-8 3M5 8l3 2m11-2-3 2M4 15l4-1m12 1-4-1"/></svg><span>Dlouhodobá paměť</span>
     </button>
 
     <div class="side-label">ROZHRANÍ</div>
 
-    <button class="nav-button" data-view="voice">
-      ◍ &nbsp; Hlasový režim
+    <button class="nav-button" data-view="voice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M8 22h8"/></svg><span>Hlasový režim</span>
     </button>
 
-    <button class="nav-button" data-view="settings">
-      ⚙ &nbsp; Nastavení
+    <button class="nav-button" data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m12 2 2 3 4-1 1 4 3 2-2 4 1 4-4 1-3 3-3-3-4 1-1-4-3-2 2-4-1-4 4-1z"/></svg><span>Nastavení</span>
     </button>
 
     <div class="sidebar-bottom">
@@ -95,7 +89,7 @@
     <header class="topbar">
       <h1 id="page-title">Konverzace</h1>
 
-      <div class="topbar-right">
+      <div class="topbar-right"><select id="elio-lang" aria-label="Language" style="width:auto;min-width:65px;margin:0;padding:6px 9px"><option value="cs">CZ</option><option value="en">EN</option></select>
         <span><span class="status-dot"></span>E.L.IO. online</span>
       </div>
     </header>
@@ -106,12 +100,12 @@
 
     <section class="view active" id="view-chat">
 
-      <div class="panel chat-panel">
+      <div class="panel chat-panel command-home">
 
         <div class="chat-header">
           <div>
             <h2>Osobní inteligence</h2>
-            <div id="conversation-title">Načítám...</div>
+            <div id="conversation-title">Nový rozhovor</div>
           </div>
 
           <button class="secondary" id="new-chat">
@@ -119,7 +113,7 @@
           </button>
         </div>
 
-        <div id="chat-messages">
+        <div class="command-welcome"><div class="core-stage"><div class="core-ring ring-a"></div><div class="core-ring ring-b"></div><div class="core-ring ring-c"></div><div class="command-core"><span>E.L.IO.</span></div></div><div class="core-caption">PERSONAL INTELLIGENCE ECOSYSTEM</div><h2>Jak ti dnes mohu pomoci?</h2><p>Tvůj prostor pro myšlenky, práci a objevování.</p><div class="quick-actions"><button data-view="voice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M8 22h8"/></svg><strong>Hlasový režim</strong><small>Začni rozhovor</small></button><button data-view="memory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a4 4 0 0 0-7 3 4 4 0 0 0-1 7 4 4 0 0 0 8 3V5Zm0 0a4 4 0 0 1 7 3 4 4 0 0 1 1 7 4 4 0 0 1-8 3M5 8l3 2m11-2-3 2M4 15l4-1m12 1-4-1"/></svg><strong>Moje paměť</strong><small>Osobní kontext</small></button><button data-view="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6"/></svg><strong>Poznámky</strong><small>Zachyť myšlenku</small></button></div></div><div id="chat-messages">
           <p class="chat-message chat-assistant">
             Ahoj. Jsem E.L.IO. Jak ti dnes mohu pomoci?
           </p>
@@ -155,7 +149,7 @@
 
     <!-- ARCHIV -->
 
-    <section class="view" id="view-archive">
+    <section class="view" id="view-archive"><div class="section-hero"><div><div class="section-kicker">01 / HISTORY</div><h2>Archiv konverzací</h2><p>Všechny rozhovory na jednom místě.</p></div><div class="section-art"><svg viewBox="0 0 180 130" fill="none" stroke="#62dfff" stroke-width="1.5" aria-hidden="true"><rect x="38" y="24" width="104" height="22" rx="5"/><path d="M44 46v60h92V46M72 62h36M60 81h60M60 91h45"/><path opacity=".4" d="M22 15h136v100H22z"/></svg></div></div>
 
       <div class="panel">
         <h2>Archiv konverzací</h2>
@@ -166,14 +160,14 @@
         <input id="archive-search"
           placeholder="Hledat v názvech rozhovorů...">
 
-        <div id="archive-list">Načítám archiv...</div>
+        <div id="archive-list">Ukázkový archiv</div>
       </div>
 
     </section>
 
     <!-- POZNÁMKY -->
 
-    <section class="view" id="view-notes">
+    <section class="view" id="view-notes"><div class="section-hero"><div><div class="section-kicker">02 / WORKSPACE</div><h2>Osobní pracovní prostor</h2><p>Nápady, úkoly a myšlenky.</p></div><div class="section-art"><svg viewBox="0 0 180 130" fill="none" stroke="#62dfff" stroke-width="1.5" aria-hidden="true"><path d="M48 12h58l25 25v79H48zM106 12v25h25M64 54h50M64 68h50M64 82h35M64 96h25"/><path d="m120 92 32-32 8 8-32 32-12 4z"/></svg></div></div>
 
       <div class="panel">
         <h2>Moje poznámky</h2>
@@ -207,7 +201,7 @@
 
     <!-- PAMĚŤ -->
 
-    <section class="view" id="view-memory">
+    <section class="view" id="view-memory"><div class="section-hero"><div><div class="section-kicker">03 / SECOND BRAIN</div><h2>Dlouhodobá paměť</h2><p>Propojený osobní kontext E.L.IO.</p></div><div class="section-art"><svg viewBox="0 0 180 130" fill="none" aria-hidden="true"><g stroke="#4edcff" stroke-width="1.5"><path d="M90 25C72 4 43 12 38 33 12 34 8 65 25 78 17 102 48 122 67 107 76 123 90 112 90 98V25ZM90 25C108 4 137 12 142 33 168 34 172 65 155 78 163 102 132 122 113 107 104 123 90 112 90 98M38 33L60 48 45 76 67 107M142 33L120 48 135 76 113 107M60 48L90 64 120 48M45 76L90 90 135 76M90 64V90"/></g><g fill="#b9faff"><circle cx="38" cy="33" r="3"/><circle cx="60" cy="48" r="3"/><circle cx="45" cy="76" r="3"/><circle cx="67" cy="107" r="3"/><circle cx="142" cy="33" r="3"/><circle cx="120" cy="48" r="3"/><circle cx="135" cy="76" r="3"/><circle cx="113" cy="107" r="3"/><circle cx="90" cy="64" r="3"/><circle cx="90" cy="90" r="3"/></g></svg></div></div><div class="memory-categories"><button data-category="general"><i></i>Obecné</button><button data-category="work"><i></i>Práce</button><button data-category="personal"><i></i>Osobní</button><button data-category="plans"><i></i>Plány</button></div>
 
       <div class="panel">
         <h2>Dlouhodobá paměť</h2>
@@ -245,7 +239,7 @@
 
       <div class="panel voice-screen">
 
-        <h2>Hlasový režim</h2>
+        <div class="section-kicker">04 / LIVE INTERFACE</div><h2>Hlasový režim</h2>
 
         <p class="muted">
           Komunikuj s E.L.IO. pomocí hlasu.
@@ -253,7 +247,7 @@
 
         <div class="voice-orb" id="voice-orb">◈</div>
 
-        <p id="voice-status" class="muted">
+        <div class="voice-wave" aria-hidden="true"><i style="--i:0;--h:17px"></i><i style="--i:1;--h:21px"></i><i style="--i:2;--h:26px"></i><i style="--i:3;--h:30px"></i><i style="--i:4;--h:33px"></i><i style="--i:5;--h:36px"></i><i style="--i:6;--h:39px"></i><i style="--i:7;--h:41px"></i><i style="--i:8;--h:42px"></i><i style="--i:9;--h:42px"></i><i style="--i:10;--h:42px"></i><i style="--i:11;--h:41px"></i><i style="--i:12;--h:39px"></i><i style="--i:13;--h:36px"></i><i style="--i:14;--h:33px"></i><i style="--i:15;--h:30px"></i><i style="--i:16;--h:26px"></i><i style="--i:17;--h:21px"></i><i style="--i:18;--h:17px"></i></div><p id="voice-status" class="muted">
           Hlasový režim připraven.
         </p>
 
@@ -280,7 +274,7 @@
 
     <!-- NASTAVENÍ -->
 
-    <section class="view" id="view-settings">
+    <section class="view" id="view-settings"><div class="section-hero"><div><div class="section-kicker">05 / SYSTEM</div><h2>Nastavení systému</h2><p>Přizpůsob si vlastní inteligenci.</p></div><div class="section-art"><svg viewBox="0 0 180 130" fill="none" stroke="#62dfff" stroke-width="1.5" aria-hidden="true"><circle cx="90" cy="65" r="44"/><circle cx="90" cy="65" r="25"/><circle cx="90" cy="65" r="9"/><path d="M90 9v20M90 101v20M34 65h20M126 65h20M50 25l14 14m52 52 14 14M50 105l14-14m52-52 14-14"/></svg></div></div>
 
       <div class="panel">
 
@@ -288,7 +282,7 @@
 
         <div class="settings-row">
           <div>
-            **Hlasový výstup**
+            <strong>Hlasový výstup</strong>
             <div class="muted">Čtení odpovědí nahlas</div>
           </div>
           <button class="secondary" id="settings-voice">
@@ -298,7 +292,7 @@
 
         <div class="settings-row">
           <div>
-            **Rychlost hlasu**
+            <strong>Rychlost hlasu</strong>
             <div class="muted">Tempo hlasového výstupu</div>
           </div>
           <select id="voice-rate" style="width:105px">
@@ -312,7 +306,7 @@
 
         <div class="settings-row">
           <div>
-            **Účet**
+            <strong>Účet</strong>
             <div class="muted">Odhlášení z aplikace</div>
           </div>
           <button class="secondary" id="logout-settings">
@@ -342,23 +336,17 @@
   <!-- MOBILNÍ NAVIGACE -->
 
   <nav id="mobile-nav">
-    <button class="active" data-view="chat">
-      <span>◈</span>Chat
+    <button class="active" data-view="chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v12H9l-5 4z"/></svg>Chat
     </button>
-    <button data-view="archive">
-      <span>▤</span>Archiv
+    <button data-view="archive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/></svg>Archiv
     </button>
-    <button data-view="notes">
-      <span>▧</span>Poznámky
+    <button data-view="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6"/></svg>Poznámky
     </button>
-    <button data-view="memory">
-      <span>◉</span>Paměť
+    <button data-view="memory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a4 4 0 0 0-7 3 4 4 0 0 0-1 7 4 4 0 0 0 8 3V5Zm0 0a4 4 0 0 1 7 3 4 4 0 0 1 1 7 4 4 0 0 1-8 3M5 8l3 2m11-2-3 2M4 15l4-1m12 1-4-1"/></svg>Paměť
     </button>
-    <button data-view="voice">
-      <span>◍</span>Hlas
+    <button data-view="voice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M8 22h8"/></svg>Hlas
     </button>
-    <button data-view="settings">
-      <span>⚙</span>Nastavení
+    <button data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m12 2 2 3 4-1 1 4 3 2-2 4 1 4-4 1-3 3-3-3-4 1-1-4-3-2 2-4-1-4 4-1z"/></svg>Nastavení
     </button>
   </nav>
 
@@ -408,13 +396,13 @@ function escapeHTML(value){
 
 function formatDate(value){
   if(!value) return '';
-  return new Intl.DateTimeFormat('cs-CZ',{
+  return new Intl.DateTimeFormat(lang.value==='en'?'en-GB':'cs-CZ',{
     day:'2-digit',
     month:'2-digit',
     year:'numeric',
     hour:'2-digit',
     minute:'2-digit',
-    timeZone:'Europe/Prague'
+    timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone
   }).format(new Date(value));
 }
 
@@ -432,8 +420,7 @@ function localizeLogin(){
   document.querySelectorAll('.entry button').forEach(b=>b.setAttribute('aria-label',en?'Show password':'Zobrazit heslo'));
   setStatus('');
 }
-lang.onchange=localizeLogin;
-localizeLogin();
+const translations=new Map([["HLAVNÍ PROSTŘEDÍ","MAIN WORKSPACE"],["OSOBNÍ PROSTOR","PERSONAL SPACE"],["ROZHRANÍ","INTERFACE"],["Konverzace","Conversations"],["Archiv","Archive"],["Poznámky","Notes"],["Dlouhodobá paměť","Long-term memory"],["Paměť","Memory"],["Hlasový režim","Voice mode"],["Hlas","Voice"],["Nastavení","Settings"],["↪ Odhlásit se","↪ Sign out"],["Osobní inteligence","Personal intelligence"],["Ukázková konverzace","Demo conversation"],["＋ Nový rozhovor","+ New chat"],["Jak ti dnes mohu pomoci?","How can I help you today?"],["Tvůj prostor pro myšlenky, práci a objevování.","Your space for ideas, work and discovery."],["Začni rozhovor","Start a conversation"],["Moje paměť","My memory"],["Osobní kontext","Personal context"],["Zachyť myšlenku","Capture an idea"],["Ahoj. Jsem E.L.IO. Jak ti dnes mohu pomoci?","Hello. I am E.L.IO. How can I help you today?"],["Napiš zprávu...","Write a message..."],["Odeslat","Send"],["🎙 Mikrofon","🎙 Microphone"],["🔊 Hlas zapnutý","🔊 Voice on"],["Archiv konverzací","Conversation archive"],["Všechny rozhovory na jednom místě.","All conversations in one place."],["Tvoje předchozí rozhovory na jednom místě.","Your previous conversations in one place."],["Hledat v názvech rozhovorů...","Search conversation titles..."],["Ukázkový archiv","Demo archive"],["Osobní pracovní prostor","Personal workspace"],["Nápady, úkoly a myšlenky.","Ideas, tasks and thoughts."],["Moje poznámky","My notes"],["Samostatný prostor pro nápady, úkoly a informace. Poznámky nejsou totéž co dlouhodobá paměť.","A separate space for ideas, tasks and information. Notes are not long-term memory."],["Název poznámky","Note title"],["Obsah poznámky...","Note content..."],["Uložit poznámku","Save note"],["Zrušit úpravu","Cancel editing"],["Uložené poznámky","Saved notes"],["Načítám...","Loading..."],["Propojený osobní kontext E.L.IO.","Connected personal context for E.L.IO."],["Obecné","General"],["Práce","Work"],["Osobní","Personal"],["Plány","Plans"],["Informace, které má E.L.IO. používat jako dlouhodobý osobní kontext.","Information E.L.IO. should use as long-term personal context."],["Co si mám zapamatovat?","What should I remember?"],["Uložit do paměti","Save to memory"],["Uložené vzpomínky","Saved memories"],["Komunikuj s E.L.IO. pomocí hlasu.","Talk to E.L.IO. using your voice."],["Hlasový režim připraven.","Voice mode ready."],["🎙 Začít mluvit","🎙 Start speaking"],["Zastavit poslech","Stop listening"],["Zde se zobrazí rozpoznaná řeč...","Recognized speech appears here..."],["Odeslat zprávu","Send message"],["Nastavení systému","System settings"],["Přizpůsob si vlastní inteligenci.","Customize your personal intelligence."],["Nastavení E.L.IO.","E.L.IO. settings"],["Hlasový výstup","Voice output"],["Čtení odpovědí nahlas","Read responses aloud"],["Zapnuto","On"],["Vypnuto","Off"],["Rychlost hlasu","Voice speed"],["Tempo hlasového výstupu","Speech playback speed"],["Účet","Account"],["Odhlášení z aplikace","Sign out of the app"],["Odhlásit","Sign out"],["O E.L.IO.","About E.L.IO."],["Smazat","Delete"],["Ukázka animace poslechu","Listening animation demo"],["Pouze vizuální náhled – bez připojení k produkci.","Visual preview only — not connected to production."],["Toto je ukázková odpověď. Náhled není připojen k AI ani databázi.","This is a demo response. The preview is not connected to AI or a database."],["Ukázková archivovaná konverzace.","Demo archived conversation."],["Návrh rozhraní","Interface design"],["Plán projektu","Project plan"],["Nové nápady","New ideas"],["Nový nápad","New idea"],["Ukázková poznámka pro pracovní prostor.","Demo workspace note."],["Preference designu","Design preferences"],["general","General"]]);const originals=new WeakMap();function localizeApp(){document.documentElement.lang=lang.value;$('elio-lang').value=lang.value;const w=document.createTreeWalker($('app'),NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const e=n.parentElement;if(!e||e.closest('svg,#elio-lang,#chat-messages,#conversation-title,#notes-list,#memories,#archive-list'))continue;const raw=n.nodeValue.trim().replace(/\s+/g,' ');if(!originals.has(n)&&translations.has(raw))originals.set(n,raw);const key=originals.get(n);if(key){const v=lang.value==='en'?translations.get(key):key;if(n.nodeValue!==v)n.nodeValue=v;}}document.querySelectorAll('#app [placeholder]').forEach(e=>{e.dataset.originalPlaceholder||=e.placeholder;e.placeholder=lang.value==='en'?(translations.get(e.dataset.originalPlaceholder)||e.dataset.originalPlaceholder):e.dataset.originalPlaceholder;});}function changeLanguage(){try{localStorage.setItem('elio-language',lang.value)}catch(e){}localizeLogin();localizeApp();}try{lang.value=localStorage.getItem('elio-language')==='en'?'en':'cs'}catch(e){}lang.onchange=changeLanguage;$('elio-lang').onchange=()=>{lang.value=$('elio-lang').value;changeLanguage()};localizeLogin();localizeApp();document.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{$('category').value=b.dataset.category;document.querySelectorAll('[data-category]').forEach(e=>e.classList.toggle('selected',e===b));$('memoryText').focus()});
 document.querySelectorAll('.entry button').forEach(b=>{
   b.onclick=()=>{
     const input=$(b.getAttribute('aria-controls'));
@@ -496,7 +483,7 @@ function showView(name){
     );
   });
 
-  $('page-title').textContent = pageTitles[name];
+  $('page-title').textContent = lang.value==='en'?(translations.get(pageTitles[name])||pageTitles[name]):pageTitles[name];
 
   if(name === 'archive') loadArchive();
   if(name === 'notes') loadNotes();
@@ -757,10 +744,16 @@ $('notes-list').addEventListener('click',async event=>{
 // KONVERZACE
 
 function clearChat(){
+  document.querySelector('.chat-panel').classList.add('command-home');
   $('chat-messages').innerHTML = '';
 }
 
 function addChatMessage(role,content,createdAt){
+  if(role==='user'||createdAt) document.querySelector('.chat-panel').classList.remove('command-home');
+  const date=new Date(createdAt||Date.now());
+  const previous=$('chat-messages').querySelector('.chat-message:last-child .message-time');
+  const minutes=previous?Math.floor((date-new Date(previous.dataset.timestamp))/60000):0;
+  if(minutes>=30){const gap=document.createElement('div');gap.className='time-gap';gap.textContent=(lang.value==='en'?'Gap: ':'Prodleva: ')+Math.floor(minutes/60)+' h '+minutes%60+' min';$('chat-messages').append(gap);}
   const p = document.createElement('div');
 
   p.className = 'chat-message '+
@@ -774,6 +767,7 @@ function addChatMessage(role,content,createdAt){
   const time = document.createElement('small');
 
   time.className = 'message-time';
+  time.dataset.timestamp=date.toISOString();
   time.textContent = formatDate(createdAt || new Date().toISOString());
 
   p.appendChild(text);
@@ -960,14 +954,14 @@ function speakText(text){
 
   const utterance = new SpeechSynthesisUtterance(text);
 
-  utterance.lang = 'cs-CZ';
+  utterance.lang = lang.value==='en'?'en-GB':'cs-CZ';
   utterance.rate = voiceRate;
   utterance.pitch = 1;
 
   const voices = window.speechSynthesis.getVoices();
 
   const czechVoice = voices.find(voice=>
-    voice.lang.toLowerCase().startsWith('cs')
+    voice.lang.toLowerCase().startsWith(lang.value)
   );
 
   if(czechVoice) utterance.voice = czechVoice;
@@ -1029,7 +1023,9 @@ async function sendChatMessage(message){
     const {data,error} = await db.functions.invoke('elio-chat',{
       body:{
         message,
-        conversation_id:conversationId
+        conversation_id:conversationId,
+        language:lang.value,
+        timezone:Intl.DateTimeFormat().resolvedOptions().timeZone
       }
     });
 
@@ -1090,7 +1086,7 @@ const SpeechRecognition =
 if(SpeechRecognition){
   recognition = new SpeechRecognition();
 
-  recognition.lang = 'cs-CZ';
+  recognition.lang = lang.value==='en'?'en-GB':'cs-CZ';
   recognition.continuous = false;
   recognition.interimResults = false;
   recognition.maxAlternatives = 1;
@@ -1160,6 +1156,7 @@ function startListening(){
   }
 
   try{
+    recognition.lang=lang.value==='en'?'en-GB':'cs-CZ';
     recognition.start();
   }catch(error){
     $('chat-status').textContent =
@@ -1390,7 +1387,7 @@ if(error){
 }
 
 updateVoiceButtons();
-
+localizeApp();
 </script>
 
  <script src="/Atlas-ia/js/pwa.js"></script>
