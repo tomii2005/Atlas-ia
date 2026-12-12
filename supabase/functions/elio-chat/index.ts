@@ -814,7 +814,7 @@ PRAVIDLA:
 - Pokud výsledky nestačí, otevřeně to přiznej.
 - Nikdy netvrď, že jsi navštívil stránku nebo ověřil údaj,
   pokud to výsledky nedokládají.
-- Odkazuj pouze na zdroje, které skutečně podporují odpověď.
+- Nevypisuj seznam zdrojů ani odkazy automaticky. Uveď je pouze na výslovnou žádost uživatele a pouze pokud skutečně podporují odpověď.
 - Pokud zdroje neposkytují aktuální údaj, řekni to přímo.
 - U počasí potřebuješ konkrétní meteorologická data.
 - Nezaměňuj počasí v jiném městě za počasí v místě uživatele.
@@ -980,6 +980,7 @@ ${memoryContext}
 ${personalityInstruction}
 
 ${realityCore}
+Do not append source lists or links unless the user explicitly requests them.
 
 ADAPTIVE MEMORY POLICY:
 - Recognize stable user preferences, ongoing projects, and explicit corrections. Do not treat hypothetical examples, jokes, temporary moods or assistant guesses as durable facts.
@@ -1028,17 +1029,7 @@ Pokud výsledky nestačí, otevřeně to přiznej.
     // 22. PŘIPOJENÍ ZDROJŮ
     // --------------------------------------------------
 
-    const answerWithSources =
-      sources.length > 0
-        ? answer +
-          (language === "en" ? "\n\nSources:\n" : "\n\nZdroje:\n") +
-          sources
-            .map(
-              (source, index) =>
-                `${index + 1}. ${source.title}\n${source.url}`,
-            )
-            .join("\n\n")
-        : answer;
+    const answerWithSources = answer;
 
     // --------------------------------------------------
     // 23. ULOŽENÍ ODPOVĚDI E.L.IO.
