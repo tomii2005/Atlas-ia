@@ -28,7 +28,9 @@ async function fetch(url,options){
   if(url.includes('generateContent'))return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(ai)}]}}]});
   throw Error('Unexpected request');
 }
-runInNewContext(stripTypeScriptTypes(source,{mode:'transform'}),{Deno,fetch,URL,URLSearchParams,Request,Headers,Response,AbortController,atob,TextDecoder,setTimeout,clearTimeout,console});
+let time=Date.now();
+class Clock extends Date{static now(){return time}}
+runInNewContext(stripTypeScriptTypes(source,{mode:'transform'}),{Date:Clock,Deno,fetch,URL,URLSearchParams,Request,Headers,Response,AbortController,atob,TextDecoder,setTimeout,clearTimeout,console});
 async function call(body){
   return handler(new Request('https://example.test',{method:'POST',headers:{Authorization:'Bearer fake'},body:JSON.stringify(body)}));
 }
@@ -90,3 +92,18 @@ editor=true;
 for(const message of ['jaky je stav aplikace','řekni mi jaký je stav aplikace jakožto Elia'])assert.match((await (await call({message})).json()).answer,/real status/);
 env.confirm=()=>true;
 await send('/hlas');assert.equal(current.voiceProfile,'responsive');
+
+const semantic=async(message,extra={})=>(time+=61000,await (await call({message,semantic:true,conversation_id:id,...extra})).json());
+editor=true;
+for(const kind of ['diag','kodstav','kodhistorie','stav','openNotes','openArchive','navrh','analyza','hlas','kod']){
+ ai={intent:kind};
+ assert.equal((await semantic('Testovací věta')).intent,kind);
+}
+ai={intent:'diag'};editor=false;
+assert.match((await semantic('Jaký je tvůj stav?')).answer,/správci/);
+ai={intent:'openNotes'};assert.equal((await semantic('ukaž poznámky')).intent,'openNotes');
+editor=true;
+ai={intent:'NOT_VALID'};
+for(const m of ['Jaký je tvůj stav','jaky je stav elia','řekni mi stav aplikace jakožto Elia'])assert.equal((await semantic(m)).intent,'diag');
+ai={intent:'clarify'};assert.match((await semantic('Jak to jde?')).answer,/upřesnit/);
+console.log('Semantic dispatch, permission and fallback tests passed');

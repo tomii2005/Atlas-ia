@@ -1318,25 +1318,21 @@ function intent(text){
   if(/^(zkontroluj|prover|zjisti|analyzuj|analyze|check)|smaz|vymaz|hesl|platb|opravnen|prihlas|bezpecnost|databaz|delete|password|permission/.test(s))return 'analyza';
   return /kalkulack|motiv|styl odpovedi|delku odpovedi|nadpis|uvodni|backend|kreativit|theme|calculator|responses/.test(s)?'navrh':'kod';
 }
-function naturalInput(raw,voice=false){
-  if(asksHealth(raw)&&currentUserId&&!$('chat-attachment').files.length){
-    if(voice)showView('chat');
-    return sendComposer('/diag');
-  }
-  if(!editorOwner||editorOwner!==currentUserId||$('chat-attachment').files.length)return sendChatMessage(raw);
-  const action=intent(raw);
-  if(!action)return sendChatMessage(raw);
-  const edit=['navrh','kod','analyza'].includes(action);
-  const label={navrh:'Připravit návrh bez zveřejnění',kod:'Spustit úpravu s automatickým nasazením pro všechny po testech',analyza:'Pouze analyzovat bez úprav'};
-  if(edit&&!confirm(label[action]+'?\n\n'+raw+'\n\nZrušit ponechá zadání v textovém poli.')){
-    stopVoiceLoop();$('chat-input').value=raw;updateChatCount();return;
-  }
-
-  if(action==='nasad'&&!confirm('Opravdu zveřejnit poslední návrh pro všechny uživatele?'))return;
+let recentIntent=null;
+function naturalInput(raw,voice=false){return sendChatMessage(raw,voice)}
+function dispatchIntent(action,raw,voice){
+  const views=new Map([['openArchive','archive'],['openNotes','notes'],['openMemory','memory'],['openSettings','settings'],['openVoice','voice'],['openChat','chat']]);
+  if(views.has(action)){showView(views.get(action));return}
+  if(!['diag','stav','kodstav','kodhistorie','analyza','kod','navrh','hlas','nasad','vrat','kodvrat','kodzrus'].includes(action))return;
   if(voice)showView('chat');
-  return sendComposer('/'+action+(edit?' '+raw:''));
+  const edit=['navrh','kod','analyza'].includes(action);
+  const prompts={navrh:'Připravit návrh bez zveřejnění?',kod:'Po testech automaticky nasadit změnu pro všechny uživatele?',analyza:'Odeslat zadání k analýze kódu?',nasad:'Zveřejnit poslední návrh pro všechny uživatele?',vrat:'Vrátit nastavení všem uživatelům?',kodvrat:'Vrátit poslední změnu kódu pro všechny uživatele?',kodzrus:'Zrušit čekající vývojový požadavek?'};
+  if(prompts[action]&&!confirm(prompts[action]+'\n\n'+raw)){
+    stopVoiceLoop();$('chat-status').textContent='Zrušeno. Změnu jsem neprovedl.';return;
+  }
+  return sendComposer('/'+action+(edit?' '+raw:''),voice);
 }
-async function sendComposer(command){
+async function sendComposer(command,voiceReport=false){
   const raw=command??$('chat-input').value.trim();
   const cmd=raw.match(/^\/(uprav|navrh|návrh|vrat|vrať|nasad|stav|diag|hlas|kod|kód|analyza|analýza|historie|kodhistorie|kodstav|kodvrat|kodzrus)(?:\s+([\s\S]*))?$/i);
   if(!cmd)return naturalInput(raw);
@@ -1348,6 +1344,7 @@ async function sendComposer(command){
     if(currentUserId!==owner||currentConversationId!==conversation)return;
     const line=document.createElement('div');line.className='chat-message chat-assistant';
     line.style.whiteSpace='pre-wrap';line.textContent=msg;
+    if(voiceReport&&['diag','stav','kodstav'].includes(mode)&&!document.hidden)speakText(msg);
     $('chat-messages').append(line);$('chat-messages').scrollTop=$('chat-messages').scrollHeight;
   };
   stopVoiceLoop();editBusy=true;
@@ -1437,7 +1434,7 @@ async function sendComposer(command){
   }
 }
 
-async function sendChatMessage(message){
+async function sendChatMessage(message,voice=false){
   if(editBusy)return;
   message = message.trim();
 
@@ -1465,6 +1462,9 @@ async function sendChatMessage(message){
   $('chat-status').textContent = lang.value==='en'?'E.L.IO. is thinking...':'E.L.IO. přemýšlí...';
 
   const thinking=showThinking();
+  const thread=currentConversationId;
+  let routed='';
+  const prior=recentIntent?.owner===usageOwner&&recentIntent.thread===thread&&Date.now()-recentIntent.time<300000&&$('privacy-history').checked?recentIntent:null;
   try{
     const conversationId = currentConversationId;
     const file=$('chat-attachment').files[0];
@@ -1472,7 +1472,7 @@ async function sendChatMessage(message){
     if(file){if(file.size>2097152||!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw new Error('Unsupported file or max 2 MB exceeded');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});if(currentUserId!==usageOwner||currentConversationId!==conversationId)throw new Error('Session changed');attachment={mime_type:file.type,data};}
     const {data,error} = await db.functions.invoke('elio-chat',{
       body:{
-        message,
+        message,semantic:true,previous_request:prior?.message,previous_intent:prior?.action,
         attachment,
         conversation_id:conversationId,
         language:lang.value,
@@ -1488,6 +1488,14 @@ async function sendChatMessage(message){
     thinking.remove();
     if(error) throw error;
     if(data?.error) throw new Error(data.error);
+    if(currentUserId!==usageOwner||thread!==currentConversationId)return;
+    routed=data?.intent||(data?.fallback?intent(message):'');
+    recentIntent={message:message.slice(0,480),owner:usageOwner,thread,time:Date.now(),action:routed||'chat'};
+    if(routed||data?.fallback){
+      $('chat-status').textContent='';
+      if(!routed)addChatMessage('assistant','Rozpoznání požadavku je dočasně nedostupné. Zkus to znovu.');
+      return;
+    }
     if(!data?.answer) throw new Error('Server nevrátil odpověď.');
     if(currentUserId===usageOwner){recordUsage(data.usage||{},usageOwner);$('chat-attachment').value='';updateAttachmentInfo();}
 
@@ -1525,6 +1533,7 @@ async function sendChatMessage(message){
     $('chat-send').disabled = false;
     $('chat-mic').disabled = false;
     $('new-chat').disabled = false;
+    if(routed&&currentUserId===usageOwner&&thread===currentConversationId&&(!voice||replyEpoch===voiceEpoch)&&!document.hidden)await dispatchIntent(routed,message,voice);
   }
 }
 
@@ -1634,7 +1643,7 @@ $('voice-send').addEventListener('click',()=>{
 // AUTH
 
 function showLoggedOut(){
-  editorOwner=null;conversationGeneration++;
+  recentIntent=null;editorOwner=null;conversationGeneration++;
   previousEdit=null;renderStudioTools();
   activeRevision=0;editPreview=null;paintRelease({});
   for(const id of ['password','registerPassword','registerPasswordConfirm'])$(id).value='';
