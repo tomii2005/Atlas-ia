@@ -43,12 +43,13 @@ export async function repair(job,context,reason,invoke){
  return next;
 }
 
-export function healthDetail({web,matching,revision,sandbox,scenarios}){
+export function healthDetail({web,matching,revision,sandbox,scenarios,microphone}){
  const page=!web?'Web nebo jeho rozhraní není dostupné.':
   matching?'Úvodní stránka odpovídá kontrolované verzi.':
   'Web je dostupný, ale úvodní stránka se liší. Může probíhat nasazení.';
  const ref=/^[a-f0-9]{40}$/.test(revision)?revision.slice(0,10):'neznámá';
  return [page,'Kontrolovaný kód '+ref+' · prošlo sad testů: '+suites.length+'.',
   Number.isSafeInteger(scenarios)&&scenarios>0?'Kombinační testy · ověřeno scénářů: '+scenarios+'.':'',
+  Number.isSafeInteger(microphone)&&microphone>0?'Z toho hlasový režim: '+microphone+'.':'',
   sandbox?'Docker · '+sandbox+'.':''].filter(Boolean).join('\n').slice(0,320);
 }

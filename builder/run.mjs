@@ -24,12 +24,16 @@ async function invoke(data){
   return response.json();
 }
 function verify(){
-  let scenarios;
+  let scenarios,microphone;
   for(const name of suites){
     const output=run(process.execPath,'tests/'+name+'.mjs');
-    if(name==='matrix')scenarios=Number(output.match(/^Scenarios passed: (\d+)\b/m)?.[1]);
+    if(name==='matrix'){
+      scenarios=Number(output.match(/^Scenarios passed: (\d+)\b/m)?.[1]);
+      microphone=Number(output.match(/^Microphone scenarios: (\d+)\b/m)?.[1]);
+      if(!(microphone>=1188&&scenarios>=microphone))throw Error('Missing tests/matrix.mjs voice coverage');
+    }
   }
-  return scenarios;
+  return {scenarios,microphone};
 }
 function rollback(){
   const commit=git('log','-1','--format=%H','--grep=^ELIO auto ','--',...files);
@@ -92,8 +96,8 @@ async function monitor(){
   }catch{}
   ms=Date.now()-start;
   }
-  let ok=web,detail,scenarios;
-  try{scenarios=verify()}catch{
+  let ok=web,detail,coverage;
+  try{coverage=verify()}catch{
     ok=false;detail='Testy neprošly. Zkontroluj poslední změnu v historii.';
     try{
       const latest=git('rev-parse','HEAD');
@@ -114,7 +118,7 @@ async function monitor(){
     console.log('Sandbox: '+sandbox);
     if(sandbox!==passedChecks)ok=false;
   }
-  detail=healthDetail({web,matching,revision,sandbox,scenarios});
+  detail=healthDetail({web,matching,revision,sandbox,...coverage});
   await invoke({op:'monitor',sample:{ok,detail,ms}});
   return ok&&matching;
 }

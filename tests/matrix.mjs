@@ -94,5 +94,7 @@ for(const locale of ['cs','en'])for(const newline of ['\r','\n','\r\n']){
 }
 await voiceScenarios(html,scenario);
 const total=[...counts.values()].reduce((a,b)=>a+b,0);
-assert.ok(total>=1000);
+assert.ok(total>=4019);
+assert.ok(counts.get('microphone')>=1188);
 console.log('Scenarios passed:',total,Object.fromEntries(counts));
+console.log('Microphone scenarios:',counts.get('microphone'));
