@@ -228,7 +228,7 @@
 
       <div class="panel">
         <h2>Second Brain</h2><button id="brain-reset" class="secondary">Reset filtrů paměti</button><div id="brain-summary" class="muted"></div><button id="brain-refresh" class="secondary">Obnovit paměť</button><button id="brain-export" class="secondary">Export paměti</button><select id="brain-filter"><option value="">Všechny kategorie</option><option value="general">Obecné</option><option value="work">Práce</option><option value="personal">Osobní</option><option value="plans">Plány</option></select><select id="brain-sort"><option value="new">Nejnovější</option><option value="old">Nejstarší</option></select><input id="memory-search" placeholder="Hledat v paměti">
-        <div id="memories">Načítám...</div>
+        <details id="knowledge-panel" class="panel"><summary>Mapa souvislostí</summary><p class="muted">Podobnost slov, nikoli potvrzené vztahy.</p><select id="knowledge-source"></select><div id="knowledge-links"></div></details><div id="memories">Načítám...</div>
       </div>
 
     </section>
@@ -514,7 +514,7 @@ async function loadMemories(){
     .order('created_at',{ascending:false});
 
   if(owner!==currentUserId||request!==brainRequest)return;
-  if(error){brainRows=[];brainOwner=null;$('brain-summary').textContent='';$('memories').textContent=tr('Chyba načítání paměti.');return;}
+  if(error){brainRows=[];brainOwner=null;$('knowledge-source').replaceChildren();$('knowledge-links').replaceChildren();$('brain-summary').textContent='';$('memories').textContent=tr('Chyba načítání paměti.');return;}
   brainRows=data||[];brainOwner=owner;renderBrain();
 }
 function renderBrain(){
@@ -523,6 +523,7 @@ function renderBrain(){
   const query=$('memory-search').value.trim().toLocaleLowerCase();
   const data=brainRows.filter(x=>(!category||(x.category||'general')===category)&&(!query||foldSearch(x.content).includes(foldSearch(query)))).sort((a,b)=>$('brain-sort').value==='old'?a.created_at.localeCompare(b.created_at):b.created_at.localeCompare(a.created_at));
   $('brain-summary').textContent=(lang.value==='en'?'Loaded memories: ':'Načtené vzpomínky: ')+brainRows.length+' · '+(lang.value==='en'?'Visible: ':'Zobrazené: ')+data.length;
+  renderKnowledge();
   if(!data.length){$('memories').textContent=tr('Zatím tu nic není.');return;}
   $('memories').innerHTML = data.map(item=>`
     <div class="item">
@@ -1579,6 +1580,10 @@ $('chat-attachment').addEventListener('change',()=>{const f=$('chat-attachment')
 updateAttachmentInfo();
 for(const [a,b] of [['Obnovit archiv','Refresh archive'],['Vymazat hledání','Clear search'],['Odebrat přílohu','Remove attachment']]){translations.set(a,b);reverseTranslations.set(b,a);}
 for(const [a,b] of [['Režim práce','Work mode'],['Plánování','Planning'],['Kontrola výsledku','Review result']]){translations.set(a,b);reverseTranslations.set(b,a);}
+function knowledgeTerms(value){const stop=new Set('jsem jsme jsou bude bylo byla moje muj moje take jako nebo ktere ktery that this with from have your about there their what when'.split(' '));return new Set((foldSearch(value).match(/[a-z0-9]{4,}/g)||[]).filter(x=>!stop.has(x)));}
+function renderKnowledge(){const select=$('knowledge-source'),out=$('knowledge-links');const selected=select.value;select.replaceChildren();out.replaceChildren();if(!currentUserId||brainOwner!==currentUserId||!$('privacy-memory').checked)return;const rows=brainRows.slice(0,200);for(const row of rows){const o=document.createElement('option');o.value=row.id;o.textContent=row.content.slice(0,100);select.append(o);}if(rows.some(x=>x.id===selected))select.value=selected;const root=rows.find(x=>x.id===select.value);if(!root)return;const terms=knowledgeTerms(root.content);const related=rows.filter(x=>x.id!==root.id).map(x=>({x,shared:[...knowledgeTerms(x.content)].filter(t=>terms.has(t))})).filter(x=>x.shared.length).sort((a,b)=>b.shared.length-a.shared.length).slice(0,8);const head=document.createElement('p');head.textContent=(lang.value==='en'?'Related memories: ':'Související vzpomínky: ')+related.length;out.append(head);for(const {x,shared} of related){const b=document.createElement('button');b.className='secondary';b.style.cssText='display:block;width:100%;text-align:left;margin:6px 0';b.textContent=x.content.slice(0,160)+' · '+shared.slice(0,5).join(', ');b.onclick=()=>{select.value=x.id;renderKnowledge();};out.append(b);}}
+$('knowledge-source').onchange=renderKnowledge;$('knowledge-panel').addEventListener('toggle',()=>{if($('knowledge-panel').open)renderKnowledge();});$('privacy-memory').addEventListener('change',renderKnowledge);$('elio-lang').addEventListener('change',renderKnowledge);
+for(const [a,b] of [['Mapa souvislostí','Knowledge connections'],['Podobnost slov, nikoli potvrzené vztahy.','Word similarity, not confirmed relationships.']]){translations.set(a,b);reverseTranslations.set(b,a);}
 // INICIALIZACE
 
 const {data,error} = await db.auth.getSession();
