@@ -1,4 +1,4 @@
-import {voiceScenarios} from './support/voice.mjs';
+import {voiceScenarios,playbackScenarios} from './support/voice.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
@@ -93,8 +93,10 @@ for(const locale of ['cs','en'])for(const newline of ['\r','\n','\r\n']){
  }
 }
 await voiceScenarios(html,scenario);
+await playbackScenarios(html,scenario);
 const total=[...counts.values()].reduce((a,b)=>a+b,0);
-assert.ok(total>=4019);
+assert.ok(total>=5219);
 assert.ok(counts.get('microphone')>=1188);
+assert.ok(counts.get('playback')>=1200);
 console.log('Scenarios passed:',total,Object.fromEntries(counts));
-console.log('Microphone scenarios:',counts.get('microphone'));
+console.log('Voice scenarios:',counts.get('microphone')+counts.get('playback'));

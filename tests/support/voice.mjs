@@ -76,3 +76,62 @@ export async function voiceScenarios(html,scenario){
   }
  }
 }
+
+export async function playbackScenarios(html,scenario){
+ const code=new Script(html.slice(html.indexOf('function speakText('),html.indexOf('function updateVoiceButtons(')));
+ const shapes=['Věta končí. Další začíná! ','Text bez interpunkce ','🎙','a','\nDlouhý odstavec\n','Příliš žluťoučký kůň… '];
+ const events=['complete','double end','late error','stop','switch user','hidden','replace','error','throw','manual'];
+ for(const language of ['cs','en'])for(const length of [239,240,241,242,479,480,481,719,720,1500]){
+  for(const [index,unit] of shapes.entries())for(const event of events){
+   await scenario('playback',[language,length,index,event],()=>{
+    const input=Array.from(unit.repeat(length)).slice(0,length).join('').trim();
+    const spoken=[];
+    let resumed=0,stopped=0;
+    const voice={lang:language==='cs'?'cs-CZ':'en-GB',voiceURI:'local'};
+    const synth={cancel(){},getVoices:()=>[voice],speak(item){
+     if(event==='throw')throw Error('Unavailable');
+     spoken.push(item);
+    }};
+    const env={window:{speechSynthesis:synth},SpeechSynthesisUtterance:class{constructor(text){this.text=text}},
+     currentUserId:'first',voiceEpoch:0,document:{hidden:false},recognition:null,voiceEnabled:true,voiceRate:1.1,
+     voiceSpeaking:false,lang:{value:language},voiceLoop:event!=='manual',resumeVoice(){resumed++},
+     stopVoiceLoop(){env.voiceEpoch++;env.voiceLoop=false;env.voiceSpeaking=false;stopped++},
+     $:id=>({value:id==='voice-volume'?0.8:id==='voice-pitch'?1.1:''})};
+    code.runInNewContext(env);
+    env.speakText(input);
+    if(event==='throw'){assert.equal(stopped,1);assert.equal(spoken.length,0);return}
+    assert.equal(spoken.length,1);
+    const first=spoken[0];
+    assert.equal(first.lang,voice.lang);
+    assert.equal(first.voice,voice);
+    if(event==='replace'){
+     env.speakText('New');first.onend();first.onerror();
+     assert.equal(spoken.length,2);assert.equal(spoken[1].text,'New');
+     assert.equal(resumed,0);spoken[1].onend();assert.equal(resumed,1);return;
+    }
+    if(['stop','switch user','hidden','error'].includes(event)){
+     if(event==='stop')env.stopVoiceLoop();
+     if(event==='switch user')env.currentUserId='second';
+     if(event==='hidden')env.document.hidden=true;
+     if(event==='error')first.onerror();
+     first.onend();first.onerror();
+     assert.equal(spoken.length,1);assert.equal(resumed,0);assert.equal(stopped,1);return;
+    }
+    for(let i=0;i<spoken.length;i++){
+     const item=spoken[i];
+     assert.ok(i<100&&item.text.length>0&&item.text.length<=240);
+     assert.equal(item.text.isWellFormed(),true);
+     assert.equal(item.rate,1.1);assert.equal(item.pitch,1.1);assert.equal(item.volume,0.8);
+     assert.equal(resumed,0);assert.equal(env.voiceSpeaking,true);
+     item.onend();
+     if(event==='double end')item.onend();
+     if(event==='late error')item.onerror();
+    }
+    assert.equal(spoken.map(s=>s.text).join(''),input);
+    assert.equal(env.voiceSpeaking,false);
+    assert.equal(stopped,0);
+    assert.equal(resumed,event==='manual'?0:1);
+   });
+  }
+ }
+}

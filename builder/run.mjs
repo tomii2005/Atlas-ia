@@ -29,8 +29,8 @@ function verify(){
     const output=run(process.execPath,'tests/'+name+'.mjs');
     if(name==='matrix'){
       scenarios=Number(output.match(/^Scenarios passed: (\d+)\b/m)?.[1]);
-      microphone=Number(output.match(/^Microphone scenarios: (\d+)\b/m)?.[1]);
-      if(!(microphone>=1188&&scenarios>=microphone))throw Error('Missing tests/matrix.mjs voice coverage');
+      microphone=Number(output.match(/^Voice scenarios: (\d+)\b/m)?.[1]);
+      if(!(microphone>=2388&&scenarios>=microphone))throw Error('Missing tests/matrix.mjs voice coverage');
     }
   }
   return {scenarios,microphone};
