@@ -2,7 +2,7 @@ const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-retry-count, traceparent, tracestate, baggage",
-  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
 const configuredModel = Deno.env.get("ELIO_GEMINI_MODEL") || "gemini-3.5-flash-lite";
@@ -48,6 +48,8 @@ Deno.serve(async (req) => {
       headers: {
         ...corsHeaders,
         "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
       },
     });
 
@@ -82,10 +84,7 @@ Deno.serve(async (req) => {
     try {
       return JSON.parse(text);
     } catch {
-      throw new Error(
-        "Server vrátil neplatnou odpověď. Obsah: " +
-          text.slice(0, 300),
-      );
+      throw new Error("Server vrátil neplatnou odpověď.");
     }
   };
 
@@ -157,7 +156,7 @@ Deno.serve(async (req) => {
     if (!authCheck.ok) {
       console.error("AUTH CHECK FAILED:", {
         status: authCheck.status,
-        response: authResponseText.slice(0, 1000),
+        
       });
 
       return respond(
@@ -196,7 +195,9 @@ Deno.serve(async (req) => {
     let body: Record<string, unknown>;
 
     try {
-      const parsed = await req.json();
+      const raw = await req.text();
+      if(raw.length>3100000)return respond({error:"Požadavek je příliš velký."},413);
+      const parsed = JSON.parse(raw);
 
       if (
         !parsed ||
@@ -246,7 +247,7 @@ Deno.serve(async (req) => {
     }
 
     const userMessage = message.trim();
-    const responseMode = ['brief','detailed','auto'].includes(body.response_mode) ? body.response_mode : 'auto';
+    const responseMode = typeof body.response_mode==='string' && ['brief','detailed','auto'].includes(body.response_mode) ? body.response_mode : 'auto';
     const complexRequest = /\b(analy[sz]|compare|porovnej|vysvetli|navrhni|implement|architecture|architektura|detailne|podrobne|rozbor|strategie|strategy)\w*/i.test(normalizeText(userMessage)) || userMessage.length>900;
     const outputBudget=responseMode==='brief'?650:responseMode==='detailed'||complexRequest||body.attachment?2400:1800;
     let attachment: {mime_type:string,data:string}|null=null;
@@ -435,10 +436,7 @@ odpověz přímo těmito hodnotami.
         console.error("Gemini API error status:", response.status);
 
         throw new Error(
-          "Gemini chyba " +
-            response.status +
-            ": " +
-            (result.error?.message || "Neznámá chyba"),
+          "Gemini chyba " + response.status,
         );
       }
 
@@ -447,7 +445,7 @@ odpověz přímo těmito hodnotami.
       if(candidate?.finishReason==='MAX_TOKENS')console.info('Model output reached token limit');
 
       if (candidate?.finishReason === "SAFETY") {
-        return "Tuhle odpověď nemohu bezpečně poskytnout.";
+        return language==="en"?"I cannot safely provide that answer.":"Tuhle odpověď nemohu bezpečně poskytnout.";
       }
 
       const answer = candidate?.content?.parts
@@ -1149,7 +1147,7 @@ Pokud výsledky nestačí, otevřeně to přiznej.
       usage:{...usage,latency_ms:Date.now()-requestStarted},
       memory_proposal: proposedMemory,
       task_proposal: taskProposal,
-      searched: needsSearch,
+      searched: sources.length>0,
       sources,
       conversation_id: conversationId,
       updated_at: updatedAt,
@@ -1161,7 +1159,7 @@ Pokud výsledky nestačí, otevřeně to přiznej.
       error instanceof Error
         ? error.name === "AbortError"
           ? "Požadavek trval příliš dlouho. Zkus to znovu."
-          : error.message
+          : "Nastala chyba při komunikaci s E.L.IO."
         : "Nastala chyba při komunikaci s E.L.IO.";
 
     return respond(
