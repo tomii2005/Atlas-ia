@@ -977,11 +977,12 @@ $('new-chat').addEventListener('click',async()=>{
 // HLASOVÝ VÝSTUP
 
 let voiceLoop=false,voiceTimer=null,voiceSpeaking=false,voiceEpoch=0;
-function stopVoiceLoop(){voiceLoop=false;voiceEpoch++;clearTimeout(voiceTimer);if(recognition&&isListening)try{recognition.abort()}catch{};}
+function stopVoiceLoop(){voiceLoop=false;voiceSpeaking=false;voiceEpoch++;clearTimeout(voiceTimer);if(recognition&&isListening)try{recognition.abort()}catch{};}
 function resumeVoice(){clearTimeout(voiceTimer);const epoch=voiceEpoch;voiceTimer=setTimeout(()=>{if(epoch!==voiceEpoch||!voiceLoop||!currentUserId||document.hidden||!$('view-voice').classList.contains('active'))return;if(isSending||voiceSpeaking||isListening){resumeVoice();return;}startListening();},500);}
 function speakText(text,force=false){
   if((!voiceEnabled&&!force) || !('speechSynthesis' in window)) return;
 
+  const speechEpoch=++voiceEpoch;
   window.speechSynthesis.cancel();
 
   const utterance = new SpeechSynthesisUtterance(text.replace(/```[\s\S]*?```/g,lang.value==='en'?' Code block. ':' Blok kódu. ').replace(/[*#`]/g,''));
@@ -999,7 +1000,7 @@ function speakText(text,force=false){
   const chosen=voices.find(v=>v.voiceURI===$('voice-choice').value);if(chosen||czechVoice)utterance.voice=chosen||czechVoice;
 
   if(isListening&&recognition)try{recognition.abort()}catch{};
-  voiceSpeaking=true;const epoch=voiceEpoch;utterance.onend=()=>{voiceSpeaking=false;if(epoch===voiceEpoch&&voiceLoop)resumeVoice();};utterance.onerror=()=>{voiceSpeaking=false;if(epoch===voiceEpoch)stopVoiceLoop();};
+  voiceSpeaking=true;utterance.onend=()=>{if(speechEpoch!==voiceEpoch)return;voiceSpeaking=false;if(voiceLoop)resumeVoice();};utterance.onerror=()=>{if(speechEpoch!==voiceEpoch)return;voiceSpeaking=false;stopVoiceLoop();};
   window.speechSynthesis.speak(utterance);
 }
 
@@ -1077,11 +1078,12 @@ async function sendChatMessage(message){
     if(!data?.answer) throw new Error('Server nevrátil odpověď.');
     if(currentUserId===usageOwner){recordUsage(data.usage||{},usageOwner);$('chat-attachment').value='';}
 
+    if(currentUserId!==usageOwner||currentConversationId!==conversationId)return;
     if(currentConversationId===conversationId){addChatMessage('assistant',data.answer);if(data.memory_proposal) showMemoryProposal(data.memory_proposal);if(data.task_proposal)showTaskProposal(data.task_proposal);}
 
     $('chat-status').textContent = '';
 
-    speakText(data.answer);
+    if(currentUserId===usageOwner&&currentConversationId===conversationId)speakText(data.answer);
 
     const {data:conversation} = await db
       .from('conversations')
@@ -1095,6 +1097,7 @@ async function sendChatMessage(message){
     }
 
   }catch(error){
+    if(currentUserId!==usageOwner)return;
     $('chat-status').textContent = 'Chyba: '+error.message;
 
     try{
@@ -1216,7 +1219,7 @@ function startListening(){
 $('chat-mic').addEventListener('click',startListening);
 $('voice-start').addEventListener('click',()=>{voiceLoop=$('voice-handsfree').checked;startListening();});
 $('voice-handsfree').onchange=()=>{if(!$('voice-handsfree').checked)stopVoiceLoop();};
-$('voice-interrupt').onclick=()=>{voiceSpeaking=false;window.speechSynthesis?.cancel();if(voiceLoop)resumeVoice();};
+$('voice-interrupt').onclick=()=>{voiceEpoch++;voiceSpeaking=false;window.speechSynthesis?.cancel();if(voiceLoop)resumeVoice();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoiceLoop();});
 
 $('voice-stop').addEventListener('click',()=>{
@@ -1243,6 +1246,7 @@ $('voice-send').addEventListener('click',()=>{
 function showLoggedOut(){
   stopVoiceLoop();voiceSpeaking=false;window.speechSynthesis?.cancel();$('voice-handsfree').checked=false;
   currentUserId = null;
+  $('chat-input').value='';$('voice-input').value='';$('usage-summary').textContent='';$('memory-search').value='';
   $('studio-title').value='';$('studio-text').value='';$('studio-file').value='';$('studio-status').textContent='';
   $('chat-attachment').value='';
   brainRows=[];brainOwner=null;brainRequest++;$('brain-summary').textContent='';
@@ -1290,6 +1294,7 @@ async function showSession(session){
   loadStudio();
   loadUsage();
   await refreshTasks();
+  if(currentUserId!==userId)return;
   currentConversationId = null;
 
   setStatus('Načítám osobní prostředí E.L.IO...');
@@ -1300,7 +1305,9 @@ async function showSession(session){
       loadLatestConversation()
     ]);
 
+    if(currentUserId!==userId)return;
     await loadNotes();
+    if(currentUserId!==userId)return;
 
     initializedUserId = userId;
 
@@ -1465,7 +1472,6 @@ function exportFile(name,data){const url=URL.createObjectURL(new Blob([JSON.stri
 async function exportRows(table,conversation){const owner=currentUserId;if(!owner)throw Error('Not signed in');let rows=[];for(let i=0;;i+=500){let q=db.from(table).select('*').eq('user_id',owner).order('id').range(i,i+499);if(conversation)q=q.eq('conversation_id',conversation);const {data,error}=await q;if(error||currentUserId!==owner)throw error||Error('Account changed');rows.push(...data);if(data.length<500)return rows;}}
 $('export-chat').onclick=async()=>{try{if(!currentConversationId)return;exportFile('elio-conversation.json',await exportRows('messages',currentConversationId))}catch{setStatus(tr('Export selhal'))}};
 $('export-data').onclick=async()=>{try{const owner=currentUserId;if(!owner)return;const data={};for(const table of ['conversations','messages','memories','notes']){if(currentUserId!==owner)throw Error('Account changed');data[table]=await exportRows(table)}if(currentUserId!==owner)return;data.tasks=await exportRows('tasks');exportFile('elio-personal-data.json',data)}catch{setStatus(tr('Export selhal'))}};
-$('memory-search').oninput=()=>{const q=$('memory-search').value.toLowerCase();for(const e of $('memories').querySelectorAll('.item'))e.hidden=!e.textContent.toLowerCase().includes(q)};
 
 const preferenceIds=['privacy-memory','privacy-history','privacy-web','privacy-workspace','voice-choice','voice-pitch'];
 function loadLocalPreferences(){for(const id of preferenceIds){const e=$(id);let v=null;try{v=localStorage.getItem('elio-pref:'+currentUserId+':'+id)}catch{}if(e.type==='checkbox')e.checked=v!=='false';else e.value=v||(id==='voice-pitch'?'1':'');}populateVoices();}
