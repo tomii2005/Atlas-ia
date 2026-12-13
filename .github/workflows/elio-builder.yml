@@ -8,6 +8,7 @@ on:
     paths: ['.github/workflows/elio-builder.yml','builder/**']
 permissions:
   contents: write
+  issues: write
   id-token: write
   pages: write
 concurrency:
@@ -28,3 +29,12 @@ jobs:
       - run: node builder/run.mjs
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Create autonomous repair task on failed run
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="E.L.IO. autonomous triage: builder failure"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "$title in:title" --json title --jq '.[].title')
+          if printf '%s\n' "$existing" | grep -Fxq "$title"; then exit 0; fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "Automated health or builder check failed. Review the failed workflow run privately where appropriate, reproduce the failure, and propose a tested repair. Run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. No source changes have been authorized by this task."
