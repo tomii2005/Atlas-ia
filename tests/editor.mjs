@@ -9,6 +9,7 @@ let handler,editor=true,current={},previous=null,rev=1,ai={theme:'forest',textSi
 const Deno={serve:fn=>handler=fn,env:{get:k=>k==='SUPABASE_URL'?'https://example.test':'fake'}};
 async function fetch(url,options){
   if(url.endsWith('/auth/v1/user'))return Response.json({id:editor?'owner':'other'});
+  if(url.endsWith('/rpc/elio_health'))return Response.json({checked:new Date().toISOString(),detail:'real status',ms:200,failures:0});
   if(url.endsWith('/rpc/elio_revision')){
     const {actor,expected,replacement}=JSON.parse(options.body);
     assert.equal(actor,editor?'owner':'other');
@@ -42,7 +43,7 @@ assert.equal((await call({action:'publish',confirm:'PUBLISH',expected:0,settings
 const fields={},items=[];
 function element(){return {textContent:'',classList:{remove(){},contains(){return true}},style:{},files:[],append(x){items.push(x.textContent)},replaceChildren(){}}}
 const $=key=>fields[key]??=element();
-const env={$,tr:v=>v,document:{querySelector:$,createElement:element,addEventListener(){}},window:{addEventListener(){}},
+const env={$,fastVoice:false,refreshVoice(){},tr:v=>v,document:{querySelector:$,createElement:element,addEventListener(){}},window:{addEventListener(){}},
   db:{functions:{invoke:async(_,opts)=>{const r=await call(opts.body);return {data:await r.json(),error:!r.ok}}}},
   isSending:false,currentUserId:'owner',currentConversationId:id,stopVoiceLoop(){},updateChatCount(){}};
 runInNewContext(html.slice(html.indexOf('// Owner commands'),html.indexOf('async function sendChatMessage(')),env);
@@ -84,3 +85,8 @@ console.log('V18 queue and permissions passed');
 await send('/kodhistorie');assert.match(items.at(-1),/Zkušební úprava.*obnoven.*opravný/);
 editor=false;assert.equal((await call({action:'builder',op:'history'})).status,403);
 console.log('V19 owner history passed');
+
+editor=true;
+for(const message of ['jaky je stav aplikace','řekni mi jaký je stav aplikace jakožto Elia'])assert.match((await (await call({message})).json()).answer,/real status/);
+env.confirm=()=>true;
+await send('/hlas');assert.equal(current.voiceProfile,'responsive');
