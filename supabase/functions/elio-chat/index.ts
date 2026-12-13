@@ -49,8 +49,19 @@ Deno.serve(async (req) => {
     return new Response("ok", { headers });
   }
 
-  const respond = (data: unknown, status = 200) =>
-    new Response(JSON.stringify(data), {
+  let measure=false;
+  const respond = (data: unknown, status = 200) =>{
+    if(measure){
+      const key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+      if(key){
+        const task=fetch(Deno.env.get('SUPABASE_URL')+'/rest/v1/rpc/elio_measure',{
+          method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
+          body:JSON.stringify({ms:Date.now()-requestStarted,failed:status>=400})
+        }).catch(()=>null);
+        (globalThis as any).EdgeRuntime?.waitUntil(task);
+      }
+    }
+    return new Response(JSON.stringify(data), {
       status,
       headers: {
         ...corsHeadersForRequest,
@@ -59,6 +70,7 @@ Deno.serve(async (req) => {
         "X-Content-Type-Options": "nosniff",
       },
     });
+  };
 
   // --------------------------------------------------
   // 1. POMOCNÉ FUNKCE
@@ -266,6 +278,7 @@ Deno.serve(async (req) => {
     }
     // Global configuration is data only. Never run model-generated script or SQL.
     const options:Record<string,string[]> = {
+      creativity:['precise','normal','creative'],lengthMode:['concise','normal','extended'],
       theme:["default","ocean","violet","forest","black","amber"],
       textSize:["default","large","extraLarge"],
       corners:["default","square","round"],
@@ -322,6 +335,13 @@ function calculateTool(tool:any,values:number[]){
       if(!res.ok)throw Error("Settings unavailable");
       return await safeJson(res);
     };
+    if(body.action==='health'){
+      const key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+      if(!(await revision()).editor)return respond({error:'Owner required'},403);
+      const r=await fetchWithTimeout(supabaseUrl+'/rest/v1/rpc/elio_health',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({actor:userId})},8000);
+      if(!r.ok)return respond({error:'Health unavailable'},503);
+      return respond(await safeJson(r));
+    }
     if(body.action==='builder'){
       const state=await revision();
       if(!state.editor)return respond({error:'Owner required'},403);
@@ -339,12 +359,12 @@ function calculateTool(tool:any,values:number[]){
     }
     // Older clients and voice input may bypass the typed composer.
     if(!body.action && typeof body.message==="string"){
-      const command=body.message.trim().match(/^\/\s*(stav|kod|kód|analýza|analyza|historie|kodhistorie|kodstav|kodvrat|kodzrus|uprav|navrh|návrh|nasad|vrat|vrať)(?:\s|$|[.!?]$)/i);
+      const command=body.message.trim().match(/^\/\s*(stav|diag|kod|kód|analýza|analyza|historie|kodhistorie|kodstav|kodvrat|kodzrus|uprav|navrh|návrh|nasad|vrat|vrať)(?:\s|$|[.!?]$)/i);
       if(command){
         const state=await revision();
-        if(!state.editor)return respond({answer:"E.L.IO. V19 · Úpravy jsou dostupné pouze správci."});
+        if(!state.editor)return respond({answer:"E.L.IO. V20 · Úpravy jsou dostupné pouze správci."});
         if(command[1].toLowerCase()==="stav"){
-          return respond({answer:"E.L.IO. V19 · Správce ověřen.\nAktivní verze nastavení "+state.revision+
+          return respond({answer:"E.L.IO. V20 · Správce ověřen.\nAktivní verze nastavení "+state.revision+
             (Object.keys(state.settings).length?" · vlastní nastavení.":" · výchozí nastavení.")+
             "\nPříkaz zpracoval server. Pro úpravy otevři aktuální aplikaci a piš do textového chatu."});
         }
@@ -396,7 +416,7 @@ function calculateTool(tool:any,values:number[]){
     const workMode=body.work_mode==='team'?'team':body.work_mode==='plan'?'plan':body.work_mode==='review'?'review':'chat';
     const workInstruction=workMode==='team'?'Use four complementary perspectives in one response: analyst checks evidence and assumptions; planner proposes feasible steps; critic identifies risks and counterexamples; coordinator synthesizes the best answer. Present conclusions, unresolved questions, acceptance criteria and next steps, not private reasoning or fictional agent transcripts. Never claim separate agents ran or actions were executed.':workMode==='plan'?'Produce an actionable plan: goal, constraints, ordered steps, dependencies, acceptance criteria, risks and actions requiring approval. Clearly mark proposed work as not executed. Avoid invented deadlines.':workMode==='review'?'Review the supplied work against the stated goal. Identify concrete defects, evidence, uncertainty, prioritized fixes and verification steps. Do not claim to have run tests.':'Answer naturally.';
     const complexRequest = /\b(analy[sz]|compare|porovnej|vysvetli|navrhni|implement|architecture|architektura|detailne|podrobne|rozbor|strategie|strategy)\w*/i.test(normalizeText(userMessage)) || userMessage.length>900;
-    const outputBudget=responseMode==='brief'?650:responseMode==='detailed'||workMode!=='chat'||complexRequest||body.attachment?2400:1800;
+    let outputBudget=responseMode==='brief'?650:responseMode==='detailed'||workMode!=='chat'||complexRequest||body.attachment?2400:1800;
     let attachment: {mime_type:string,data:string}|null=null;
     if(body.attachment!=null){
       const a=body.attachment as Record<string,unknown>;
@@ -445,6 +465,7 @@ function calculateTool(tool:any,values:number[]){
     }
 
     const conversation = conversations[0];
+    measure=!body.action;
     // Reserve a shared daily quota before any paid provider calls.
     const quotaKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!quotaKey) return respond({error:"Quota service unavailable."},503);
@@ -465,6 +486,7 @@ function calculateTool(tool:any,values:number[]){
       if(!key)return respond({error:"Unavailable"},503);
       const instructions=[
         "Edit global E.L.IO. app settings. Output only a JSON object with the FULL updated configuration, preserving untouched values.",
+        "Server: creativity controls generation temperature, lengthMode controls automatic response token budget. Only modify those on explicit request.",
         "Allowed enum fields: "+JSON.stringify(options),
         "Optional heading and subtitle are plain home screen text up to 100 characters. shortcuts is an optional array of up to five {label,prompt} objects, label max 30 characters and prompt max 350, inserting draft chat prompts only.",
         'For new calculators use tools (max 4), each {title,inputs,unit,program,tests}. inputs is 1-6 labels. program is postfix math tokens, numeric constants, x0..x5 for inputs and + - * / only. Include two distinct numerical test cases with independently computed expected results. Example {"title":"Cena práce","inputs":["Hodiny","Kč/h"],"unit":"Kč","program":["x0","x1","*"],"tests":[{"values":[2,300],"result":600},{"values":[3,500],"result":1500}]}. Keep existing calculators unless asked to change them.',
@@ -480,10 +502,14 @@ function calculateTool(tool:any,values:number[]){
       try{draft=JSON.parse(response.candidates[0].content.parts.filter((p:any)=>!p.thought).map((p:any)=>p.text).join(""))}catch{}
       return respond({revision:state.revision,settings:state.settings,draft:validSettings(draft)?draft:null});
     }
-    let globalStyle="";
+    let globalStyle="",styleTemperature=0.55;
     if(responseMode==="auto"){
       try{
-        const style=(await revision()).settings.replies;
+        const settings=(await revision()).settings;
+        const style=settings.replies;
+        styleTemperature=settings.creativity==='precise'?0.25:settings.creativity==='creative'?0.75:0.55;
+        if(settings.lengthMode==='concise')outputBudget=900;
+        if(settings.lengthMode==='extended')outputBudget=2400;
         globalStyle=({short:"Be concise.",detailed:"Use detailed explanations.",steps:"Prefer numbered steps for procedures.",direct:"Give the conclusion first."} as Record<string,string>)[style]||"";
       }catch{ /* Chat still works when settings are unavailable. */ }
     }
@@ -608,7 +634,7 @@ odpověz přímo těmito hodnotami.
             },
             contents,
             generationConfig: {
-              temperature: 0.55,
+              temperature: styleTemperature,
               topP: 0.9,
               maxOutputTokens: outputBudget,
             },

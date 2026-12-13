@@ -1,6 +1,6 @@
 import {execFileSync} from 'node:child_process';
 import {readFileSync,writeFileSync,lstatSync} from 'node:fs';
-import {finalize} from './release.mjs';
+import {finalize,inspect} from './release.mjs';
 import {validate,files,targets} from './guard.mjs';
 const read=p=>readFileSync(p,'utf8');
 const run=(bin,...args)=>execFileSync(bin,args,{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:45000});
@@ -18,7 +18,7 @@ async function invoke(data){
   return response.json();
 }
 function verify(){
-  for(const name of ['check-ui','account','voice-pwa','editor','builder','release'])run(process.execPath,'tests/'+name+'.mjs');
+  for(const name of ['check-ui','account','voice-pwa','editor','builder','release','autonomy'])run(process.execPath,'tests/'+name+'.mjs');
 }
 function rollback(){
   const commit=git('log','-1','--format=%H','--grep=^ELIO auto ','--',...files);
@@ -69,9 +69,36 @@ function sourceContext(){
     studio:section('function updateStudioCount','const promptGroups=')
   });
 }
+async function monitor(){
+  const start=Date.now();
+  let web=false;
+  try{
+    const response=await fetch(root+'?status='+process.env.GITHUB_RUN_ID,{signal:AbortSignal.timeout(10000)});
+    web=response.ok&&(await response.text()).includes('id="login"');
+  }catch{}
+  const ms=Date.now()-start;
+  let ok=web,detail=web?'Web dostupný, testy prošly.':'Web nebylo možné načíst. Prověř GitHub Pages.';
+  try{verify()}catch{
+    ok=false;detail='Testy neprošly. Zkontroluj poslední změnu v historii.';
+    try{
+      const latest=git('rev-parse','HEAD');
+      if(/^ELIO auto [0-9a-f-]{36}$/.test(git('log','-1','--format=%s'))&&await io.head()===latest){
+        const edits=rollback();validate(edits);
+        for(const e of edits)writeFileSync(e.file,e.code);
+        verify();
+        const restored=commitChanges('ELIO restore '+latest);
+        detail=(await inspect(restored,io))==='ok'?'Testy selhaly. Obnovena ověřená verze.':'Návrat zapsán, ověř web.';
+      }
+    }catch{detail='Testy selhaly. Automatická oprava se nepotvrdila.'}
+    await invoke({op:'monitor',sample:{ok,detail,ms}});
+    throw Error('Verification failed');
+  }
+  await invoke({op:'monitor',sample:{ok,detail,ms}});
+}
 async function main(){
   if(process.env.GITHUB_REPOSITORY!==repo||process.env.GITHUB_REF!=='refs/heads/main')throw Error('Wrong origin');
   for(const p of files)if(!lstatSync(p).isFile())throw Error('Invalid target');
+  await monitor();
   const source=sourceContext();
   let job=await invoke({op:'claim',source,selectors:targets});
   if(job.empty){console.log('Queue empty');return}

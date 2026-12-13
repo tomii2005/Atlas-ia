@@ -1,8 +1,14 @@
 export const operations=['trim','compact','unique','nonempty','sort','reverse','number','bullets','upper','lower','checklist','stripBullets'];
 export function verifyExperience(config){
   const valid=(ok)=>{if(!ok)throw Error('Invalid experience')};
-  valid(config&&Object.keys(config).sort().join(',')==='tools,voice');
-  const {voice,tools}=config;
+  valid(config&&['tools,voice','buttons,tools,voice'].includes(Object.keys(config).sort().join(',')));
+  const {voice,tools,buttons=[]}=config;
+  valid(Array.isArray(buttons)&&buttons.length<=5);
+  for(const button of buttons){
+    valid(button&&Object.keys(button).sort().join(',')==='cs,en,view');
+    valid(['archive','voice','notes','memory','settings'].includes(button.view));
+    for(const text of [button.cs,button.en])valid(typeof text==='string'&&text.trim()&&text.length<=30&&!/[<>\u0000-\u001f]/.test(text));
+  }
   valid(voice&&Object.keys(voice).sort().join(',')==='networkRetries,resumeMs,silenceRetries');
   for(const [key,min,max] of [['resumeMs',250,3000],['silenceRetries',0,8],['networkRetries',0,2]]){
     valid(Number.isInteger(voice[key])&&voice[key]>=min&&voice[key]<=max);

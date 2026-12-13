@@ -139,7 +139,7 @@
 
         <div class="chat-input-area">
 
-          <div id="custom-tools" style="display:none;max-height:35vh;overflow:auto;padding:6px"></div><div id="release-shortcuts" style="display:none;gap:6px;max-width:100%;overflow-x:auto;padding:3px"></div><textarea id="chat-input"
+          <div id="custom-tools" style="display:none;max-height:35vh;overflow:auto;padding:6px"></div><div id="release-shortcuts" style="display:none;gap:6px;max-width:100%;overflow-x:auto;padding:3px"></div><div id="view-buttons" style="display:flex;gap:6px;overflow-x:auto"></div><textarea id="chat-input"
             placeholder="Napiš zprávu..."
             maxlength="8000"></textarea><details id="prompt-library" class="panel"><summary>Šablony požadavků / Prompt library (100)</summary><input id="prompt-search" placeholder="Hledat šablonu"><select id="prompt-category"></select><div id="prompt-count" class="muted" role="status"></div><div id="prompt-results" style="max-height:240px;overflow:auto"></div></details><div id="connection-state" role="status" class="muted"></div><label>Režim práce<select id="work-mode"><option value="chat">Konverzace</option><option value="plan">Plánování</option><option value="review">Kontrola výsledku</option><option value="team">Týmová analýza</option></select></label><div id="chat-count" class="muted" aria-live="polite"></div><button id="chat-clear-draft" class="secondary">Vymazat koncept</button>
 
@@ -896,6 +896,7 @@ async function createConversation(){
 }
 
 async function loadConversation(id){
+  const generation=++conversationGeneration, owner=currentUserId;
   if(!currentUserId) return;
 
   const {data:conversation,error:conversationError} = await db
@@ -916,6 +917,7 @@ async function loadConversation(id){
 
   if(messagesError) throw messagesError;
 
+  if(generation!==conversationGeneration||owner!==currentUserId)return;
   currentConversationId = conversation.id;
 
   $('conversation-title').textContent =
@@ -961,6 +963,32 @@ async function loadLatestConversation(){
 
 // ARCHIV
 
+let deletingConversation=false,conversationGeneration=0;
+async function removeArchived(button){
+  if(deletingConversation||isSending||editBusy||!currentUserId)return;
+  const owner=currentUserId,id=button.dataset.deleteConversation;
+  const en=lang.value==='en',name=button.parentElement.querySelector('strong').textContent;
+  if(!id||!confirm(en?'Permanently delete “'+name+'” and all its messages?':'Trvale smazat „'+name+'“ a všechny zprávy v této konverzaci?'))return;
+  deletingConversation=true;button.disabled=true;
+  const isCurrent=currentConversationId===id;
+  let removed=false;
+  try{
+    const {data,error}=await db.from('conversations').delete().eq('user_id',owner).eq('id',id).select('id').single();
+    if(currentUserId!==owner)return;
+    if(error||data?.id!==id)throw Error();
+    removed=true;conversationGeneration++;
+    if(isCurrent&&currentConversationId===id){
+      stopVoiceLoop();currentConversationId=null;clearChat();$('conversation-title').textContent='';
+      await loadLatestConversation();
+      if(currentUserId!==owner)return;
+      showView('archive');
+    }
+    await loadArchive();
+    if(currentUserId===owner)setStatus(en?'Conversation deleted.':'Konverzace smazána.');
+  }catch{
+    if(currentUserId===owner)setStatus(removed?(en?'Deleted. Reload the page.':'Smazáno. Obnov stránku.'):(en?'Deletion not confirmed. Refresh the archive.':'Smazání se nepotvrdilo. Obnov archiv.'));
+  }finally{button.disabled=false;deletingConversation=false}
+}
 let archiveRequest=0;
 async function loadArchive(){
   const request=++archiveRequest, owner=currentUserId;
@@ -997,11 +1025,11 @@ async function loadArchive(){
   }
 
   $('archive-list').innerHTML = filtered.map(item=>`
-    <button class="archive-item"
+    <div style="display:flex;align-items:center;gap:8px"><button class="archive-item" style="flex:1;min-width:0;overflow-wrap:anywhere"
       data-open-conversation="${escapeHTML(item.id)}">
       <strong>${escapeHTML(item.title || 'Nový rozhovor')}</strong>
       <small>${escapeHTML(formatDate(item.updated_at))}</small>
-    </button>
+    </button><button type="button" class="secondary" style="width:46px;min-height:46px;color:#ffafbe" data-delete-conversation="${escapeHTML(item.id)}" aria-label="${lang.value==='en'?'Delete':'Smazat'} ${escapeHTML(item.title||'')}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button></div>
   `).join('');
 }
 
@@ -1009,6 +1037,9 @@ let archiveTimer;
 $('archive-search').addEventListener('input',()=>{clearTimeout(archiveTimer);archiveTimer=setTimeout(loadArchive,350);});
 
 $('archive-list').addEventListener('click',async event=>{
+  const remove=event.target.closest('[data-delete-conversation]');
+  if(remove)return removeArchived(remove);
+  if(deletingConversation)return;
   const id = event.target.closest('[data-open-conversation]')
     ?.dataset.openConversation;
 
@@ -1040,8 +1071,14 @@ $('new-chat').addEventListener('click',async()=>{
 // HLASOVÝ VÝSTUP
 
 let voiceRules={resumeMs:500,silenceRetries:3,networkRetries:1};
-let studioTools=[],transformRows=null,previousEdit=null;
+let viewButtons=[],studioTools=[],transformRows=null,previousEdit=null;
 function renderStudioTools(){
+  const nav=$('view-buttons');nav.replaceChildren();
+  for(const item of viewButtons){
+    const button=document.createElement('button');button.className='secondary';
+    button.textContent=lang.value==='en'?item.en:item.cs;
+    button.onclick=()=>showView(item.view);nav.append(button);
+  }
   const root=$('studio-tools');root.replaceChildren();
   for(const t of studioTools){
     const button=document.createElement('button');button.className='secondary';button.textContent=lang.value==='en'?t.en:t.cs;
@@ -1078,7 +1115,7 @@ $('elio-lang').addEventListener('change',()=>queueMicrotask(renderStudioTools));
 Promise.all([import('./js/studio-tools.mjs'),fetch('./js/experience.json',{cache:'no-cache'}).then(r=>r.json())])
   .then(([mod,data])=>{
     const checked=mod.verifyExperience(data);
-    voiceRules=checked.voice;studioTools=checked.tools;transformRows=mod.transform;
+    viewButtons=checked.buttons||[];voiceRules=checked.voice;studioTools=checked.tools;transformRows=mod.transform;
     renderStudioTools();
   }).catch(()=>{});
 let voiceLoop=false,voiceTimer=null,voiceSpeaking=false,voiceEpoch=0,quietCount=0,networkCount=0;
@@ -1229,6 +1266,10 @@ async function syncRelease(initial=false){
   if(!owner||editBusy)return;
   try{
     const r=await releaseCall({action:'settings'},owner);
+    editorOwner=r.editor?owner:null;
+    if(initial&&r.editor)releaseCall({action:'health'},owner).then(d=>{
+      if(currentUserId===owner&&healthPlan(d))setStatus('E.L.IO. · '+healthPlan(d));
+    }).catch(()=>{});
     if(editBusy||r.revision<=activeRevision)return;
     paintRelease(r.settings);activeRevision=r.revision;
     if(initial && ['notes','archive','memory','voice'].includes(r.settings.starter) &&
@@ -1238,15 +1279,50 @@ async function syncRelease(initial=false){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncRelease()});
 window.addEventListener('online',()=>syncRelease());
 function changes(before,after){
-  const labels={tools:'Kalkulačky',theme:'Motiv',textSize:'Písmo',corners:'Rohy',spacing:'Mezery',replies:'Odpovědi',starter:'Úvodní sekce',heading:'Nadpis',subtitle:'Podnadpis',shortcuts:'Zkratky'};
-  const values={default:'výchozí',ocean:'modrý',forest:'zelený',violet:'fialový',black:'černý',amber:'jantarový',large:'velké',extraLarge:'extra velké',square:'hranaté',round:'kulaté',compact:'úsporné',airy:'vzdušné',short:'stručné',detailed:'podrobné',steps:'po krocích',direct:'rovnou k věci',notes:'poznámky',memory:'paměť',voice:'hlas',archive:'archiv',chat:'chat'};
+  const labels={creativity:'Kreativita',lengthMode:'Délka odpovědi',tools:'Kalkulačky',theme:'Motiv',textSize:'Písmo',corners:'Rohy',spacing:'Mezery',replies:'Odpovědi',starter:'Úvodní sekce',heading:'Nadpis',subtitle:'Podnadpis',shortcuts:'Zkratky'};
+  const values={precise:'přesná',creative:'tvořivá',concise:'stručná',normal:'běžná',extended:'rozšířená',default:'výchozí',ocean:'modrý',forest:'zelený',violet:'fialový',black:'černý',amber:'jantarový',large:'velké',extraLarge:'extra velké',square:'hranaté',round:'kulaté',compact:'úsporné',airy:'vzdušné',short:'stručné',detailed:'podrobné',steps:'po krocích',direct:'rovnou k věci',notes:'poznámky',memory:'paměť',voice:'hlas',archive:'archiv',chat:'chat'};
   const format=(k,v)=>v==null?'výchozí':Array.isArray(v)?v.map(i=>i.program?i.title+' · '+i.inputs.join(', ')+' · '+i.program.join(' ')+' · '+i.unit:i.label+' → '+i.prompt).join(' | ')||'žádné':['heading','subtitle'].includes(k)?v:values[v]||v;
   return Object.keys(labels).filter(k=>JSON.stringify(before[k])!==JSON.stringify(after[k])).map(k=>labels[k]+' · '+format(k,before[k])+' → '+format(k,after[k])).join('\n');
 }
-async function sendComposer(){
-  const raw=$('chat-input').value.trim();
-  const cmd=raw.match(/^\/(uprav|navrh|návrh|vrat|vrať|nasad|stav|kod|kód|analyza|analýza|historie|kodhistorie|kodstav|kodvrat|kodzrus)(?:\s+([\s\S]*))?$/i);
-  if(!cmd)return sendChatMessage(raw);
+let editorOwner=null;
+function healthPlan(d){
+  if(!d.checked)return '';
+  const tasks=[];
+  if(Date.now()-Date.parse(d.checked)>5400000)tasks.push('Ověřit plánování GitHub Actions.');
+  if(!d.ok)tasks.push(d.detail);
+  if(d.errors>=2&&d.errors/d.requests>=0.1)tasks.push('Prověřit zvýšenou chybovost chatu.');
+  if(d.requests>=5&&d.latency>12000)tasks.push('Prověřit pomalé odpovědi modelu.');
+  return tasks.join(' ');
+}
+function intent(text){
+  const s=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()
+    .replace(/^(?:elio[, ]+|prosim[, ]+|please )+/,'');
+  if(/^(schvaluji navrh|nasad navrh|zverejni navrh|publish proposal)[.! ]*$/.test(s))return 'nasad';
+  if(/^(?:jak je na tom vyvoj|stav vyvoje|stav upravy|build status)[?.! ]*$/.test(s))return 'kodstav';
+  if(/^(?:historie uprav|ukaz historii vyvoje|build history)[?.! ]*$/.test(s))return 'kodhistorie';
+  if(/^(?:zkontroluj stav aplikace|diagnostika|jak fungujes|system health)[?.! ]*$/.test(s))return 'diag';
+  if(!/^(?:pridej|oprav|vylepsi|uprav|nastav|zmen|zvetsi|zmensi|vytvor|zkontroluj|prover|zjisti|analyzuj|add|fix|improve|change|analyze|check)\b/.test(s))return '';
+  if(!/(aplikac|rozhrani|archiv|konverzac|hlasov|mikrofon|poslech|tlacitk|velikost pism|pismo|motiv|barv|vzhled|nadpis|studio|studiu|nastroj|chat|kalkulack|odpovedi|backend|zdrojov|kod aplikace|elio|voice|button|interface|theme|font|calculator|responses)/.test(s))return '';
+  if(/^(zkontroluj|prover|zjisti|analyzuj|analyze|check)|smaz|vymaz|hesl|platb|opravnen|prihlas|bezpecnost|databaz|delete|password|permission/.test(s))return 'analyza';
+  return /kalkulack|motiv|styl odpovedi|delku odpovedi|nadpis|uvodni|backend|kreativit|theme|calculator|responses/.test(s)?'navrh':'kod';
+}
+function naturalInput(raw,voice=false){
+  if(!editorOwner||editorOwner!==currentUserId||$('chat-attachment').files.length)return sendChatMessage(raw);
+  const action=intent(raw);
+  if(!action)return sendChatMessage(raw);
+  const edit=['navrh','kod','analyza'].includes(action);
+  const label={navrh:'Připravit návrh bez zveřejnění',kod:'Spustit úpravu s automatickým nasazením pro všechny po testech',analyza:'Pouze analyzovat bez úprav'};
+  if(edit&&!confirm(label[action]+'?\n\n'+raw+'\n\nZrušit ponechá zadání v textovém poli.')){
+    stopVoiceLoop();$('chat-input').value=raw;updateChatCount();return;
+  }
+  if(action==='nasad'&&!confirm('Opravdu zveřejnit poslední návrh pro všechny uživatele?'))return;
+  if(voice)showView('chat');
+  return sendComposer('/'+action+(edit?' '+raw:''));
+}
+async function sendComposer(command){
+  const raw=command??$('chat-input').value.trim();
+  const cmd=raw.match(/^\/(uprav|navrh|návrh|vrat|vrať|nasad|stav|diag|kod|kód|analyza|analýza|historie|kodhistorie|kodstav|kodvrat|kodzrus)(?:\s+([\s\S]*))?$/i);
+  if(!cmd)return naturalInput(raw);
   if(editBusy||isSending||!currentUserId)return;
   if($('chat-attachment').files.length){setStatus('Nejdřív odeber přílohu.');return}
   const owner=currentUserId,conversation=currentConversationId;
@@ -1265,6 +1341,10 @@ async function sendComposer(){
   try{
     const state=await releaseCall({action:'settings'},owner);
     if(!state.editor)return report('Úpravy smí spouštět pouze správce.');
+    if(mode==='diag'){
+      const d=await releaseCall({action:'health'},owner);
+      return report(d.checked?'Kontrola · '+new Date(d.checked).toLocaleString('cs-CZ')+'\n'+d.detail+'\nOdezva webu '+d.ms+' ms · posledních 24 h · '+d.samples+' kontrol, '+d.failures+' problémů.'+(healthPlan(d)?'\nÚkoly · '+healthPlan(d):'')+(d.requests?'\nChat · '+d.requests+' požadavků, '+d.errors+' chyb, průměr '+d.latency+' ms.':''):'První kontrola ještě neproběhla.');
+    }
     const operation={historie:'history',kodhistorie:'history',kod:'code',analyza:'analysis',kodstav:'status',kodvrat:'undo',kodzrus:'cancel'}[mode];
     if(operation){
       const request=(cmd[2]||'').trim();
@@ -1287,7 +1367,7 @@ async function sendComposer(){
       ].filter(Boolean).join(' · ')).join('\n\n')||'Historie je prázdná.');
       return report([statuses[job.status]||(operation==='cancel'?'Ve frontě už nic nečeká.':'Zatím žádný požadavek.'),job.report?'Návrh E.L.IO. · '+job.report:'',job.commit?'GitHub · '+job.commit.slice(0,10):''].filter(Boolean).join('\n'));
     }
-    if(mode==='stav')return report('E.L.IO. V19 · Správce ověřen\nAktivní verze '+state.revision+'\n'+(changes({},state.settings)||'Výchozí nastavení')+'\n/uprav zadání · /navrh zadání · /nasad · /vrat\n/analyza zadání · /kod zadání · /kodstav · /kodvrat · /kodzrus · /kodhistorie');
+    if(mode==='stav')return report('E.L.IO. V20 · Správce ověřen\nAktivní verze '+state.revision+'\n'+(changes({},state.settings)||'Výchozí nastavení')+'\n/uprav zadání · /navrh zadání · /nasad · /vrat\n/analyza zadání · /kod zadání · /kodstav · /kodvrat · /kodzrus · /kodhistorie · /diag');
     let next;
     if(['vrat','nasad'].includes(mode)&&cmd[2])return report('Tento příkaz použij samostatně.');
     if(mode==='vrat')next=state.previous;
@@ -1321,6 +1401,10 @@ async function sendComposer(){
       return report('Návrh pro všechny uživatele\n'+diff+'\nPro zveřejnění napiš /nasad.');
     }
     if(currentConversationId!==conversation||currentUserId!==owner)return;
+    if((next.creativity!==state.settings.creativity||next.lengthMode!==state.settings.lengthMode)&&mode!=='nasad'&&mode!=='vrat'){
+      editPreview={revision:state.revision,draft:next};
+      return report('Změna backendu vyžaduje schválení.\n'+diff+'\nPro zveřejnění napiš /nasad.');
+    }
     publishing=true;
     const saved=await releaseCall({action:'publish',confirm:'PUBLISH',expected:state.revision,settings:next},owner);
     if(!saved.revision||changes(next,saved.settings))throw Error();
@@ -1474,7 +1558,7 @@ function startListening(){
       sent=true;quietCount=networkCount=0;
       $('chat-input').value=transcript;$('voice-input').value=transcript;
       $('voice-status').textContent=(en?'Recognized: ':'Rozpoznáno: ')+transcript;
-      sendChatMessage(transcript);
+      naturalInput(transcript,true);
     };
     mic.onerror=event=>{
       if(!active())return;
@@ -1525,12 +1609,13 @@ $('voice-send').addEventListener('click',()=>{
 
   $('voice-input').value = '';
   showView('chat');
-  sendChatMessage(message);
+  naturalInput(message,true);
 });
 
 // AUTH
 
 function showLoggedOut(){
+  editorOwner=null;conversationGeneration++;
   previousEdit=null;renderStudioTools();
   activeRevision=0;editPreview=null;paintRelease({});
   for(const id of ['password','registerPassword','registerPasswordConfirm'])$(id).value='';
