@@ -169,7 +169,7 @@
 
     <section class="view" id="view-notes"><div class="section-hero"><div><div class="section-kicker">02 / WORKSPACE</div><h2>Osobní pracovní prostor</h2><p>Nápady, úkoly a myšlenky.</p></div><div class="section-art"><svg viewBox="0 0 180 130" fill="none" stroke="#62dfff" stroke-width="1.5" aria-hidden="true"><path d="M48 12h58l25 25v79H48zM106 12v25h25M64 54h50M64 68h50M64 82h35M64 96h25"/><path d="m120 92 32-32 8 8-32 32-12 4z"/></svg></div></div>
 
-      <div class="panel"><h2>Úkoly a projekty</h2><p class="muted">Úkoly se synchronizují s účtem. Původní lokální úkoly zůstávají v prohlížeči.</p><input id="task-title" placeholder="Nový úkol" maxlength="250"><input id="task-project" placeholder="Projekt" maxlength="100"><label>Termín<input id="task-due" type="date"></label><button class="primary" id="task-add">Přidat úkol</button><div id="task-list"></div></div><div class="panel">
+      <div class="panel"><h2>Úkoly a projekty</h2><p class="muted">Úkoly se synchronizují s účtem. Původní lokální úkoly zůstávají v prohlížeči.</p><input id="task-title" placeholder="Nový úkol" maxlength="250"><input id="task-project" placeholder="Projekt" maxlength="100"><label>Termín<input id="task-due" type="date"></label><button class="primary" id="task-add">Přidat úkol</button><button class="secondary" id="task-import">Převést lokální úkoly</button><div id="task-list"></div></div><div class="panel">
         <h2>Moje poznámky</h2>
         <p class="muted">
           Samostatný prostor pro nápady, úkoly a informace.
@@ -487,7 +487,7 @@ function showView(name){
   $('page-title').textContent = lang.value==='en'?(translations.get(pageTitles[name])||pageTitles[name]):pageTitles[name];
 
   if(name === 'archive') loadArchive();
-  if(name === 'notes') loadNotes();
+  if(name === 'notes'){loadNotes();refreshTasks();}
   if(name === 'memory') loadMemories();
 }
 
@@ -1217,6 +1217,7 @@ $('voice-send').addEventListener('click',()=>{
 
 function showLoggedOut(){
   currentUserId = null;
+  taskCache=[];taskOwner=null;$('task-list').replaceChildren();$('notes-list').replaceChildren();$('memories').replaceChildren();$('archive-list').replaceChildren();$('note-title').value='';$('note-content').value='';$('memoryText').value='';$('task-title').value='';$('task-project').value='';$('task-due').value='';
   initializedUserId = null;
   loadingUserId = null;
   currentConversationId = null;
@@ -1419,16 +1420,18 @@ $('save-personality').onclick=async()=>{if(!currentUserId)return;const b=$('save
 [["Úkoly a projekty","Tasks and projects"],["Nový úkol","New task"],["Projekt","Project"],["Termín","Due date"],["Přidat úkol","Add task"],["Export rozhovoru","Export conversation"],["Export osobních dat","Export personal data"],["Hledat v paměti","Search memory"],["Upravit vzpomínku","Edit memory"],["Bez úkolů","No tasks"],["Dokončeno","Completed"],["Export selhal","Export failed"],["Úkoly jsou uložené v tomto prohlížeči.","Tasks are stored in this browser."]].forEach(([a,b])=>{translations.set(a,b);reverseTranslations.set(b,a)});
 translations.set("Hledat v názvech a zprávách...","Search titles and messages...");reverseTranslations.set("Search titles and messages...","Hledat v názvech a zprávách...");
 function taskKey(){return 'elio-tasks:'+currentUserId;}
-let taskCache=[],taskOwner=null;
+let taskCache=[],taskOwner=null,taskWriting=false;
 function readTasks(){return currentUserId&&taskOwner===currentUserId?taskCache.slice():[]}
 async function refreshTasks(){const owner=currentUserId;if(!owner)return;const {data,error}=await db.from('tasks').select('id,title,project,due,done').eq('user_id',owner).order('created_at');if(owner!==currentUserId)return;if(error){setStatus(tr('Uložení selhalo'));return;}taskOwner=owner;taskCache=data;renderTasks();}
-async function writeTasks(next){const owner=currentUserId;if(!owner||taskOwner!==owner)return;const old=readTasks();try{for(const t of next){const prev=old.find(x=>x.id===t.id);if(!prev){const {error}=await db.from('tasks').insert({...t,due:t.due||null,user_id:owner});if(error)throw error;}else if(prev.done!==t.done){const {error}=await db.from('tasks').update({done:t.done}).eq('id',t.id).eq('user_id',owner);if(error)throw error;}}for(const t of old.filter(x=>!next.some(y=>y.id===x.id))){const {error}=await db.from('tasks').delete().eq('id',t.id).eq('user_id',owner);if(error)throw error;}}catch{setStatus(tr('Uložení selhalo'));}finally{if(currentUserId===owner)await refreshTasks();}}
+async function writeTasks(next){const owner=currentUserId;if(!owner||taskOwner!==owner||taskWriting)return;taskWriting=true;const old=readTasks();try{for(const t of next){const prev=old.find(x=>x.id===t.id);if(!prev){const {error}=await db.from('tasks').insert({...t,due:t.due||null,user_id:owner});if(error)throw error;}else if(prev.done!==t.done){const {error}=await db.from('tasks').update({done:t.done}).eq('id',t.id).eq('user_id',owner);if(error)throw error;}}for(const t of old.filter(x=>!next.some(y=>y.id===x.id))){const {error}=await db.from('tasks').delete().eq('id',t.id).eq('user_id',owner);if(error)throw error;}}catch{setStatus(tr('Uložení selhalo'));}finally{taskWriting=false;if(currentUserId===owner)await refreshTasks();}}
 function renderTasks(){const list=$('task-list');list.replaceChildren();const tasks=readTasks().sort((a,b)=>Number(a.done)-Number(b.done)||(a.due||'9999').localeCompare(b.due||'9999'));if(!tasks.length)list.textContent=tr('Bez úkolů');for(const t of tasks){const row=document.createElement('div');row.className='item';const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.checked=!!t.done;check.style.width='auto';check.onchange=()=>writeTasks(readTasks().map(x=>x.id===t.id?{...x,done:check.checked}:x));label.append(check,document.createTextNode(' '+t.title));if(t.done)label.style.textDecoration='line-through';const meta=document.createElement('small');meta.textContent=[t.project,t.due].filter(Boolean).join(' · ');if(!t.done&&t.due&&t.due<new Date().toLocaleDateString('sv-SE')){meta.style.color='#f87171';meta.textContent+=' · '+(lang.value==='en'?'Overdue':'Po termínu');}const del=document.createElement('button');del.className='danger';del.textContent=tr('Smazat');del.onclick=()=>writeTasks(readTasks().filter(x=>x.id!==t.id));row.append(label,meta,del);list.append(row)}}
 $('task-add').onclick=()=>{if(!currentUserId)return;const title=$('task-title').value.trim();if(!title)return;writeTasks([...readTasks(),{id:crypto.randomUUID(),title,project:$('task-project').value.trim(),due:$('task-due').value,done:false}]);$('task-title').value='';};
+$('task-import').onclick=async()=>{const owner=currentUserId;if(!owner)return;const b=$('task-import');b.disabled=true;try{const raw=JSON.parse(localStorage.getItem(taskKey())||'[]');if(!Array.isArray(raw))return;const rows=raw.filter(t=>t&&typeof t.title==='string'&&t.title.trim()&&/^[0-9a-f-]{36}$/i.test(t.id)).map(t=>({id:t.id,user_id:owner,title:t.title.trim().slice(0,250),project:String(t.project||'').slice(0,100),due:t.due||null,done:!!t.done}));if(rows.length){const {error}=await db.from('tasks').upsert(rows,{onConflict:'id',ignoreDuplicates:true});if(error)throw error;}if(owner===currentUserId){await refreshTasks();setStatus(lang.value==='en'?'Local tasks imported':'Lokální úkoly převedeny');}}catch{setStatus(tr('Uložení selhalo'));}finally{b.disabled=false;}};
+translations.set('Převést lokální úkoly','Import local tasks');reverseTranslations.set('Import local tasks','Převést lokální úkoly');
 function exportFile(name,data){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 async function exportRows(table,conversation){const owner=currentUserId;if(!owner)throw Error('Not signed in');let rows=[];for(let i=0;;i+=500){let q=db.from(table).select('*').eq('user_id',owner).order('id').range(i,i+499);if(conversation)q=q.eq('conversation_id',conversation);const {data,error}=await q;if(error||currentUserId!==owner)throw error||Error('Account changed');rows.push(...data);if(data.length<500)return rows;}}
 $('export-chat').onclick=async()=>{try{if(!currentConversationId)return;exportFile('elio-conversation.json',await exportRows('messages',currentConversationId))}catch{setStatus(tr('Export selhal'))}};
-$('export-data').onclick=async()=>{try{const owner=currentUserId;if(!owner)return;const data={};for(const table of ['conversations','messages','memories','notes']){if(currentUserId!==owner)throw Error('Account changed');data[table]=await exportRows(table)}if(currentUserId!==owner)return;data.tasks=readTasks();exportFile('elio-personal-data.json',data)}catch{setStatus(tr('Export selhal'))}};
+$('export-data').onclick=async()=>{try{const owner=currentUserId;if(!owner)return;const data={};for(const table of ['conversations','messages','memories','notes']){if(currentUserId!==owner)throw Error('Account changed');data[table]=await exportRows(table)}if(currentUserId!==owner)return;data.tasks=await exportRows('tasks');exportFile('elio-personal-data.json',data)}catch{setStatus(tr('Export selhal'))}};
 $('memory-search').oninput=()=>{const q=$('memory-search').value.toLowerCase();for(const e of $('memories').querySelectorAll('.item'))e.hidden=!e.textContent.toLowerCase().includes(q)};
 
 // INICIALIZACE
