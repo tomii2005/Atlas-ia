@@ -322,14 +322,29 @@ function calculateTool(tool:any,values:number[]){
       if(!res.ok)throw Error("Settings unavailable");
       return await safeJson(res);
     };
+    if(body.action==='builder'){
+      const state=await revision();
+      if(!state.editor)return respond({error:'Owner required'},403);
+      const op=body.op;
+      if(typeof op!=='string'||!['code','analysis','status','cancel','undo'].includes(op))return respond({error:'Invalid operation'},400);
+      const request=typeof body.request==='string'?body.request.trim():'';
+      if(['code','analysis'].includes(op)&&(!request||request.length>1500))return respond({error:'Invalid request'},400);
+      const key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+      const result=await fetchWithTimeout(supabaseUrl+'/rest/v1/rpc/elio_build',{
+        method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
+        body:JSON.stringify({op,actor:userId,payload:{request:request||op}})
+      },8000);
+      if(!result.ok)return respond({error:'Queue unavailable'},503);
+      return respond(await safeJson(result));
+    }
     // Older clients and voice input may bypass the typed composer.
     if(!body.action && typeof body.message==="string"){
-      const command=body.message.trim().match(/^\/\s*(stav|uprav|navrh|návrh|nasad|vrat|vrať)(?:\s|$|[.!?]$)/i);
+      const command=body.message.trim().match(/^\/\s*(stav|kod|kód|analýza|analyza|kodstav|kodvrat|kodzrus|uprav|navrh|návrh|nasad|vrat|vrať)(?:\s|$|[.!?]$)/i);
       if(command){
         const state=await revision();
-        if(!state.editor)return respond({answer:"E.L.IO. V17 · Úpravy jsou dostupné pouze správci."});
+        if(!state.editor)return respond({answer:"E.L.IO. V18 · Úpravy jsou dostupné pouze správci."});
         if(command[1].toLowerCase()==="stav"){
-          return respond({answer:"E.L.IO. V17 · Správce ověřen.\nAktivní verze nastavení "+state.revision+
+          return respond({answer:"E.L.IO. V18 · Správce ověřen.\nAktivní verze nastavení "+state.revision+
             (Object.keys(state.settings).length?" · vlastní nastavení.":" · výchozí nastavení.")+
             "\nPříkaz zpracoval server. Pro úpravy otevři aktuální aplikaci a piš do textového chatu."});
         }

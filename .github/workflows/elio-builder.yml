@@ -1,0 +1,30 @@
+name: E.L.IO. autonomous edits
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/elio-builder.yml','builder/**']
+permissions:
+  contents: write
+  id-token: write
+  pages: write
+concurrency:
+  group: elio-builder
+  cancel-in-progress: false
+jobs:
+  edit:
+    if: github.ref == 'refs/heads/main' && github.repository == 'tomii2005/Atlas-ia'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: node builder/run.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

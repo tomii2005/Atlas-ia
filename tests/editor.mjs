@@ -17,6 +17,10 @@ async function fetch(url,options){
     }
     return Response.json({revision:rev,settings:current,previous:editor?previous:null,editor});
   }
+  if(url.endsWith('/rpc/elio_build')){
+    const req=JSON.parse(options.body);assert.equal(req.actor,'owner');
+    return Response.json({status:req.op==='code'?'queued':'analyzed'});
+  }
   if(url.includes('/conversations?'))return Response.json([{id}]);
   if(url.endsWith('/rpc/elio_reserve_quota'))return Response.json(true);
   if(url.includes('generateContent'))return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(ai)}]}}]});
@@ -67,3 +71,11 @@ editor=false;
 assert.match((await (await call({message:'/stav'})).json()).answer,/pouze správci/);
 assert.equal(rev,5);
 console.log('Legacy status and write prevention passed');
+
+assert.equal((await call({action:'builder',op:'code',request:'test'})).status,403);
+editor=true;
+assert.equal((await call({action:'builder',op:'claim'})).status,400);
+assert.equal((await call({action:'builder',op:'code',request:''})).status,400);
+await send('/kod nastav větší písmo');assert.match(items.at(-1),/Čeká na GitHub/);
+await send('/kodstav');assert.match(items.at(-1),/Analýza dokončena/);
+console.log('V18 queue and permissions passed');

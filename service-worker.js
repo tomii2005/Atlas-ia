@@ -1,10 +1,12 @@
 
-const CACHE_NAME = "elio-v17-editor";
+const CACHE_NAME = "elio-v18";
 
 const FILES_TO_CACHE = [
   "/Atlas-ia/",
   "/Atlas-ia/index.html",
   "/Atlas-ia/css/style.css?v=cosmic-glass-v16",
+  "/Atlas-ia/css/owner.css",
+  "/Atlas-ia/js/metrics.mjs",
   "/Atlas-ia/js/pwa.js",
   "/Atlas-ia/manifest.json",
   "/Atlas-ia/assets/elio-background.png",
