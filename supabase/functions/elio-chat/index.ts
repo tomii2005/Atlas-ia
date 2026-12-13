@@ -1020,8 +1020,10 @@ Pokud výsledky nestačí, otevřeně to přiznej.
     // Explicit memory requests produce a proposal, never an automatic write.
     const memoryMatch = userMessage.match(/^\s*(?:zapamatuj si|ulož si do paměti|remember that|remember this:?)\s*[:,-]?\s+(.{3,1000})$/isu);
     const proposedMemory = memoryMatch && !sensitiveQuery && !/\b(heslo|password|token|secret|pin|diagn[oó]za|diagnosis)\b/i.test(memoryMatch[1]) ? memoryMatch[1].trim() : null;
+    const taskMatch = userMessage.match(/^\s*(?:vytvoř úkol|přidej úkol|create task|add task)\s*[:,-]?\s+(.{1,250})$/isu);
+    const taskProposal = taskMatch ? taskMatch[1].trim() : null;
     const answer = await askGemini(
-      systemInstruction + (proposedMemory ? "\nAn explicit memory proposal will be displayed for user approval. Do not claim it has been saved." : "") + "\nFor complex decisions, internally check assumptions, contradictions and missing evidence before answering. For projects, distinguish completed work from planned work; give practical next actions. Never invent task completion, deadlines or external actions.",
+      systemInstruction + (taskProposal ? '\nA task proposal will be displayed for confirmation. Never claim it was created yet.' : '') + (proposedMemory ? "\nAn explicit memory proposal will be displayed for user approval. Do not claim it has been saved." : "") + "\nFor complex decisions, internally check assumptions, contradictions and missing evidence before answering. For projects, distinguish completed work from planned work; give practical next actions. Never invent task completion, deadlines or external actions.",
       [
         ...previousContents,
         {
@@ -1123,6 +1125,7 @@ Pokud výsledky nestačí, otevřeně to přiznej.
     return respond({
       answer: answerWithSources,
       memory_proposal: proposedMemory,
+      task_proposal: taskProposal,
       searched: needsSearch,
       sources,
       conversation_id: conversationId,
