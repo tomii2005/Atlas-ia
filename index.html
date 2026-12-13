@@ -227,7 +227,7 @@
       </div>
 
       <div class="panel">
-        <h2>Uložené vzpomínky</h2><input id="memory-search" placeholder="Hledat v paměti">
+        <h2>Second Brain</h2><div id="brain-summary" class="muted"></div><select id="brain-filter"><option value="">Všechny kategorie</option><option value="general">Obecné</option><option value="work">Práce</option><option value="personal">Osobní</option><option value="plans">Plány</option></select><select id="brain-sort"><option value="new">Nejnovější</option><option value="old">Nejstarší</option></select><input id="memory-search" placeholder="Hledat v paměti">
         <div id="memories">Načítám...</div>
       </div>
 
@@ -499,9 +499,11 @@ document.querySelectorAll('[data-view]').forEach(button=>{
 
 // PAMĚŤ
 
+let brainRows=[],brainOwner=null,brainRequest=0;
 async function loadMemories(){
   if(!currentUserId) return;
 
+  const owner=currentUserId,request=++brainRequest;
   $('memories').textContent = 'Načítám...';
 
   const {data,error} = await db
@@ -510,17 +512,17 @@ async function loadMemories(){
     .eq('user_id',currentUserId)
     .order('created_at',{ascending:false});
 
-  if(error){
-    $('memories').textContent = 'Chyba načítání paměti.';
-    console.error(error);
-    return;
-  }
-
-  if(!data.length){
-    $('memories').textContent = 'Zatím tu nic není.';
-    return;
-  }
-
+  if(owner!==currentUserId||request!==brainRequest)return;
+  if(error){brainRows=[];brainOwner=null;$('brain-summary').textContent='';$('memories').textContent=tr('Chyba načítání paměti.');return;}
+  brainRows=data||[];brainOwner=owner;renderBrain();
+}
+function renderBrain(){
+  if(!currentUserId||brainOwner!==currentUserId)return;
+  const category=$('brain-filter').value;
+  const query=$('memory-search').value.trim().toLocaleLowerCase();
+  const data=brainRows.filter(x=>(!category||(x.category||'general')===category)&&(!query||x.content.toLocaleLowerCase().includes(query))).sort((a,b)=>$('brain-sort').value==='old'?a.created_at.localeCompare(b.created_at):b.created_at.localeCompare(a.created_at));
+  $('brain-summary').textContent=(lang.value==='en'?'Loaded memories: ':'Načtené vzpomínky: ')+brainRows.length+' · '+(lang.value==='en'?'Visible: ':'Zobrazené: ')+data.length;
+  if(!data.length){$('memories').textContent=tr('Zatím tu nic není.');return;}
   $('memories').innerHTML = data.map(item=>`
     <div class="item">
       <div>${escapeHTML(item.content)}</div>
@@ -528,7 +530,7 @@ async function loadMemories(){
         ${escapeHTML(item.category || 'general')}
         · ${escapeHTML(formatDate(item.created_at))}
       </small>
-      <div class="item-actions"><button class="secondary" data-edit-memory="${escapeHTML(item.id)}">Upravit</button>
+      <div class="item-actions"><button class="secondary" data-edit-memory="${escapeHTML(item.id)}">Upravit</button><button class="secondary" data-category-memory="${escapeHTML(item.id)}">Změnit kategorii</button>
         <button class="danger" data-delete-memory="${escapeHTML(item.id)}">
           Smazat
         </button>
@@ -570,6 +572,7 @@ $('saveBtn').addEventListener('click',async()=>{
 });
 
 $('memories').addEventListener('click',async event=>{
+  const catId=event.target.dataset.categoryMemory;if(catId&&currentUserId){const owner=currentUserId;const value=prompt('general / work / personal / plans');if(['general','work','personal','plans'].includes(value)&&owner===currentUserId){const {error}=await db.from('memories').update({category:value}).eq('id',catId).eq('user_id',owner);if(owner===currentUserId){if(error)setStatus(tr('Uložení selhalo'));else await loadMemories();}}return;}
   const edit=event.target.dataset.editMemory;
   if(edit&&currentUserId){const owner=currentUserId;const {data,error}=await db.from('memories').select('content').eq('id',edit).eq('user_id',owner).single();if(error||currentUserId!==owner)return;const value=prompt(tr('Upravit vzpomínku'),data.content);if(value?.trim()&&currentUserId===owner){const {error:e}=await db.from('memories').update({content:value.trim()}).eq('id',edit).eq('user_id',owner);if(e)setStatus(tr('Uložení selhalo'));else await loadMemories();}return;}
   const id = event.target.dataset.deleteMemory;
@@ -1226,6 +1229,7 @@ function showLoggedOut(){
   currentUserId = null;
   $('studio-title').value='';$('studio-text').value='';$('studio-file').value='';$('studio-status').textContent='';
   $('chat-attachment').value='';
+  brainRows=[];brainOwner=null;brainRequest++;$('brain-summary').textContent='';
   taskCache=[];taskOwner=null;$('task-list').replaceChildren();$('notes-list').replaceChildren();$('memories').replaceChildren();$('archive-list').replaceChildren();$('note-title').value='';$('note-content').value='';$('memoryText').value='';$('task-title').value='';$('task-project').value='';$('task-due').value='';
   initializedUserId = null;
   loadingUserId = null;
@@ -1468,6 +1472,8 @@ function renderUsage(){if(!currentUserId)return;const u=getUsage(currentUserId);
 function allowUsage(){const limit=Math.max(0,Number($('usage-limit').value)||0);return !limit||(getUsage(currentUserId).requests||0)<limit;}
 function recordUsage(result,owner){if(!owner||owner!==currentUserId)return;try{const u=getUsage(owner);if(result===null)u.requests=(u.requests||0)+1;else{if(result.available)u.tokens=(u.tokens||0)+(Number(result.total)||0);u.lastMs=Number(result.latency_ms)||0;}localStorage.setItem(usageKey(owner),JSON.stringify(u));renderUsage();}catch{}}
 $('usage-limit').onchange=()=>{if(currentUserId)try{localStorage.setItem('elio-limit:'+currentUserId,String(Math.max(0,Math.min(1000,Number($('usage-limit').value)||0))))}catch{}};
+$('brain-filter').onchange=renderBrain;$('brain-sort').onchange=renderBrain;$('memory-search').addEventListener('input',renderBrain);
+for(const [a,b] of [['Všechny kategorie','All categories'],['Nejnovější','Newest'],['Nejstarší','Oldest'],['Změnit kategorii','Change category']]){translations.set(a,b);reverseTranslations.set(b,a);}
 // INICIALIZACE
 
 const {data,error} = await db.auth.getSession();
