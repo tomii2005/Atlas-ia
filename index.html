@@ -1424,7 +1424,7 @@ async function sendComposer(command,voiceReport=false){
       const d=await releaseCall({action:'health'},owner);
       const age=Math.floor((Date.now()-Date.parse(d.checked))/60000);
       const freshness=Number.isFinite(age)&&age>=0?' · před '+age+' min'+(age>45?' · údaje mohou být zastaralé':''):'';
-      return report(d.checked?'Kontrola · '+new Date(d.checked).toLocaleString('cs-CZ')+freshness+'\n'+d.detail+'\nOdezva webu '+d.ms+' ms · posledních 24 h · '+d.samples+' kontrol, '+d.failures+' problémů.'+(healthPlan(d)?'\nÚkoly · '+healthPlan(d):'')+(d.requests?'\nChat · '+d.requests+' požadavků, '+d.errors+' chyb, průměr '+d.latency+' ms.':'')+developmentPlan(d):'První kontrola ještě neproběhla.');
+      return report(d.checked?'První plánovaná kontrola oblasti · '+new Date(d.checked).toLocaleString('cs-CZ')+freshness+'\n'+d.detail+'\nOdezva webu '+d.ms+' ms · posledních 24 h · '+d.samples+' kontrol, '+d.failures+' problémů.'+(healthPlan(d)?'\nÚkoly · '+healthPlan(d):'')+(d.requests?'\nChat · '+d.requests+' požadavků, '+d.errors+' chyb, průměr '+d.latency+' ms.':'')+developmentPlan(d):'První kontrola ještě neproběhla.');
     }
     const operation={historie:'history',kodhistorie:'history',kod:'code',analyza:'analysis',kodstav:'status',kodvrat:'undo',kodzrus:'cancel'}[mode];
     if(operation){
