@@ -33,14 +33,17 @@ type ConversationMessage = {
 
 Deno.serve(async (req) => {
   const requestStarted=Date.now();
+  const origin=req.headers.get("Origin");
+  const allowedOrigins=new Set(["https://tomii2005.github.io"]);
+  if(origin&&!allowedOrigins.has(origin))return new Response("Forbidden origin",{status:403});
+  const corsHeadersForRequest={...corsHeaders,"Access-Control-Allow-Origin":origin||"https://tomii2005.github.io","Vary":"Origin"};
   let usage={input:0,output:0,total:0,available:false};
   if (req.method === "OPTIONS") {
-    const headers = new Headers(corsHeaders);
+    const headers = new Headers(corsHeadersForRequest);
 
     headers.set(
       "Access-Control-Allow-Headers",
-      req.headers.get("Access-Control-Request-Headers") ||
-        corsHeaders["Access-Control-Allow-Headers"],
+      corsHeaders["Access-Control-Allow-Headers"],
     );
 
     return new Response("ok", { headers });
@@ -50,7 +53,7 @@ Deno.serve(async (req) => {
     new Response(JSON.stringify(data), {
       status,
       headers: {
-        ...corsHeaders,
+        ...corsHeadersForRequest,
         "Content-Type": "application/json; charset=utf-8",
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
