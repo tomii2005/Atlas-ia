@@ -833,7 +833,7 @@ function renderAnswer(target,content){
   let list=null;for(const line of block.split('\n')){const heading=line.match(/^(#{1,4})\s+(.+)$/);const item=line.match(/^\s*([-*]|\d+\.)\s+(.+)$/);if(item){const type=/\d/.test(item[1])?'ol':'ul';if(!list||list.tagName.toLowerCase()!==type){list=document.createElement(type);list.style.paddingLeft='24px';target.append(list)}const li=document.createElement('li');inline(li,item[2]);list.append(li);continue;}list=null;const e=document.createElement(heading?'h'+Math.min(4,heading[1].length+1):'div');e.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;min-height:0.6em';inline(e,heading?heading[2]:line);target.append(e);}}
 }
 
-function addChatMessage(role,content,createdAt){
+function addChatMessage(role,content,createdAt,routing){
   if(role==='user'||createdAt) document.querySelector('.chat-panel').classList.remove('command-home');
   const date=new Date(createdAt||Date.now());
   const previous=$('chat-messages').querySelector('.chat-message:last-child .message-time');
@@ -856,6 +856,14 @@ function addChatMessage(role,content,createdAt){
   time.textContent = formatDate(createdAt || new Date().toISOString());
 
   p.appendChild(text);
+  if(role==='assistant'&&routing?.model){
+    const en=lang.value==='en';
+    const descriptions=en?{short:'short query',text:'text processing',analysis:'analysis',code:'programming',context:'special context'}:
+      {short:'krátký dotaz',text:'práce s textem',analysis:'rozbor',code:'programování',context:'speciální kontext'};
+    const label={'gemma-4-26b-a4b-it':'Gemma 4 26B','gemma-4-31b-it':'Gemma 4 31B'}[routing.model]||routing.model;
+    time.textContent+=' · '+label+' · '+(descriptions[routing.task]||'chat')+
+      (routing.fallback?(en?' · fallback':' · náhradní model'):routing.adapted?(en?' · performance':' · podle provozu'):'');
+  }
   p.appendChild(time);
   const copy=document.createElement('button');copy.className='secondary';copy.style.cssText='font-size:11px;padding:4px 8px;margin-left:8px;width:auto';copy.textContent=lang.value==='en'?'Copy':'Kopírovat';copy.onclick=async()=>{try{await navigator.clipboard.writeText(content);copy.textContent=lang.value==='en'?'Copied':'Zkopírováno';}catch{copy.textContent=lang.value==='en'?'Copy failed':'Kopírování selhalo';}};p.appendChild(copy);
 
@@ -1561,7 +1569,7 @@ async function sendChatMessage(message,voice=false){
     if(currentUserId===usageOwner){recordUsage(data.usage||{},usageOwner);if(file&&$('chat-attachment').files[0]===file){$('chat-attachment').value='';updateAttachmentInfo()}}
 
     if(currentUserId!==usageOwner||currentConversationId!==conversationId)return;
-    if(currentConversationId===conversationId){addChatMessage('assistant',data.answer);dispatchActionProposals(data);}
+    if(currentConversationId===conversationId){addChatMessage('assistant',data.answer,null,data.routing);dispatchActionProposals(data);}
 
     $('chat-status').textContent = '';
 
