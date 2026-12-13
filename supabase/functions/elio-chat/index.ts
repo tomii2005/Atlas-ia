@@ -305,6 +305,17 @@ Deno.serve(async (req) => {
     }
 
     const conversation = conversations[0];
+    // Reserve a shared daily quota before any paid provider calls.
+    const quotaKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!quotaKey) return respond({error:"Quota service unavailable."},503);
+    const quotaResponse = await fetchWithTimeout(
+      `${supabaseUrl}/rest/v1/rpc/elio_reserve_quota`,
+      {method:"POST",headers:{apikey:quotaKey,Authorization:`Bearer ${quotaKey}`,"Content-Type":"application/json"},body:JSON.stringify({p_user:userId})},10000);
+    if(!quotaResponse.ok) return respond({error:"Quota service unavailable."},503);
+    const reserved=await safeJson(quotaResponse);
+    if(reserved===false)return respond({error:language==='en'?'Daily AI limit reached.':'Denní limit AI byl vyčerpán.'},429);
+    if(reserved!==true)return respond({error:"Quota service unavailable."},503);
+
 
     // --------------------------------------------------
     // 5. NAČTENÍ DLOUHODOBÉ PAMĚTI
