@@ -123,7 +123,7 @@
 
           <textarea id="chat-input"
             placeholder="Napiš zprávu..."
-            maxlength="8000"></textarea>
+            maxlength="8000"></textarea><div id="chat-count" class="muted" aria-live="polite"></div><button id="chat-clear-draft" class="secondary">Vymazat koncept</button>
 
           <div class="controls">
             <button class="primary" id="chat-send">
@@ -170,7 +170,7 @@
     <section class="view" id="view-notes"><div class="section-hero"><div><div class="section-kicker">02 / WORKSPACE</div><h2>Osobní pracovní prostor</h2><p>Nápady, úkoly a myšlenky.</p></div><div class="section-art"><svg viewBox="0 0 180 130" fill="none" stroke="#62dfff" stroke-width="1.5" aria-hidden="true"><path d="M48 12h58l25 25v79H48zM106 12v25h25M64 54h50M64 68h50M64 82h35M64 96h25"/><path d="m120 92 32-32 8 8-32 32-12 4z"/></svg></div></div>
 
       <div class="panel"><h2>Úkoly a projekty</h2><p class="muted">Úkoly se synchronizují s účtem. Původní lokální úkoly zůstávají v prohlížeči.</p><input id="task-title" placeholder="Nový úkol" maxlength="250"><input id="task-project" placeholder="Projekt" maxlength="100"><label>Termín<input id="task-due" type="date"></label><button class="primary" id="task-add">Přidat úkol</button><button class="secondary" id="task-import">Převést lokální úkoly</button><div id="task-summary" class="muted"></div><input id="task-search" placeholder="Hledat úkoly"><button id="task-refresh" class="secondary">Obnovit úkoly</button><button id="task-export-ics" class="secondary">Export kalendáře (.ics)</button><div class="panel"><h3>Projektové centrum</h3><select id="project-filter"><option value="">Všechny projekty</option></select><div id="project-overview"></div></div><div class="panel"><h3>Kalendář úkolů</h3><div class="controls"><button id="calendar-prev" class="secondary">‹</button><strong id="calendar-month"></strong><button id="calendar-next" class="secondary">›</button><button id="calendar-today" class="secondary">Dnes</button></div><div id="calendar-grid" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0"></div><div id="calendar-detail" class="muted"></div></div><select id="task-filter"><option value="all">Všechny úkoly</option><option value="open">Nedokončené</option><option value="today">Dnes a po termínu</option><option value="done">Dokončené</option></select><div id="task-list"></div></div><div class="panel">
-        <h2>Moje poznámky</h2><div class="panel"><h3>E.L.IO. Studio</h3><input id="studio-title" maxlength="100" placeholder="Název dokumentu"><textarea id="studio-text" rows="12" maxlength="100000" placeholder="Text nebo kód..."></textarea><input id="studio-file" type="file" accept=".txt,.md,.csv,.json,.js,.ts,.html,.css,.xml,.log"><div class="controls"><button id="studio-save" class="secondary">Uložit koncept</button><button id="studio-export" class="secondary">Stáhnout text</button><button id="studio-print" class="secondary">Tisk / PDF</button><button id="studio-ai" class="primary">Předat AI</button></div><div id="studio-status" class="muted"></div></div>
+        <h2>Moje poznámky</h2><div class="panel"><h3>E.L.IO. Studio</h3><input id="studio-title" maxlength="100" placeholder="Název dokumentu"><textarea id="studio-text" rows="12" maxlength="100000" placeholder="Text nebo kód..."></textarea><div id="studio-count" class="muted"></div><button id="studio-copy" class="secondary">Kopírovat dokument</button><button id="studio-clear" class="secondary">Vymazat editor</button><input id="studio-file" type="file" accept=".txt,.md,.csv,.json,.js,.ts,.html,.css,.xml,.log"><div class="controls"><button id="studio-save" class="secondary">Uložit koncept</button><button id="studio-export" class="secondary">Stáhnout text</button><button id="studio-print" class="secondary">Tisk / PDF</button><button id="studio-ai" class="primary">Předat AI</button></div><div id="studio-status" class="muted"></div></div>
         <p class="muted">
           Samostatný prostor pro nápady, úkoly a informace.
           Poznámky nejsou totéž co dlouhodobá paměť.
@@ -193,7 +193,7 @@
       </div>
 
       <div class="panel">
-        <h2>Uložené poznámky</h2>
+        <h2>Uložené poznámky</h2><input id="note-search" placeholder="Hledat poznámky"><button id="note-refresh" class="secondary">Obnovit poznámky</button>
         <div id="notes-list">Načítám...</div>
       </div>
 
@@ -227,7 +227,7 @@
       </div>
 
       <div class="panel">
-        <h2>Second Brain</h2><div id="brain-summary" class="muted"></div><select id="brain-filter"><option value="">Všechny kategorie</option><option value="general">Obecné</option><option value="work">Práce</option><option value="personal">Osobní</option><option value="plans">Plány</option></select><select id="brain-sort"><option value="new">Nejnovější</option><option value="old">Nejstarší</option></select><input id="memory-search" placeholder="Hledat v paměti">
+        <h2>Second Brain</h2><div id="brain-summary" class="muted"></div><button id="brain-refresh" class="secondary">Obnovit paměť</button><button id="brain-export" class="secondary">Export paměti</button><select id="brain-filter"><option value="">Všechny kategorie</option><option value="general">Obecné</option><option value="work">Práce</option><option value="personal">Osobní</option><option value="plans">Plány</option></select><select id="brain-sort"><option value="new">Nejnovější</option><option value="old">Nejstarší</option></select><input id="memory-search" placeholder="Hledat v paměti">
         <div id="memories">Načítám...</div>
       </div>
 
@@ -656,6 +656,7 @@ async function loadNotes(){
       </div>
     </div>
   `).join('');
+  filterNotes();
 }
 
 $('save-note').addEventListener('click',async()=>{
@@ -757,7 +758,7 @@ function clearChat(){
   $('chat-messages').innerHTML = '';
 }
 
-function showTaskProposal(title){const owner=currentUserId;const panel=document.createElement('div');panel.className='item';const label=document.createElement('div');label.textContent=(lang.value==='en'?'Create task? ':'Vytvořit úkol? ')+title;const yes=document.createElement('button');yes.textContent=lang.value==='en'?'Add task':'Přidat úkol';const no=document.createElement('button');no.textContent=lang.value==='en'?'Dismiss':'Odmítnout';no.onclick=()=>panel.remove();yes.onclick=async()=>{if(!owner||owner!==currentUserId)return;yes.disabled=true;const {error}=await db.from('tasks').insert({title,user_id:owner});if(error){label.textContent=tr('Uložení selhalo');yes.disabled=false;return;}panel.remove();await refreshTasks();};panel.append(label,yes,no);$('chat-messages').append(panel);}
+function showTaskProposal(title){const owner=currentUserId,conversation=currentConversationId;const panel=document.createElement('div');panel.className='item';const label=document.createElement('div');label.textContent=(lang.value==='en'?'Create task? ':'Vytvořit úkol? ')+title;const yes=document.createElement('button');yes.textContent=lang.value==='en'?'Add task':'Přidat úkol';const no=document.createElement('button');no.textContent=lang.value==='en'?'Dismiss':'Odmítnout';no.onclick=()=>panel.remove();yes.onclick=async()=>{if(!owner||owner!==currentUserId||conversation!==currentConversationId)return;yes.disabled=true;const {error}=await db.from('tasks').insert({title,user_id:owner});if(error){label.textContent=tr('Uložení selhalo');yes.disabled=false;return;}panel.remove();await refreshTasks();};panel.append(label,yes,no);$('chat-messages').append(panel);}
 function showMemoryProposal(content){
   const owner=currentUserId, conversation=currentConversationId;
   const panel=document.createElement('div');panel.className='item';
@@ -1249,7 +1250,7 @@ $('voice-send').addEventListener('click',()=>{
 function showLoggedOut(){
   stopVoiceLoop();voiceSpeaking=false;window.speechSynthesis?.cancel();$('voice-handsfree').checked=false;
   currentUserId = null;
-  notesRequest++;editingNoteId=null;$('task-search').value='';
+  notesRequest++;editingNoteId=null;$('note-search').value='';$('chat-count').textContent='';$('studio-count').textContent='';$('task-search').value='';
   $('chat-input').value='';$('voice-input').value='';$('usage-summary').textContent='';$('memory-search').value='';
   $('studio-title').value='';$('studio-text').value='';$('studio-file').value='';$('studio-status').textContent='';
   $('chat-attachment').value='';
@@ -1517,6 +1518,15 @@ for(const [a,b] of [['Projektové centrum','Project center'],['Všechny projekty
 $('task-search').oninput=renderTasks;$('task-refresh').onclick=refreshTasks;
 $('task-export-ics').onclick=()=>{if(!currentUserId)return;const esc=v=>String(v||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/[,;]/g,m=>'\\'+m);const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//ELIO//Tasks//EN'];for(const t of readTasks().filter(t=>t.due&&!t.done)){lines.push('BEGIN:VEVENT','UID:'+t.id+'@elio','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+t.due.replace(/-/g,''),'SUMMARY:'+esc(t.title),'DESCRIPTION:'+esc(t.project),'END:VEVENT');}lines.push('END:VCALENDAR');const url=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/calendar;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='elio-tasks.ics';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 for(const [a,b] of [['Hledat úkoly','Search tasks'],['Obnovit úkoly','Refresh tasks'],['Export kalendáře (.ics)','Export calendar (.ics)'],['Název úkolu','Task title'],['Projekt','Project'],['Termín (RRRR-MM-DD)','Deadline (YYYY-MM-DD)'],['Smazat úkol?','Delete task?']]){translations.set(a,b);reverseTranslations.set(b,a);}
+function filterNotes(){const q=$('note-search').value.trim().toLocaleLowerCase();for(const e of $('notes-list').querySelectorAll('.item'))e.hidden=!e.textContent.toLocaleLowerCase().includes(q);}
+$('note-search').oninput=filterNotes;$('note-refresh').onclick=loadNotes;
+function updateChatCount(){$('chat-count').textContent=$('chat-input').value.length+' / 8000';}
+$('chat-input').addEventListener('input',updateChatCount);$('chat-clear-draft').onclick=()=>{$('chat-input').value='';updateChatCount();};
+function updateStudioCount(){const v=$('studio-text').value;$('studio-count').textContent=v.length+' / 100000 · '+(v.trim()?v.trim().split(/\s+/).length:0)+' '+tr('slov');}
+$('studio-text').addEventListener('input',updateStudioCount);$('studio-copy').onclick=async()=>{try{await navigator.clipboard.writeText($('studio-text').value);$('studio-status').textContent=tr('Zkopírováno');}catch{$('studio-status').textContent=tr('Kopírování selhalo');}};
+$('studio-clear').onclick=()=>{if(confirm(tr('Vymazat editor?'))){$('studio-title').value='';$('studio-text').value='';updateStudioCount();}};
+$('brain-refresh').onclick=loadMemories;$('brain-export').onclick=async()=>{try{exportFile('elio-memory.json',await exportRows('memories'));}catch{setStatus(tr('Export selhal'));}};
+for(const [a,b] of [['Vymazat koncept','Clear draft'],['Hledat poznámky','Search notes'],['Obnovit poznámky','Refresh notes'],['Kopírovat dokument','Copy document'],['Vymazat editor','Clear editor'],['Vymazat editor?','Clear editor?'],['Obnovit paměť','Refresh memory'],['Export paměti','Export memory'],['slov','words'],['Zkopírováno','Copied'],['Kopírování selhalo','Copy failed'],['Export selhal','Export failed']]){translations.set(a,b);reverseTranslations.set(b,a);}
 // INICIALIZACE
 
 const {data,error} = await db.auth.getSession();
