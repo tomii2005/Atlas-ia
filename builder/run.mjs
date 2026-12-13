@@ -63,6 +63,7 @@ function sourceContext(){
   const h=read('index.html');
   const section=(a,b)=>h.slice(h.indexOf(a),h.indexOf(b,h.indexOf(a))).slice(0,32000);
   return JSON.stringify({...Object.fromEntries([...files,'css/style.css','js/studio-tools.mjs','service-worker.js','tests/voice-pwa.mjs'].map(p=>[p,read(p)])),
+    voiceChecks:section("function asksHealth(","async function sendComposer("),
     voice:section('let voiceRules=', 'function calculateTool(')+section('const SpeechRecognition =','// ODESLÁNÍ Z HLASOVÉHO REŽIMU'),
     chat:section('async function sendChatMessage','const SpeechRecognition ='),
     ui:section('<section id="app"','<section class="view" id="view-settings"'),

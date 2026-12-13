@@ -21,3 +21,7 @@ import {verifyExperience} from '../js/studio-tools.mjs';
 const config=JSON.parse(readFileSync('js/experience.json'));
 verifyExperience({...config,buttons:[{cs:'Archiv',en:'Archive',view:'archive'}]});
 assert.throws(()=>verifyExperience({...config,buttons:[{cs:'Smazat',en:'Delete',view:'delete'}]}));
+
+for(const s of ['jaky je stav aplikace','Řekni mi, jaký je stav aplikace jakožto Elia','Jak je na tom teď E.L.IO.?','Jaký je aktuální stav aplikace?'])assert.equal(env.intent(s),'diag');
+for(const s of ['Vylepší hlasový režim','Vylepši hlasový režim'])assert.equal(env.intent(s),'hlas');
+assert.equal(env.intent('Jaký je stav objednávky?'),'');

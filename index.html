@@ -1070,7 +1070,8 @@ $('new-chat').addEventListener('click',async()=>{
 
 // HLASOVÝ VÝSTUP
 
-let voiceRules={resumeMs:500,silenceRetries:3,networkRetries:1};
+let baseVoice={resumeMs:500,silenceRetries:3,networkRetries:1},voiceRules=baseVoice,fastVoice=false;
+function refreshVoice(){voiceRules=fastVoice?{resumeMs:350,silenceRetries:5,networkRetries:2}:baseVoice;}
 let viewButtons=[],studioTools=[],transformRows=null,previousEdit=null;
 function renderStudioTools(){
   const nav=$('view-buttons');nav.replaceChildren();
@@ -1115,7 +1116,7 @@ $('elio-lang').addEventListener('change',()=>queueMicrotask(renderStudioTools));
 Promise.all([import('./js/studio-tools.mjs'),fetch('./js/experience.json',{cache:'no-cache'}).then(r=>r.json())])
   .then(([mod,data])=>{
     const checked=mod.verifyExperience(data);
-    viewButtons=checked.buttons||[];voiceRules=checked.voice;studioTools=checked.tools;transformRows=mod.transform;
+    viewButtons=checked.buttons||[];baseVoice=checked.voice;refreshVoice();studioTools=checked.tools;transformRows=mod.transform;
     renderStudioTools();
   }).catch(()=>{});
 let voiceLoop=false,voiceTimer=null,voiceSpeaking=false,voiceEpoch=0,quietCount=0,networkCount=0;
@@ -1236,6 +1237,7 @@ function renderCustomTools(tools){
   }
 }
 function paintRelease(s){
+  fastVoice=s.voiceProfile==='responsive';refreshVoice();
   renderCustomTools(s.tools||[]);
   const color=palette[s.theme],size={large:18,extraLarge:21}[s.textSize];
   const corner={round:26,square:4}[s.corners],pad={compact:8,airy:22}[s.spacing];
@@ -1279,8 +1281,8 @@ async function syncRelease(initial=false){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncRelease()});
 window.addEventListener('online',()=>syncRelease());
 function changes(before,after){
-  const labels={creativity:'Kreativita',lengthMode:'Délka odpovědi',tools:'Kalkulačky',theme:'Motiv',textSize:'Písmo',corners:'Rohy',spacing:'Mezery',replies:'Odpovědi',starter:'Úvodní sekce',heading:'Nadpis',subtitle:'Podnadpis',shortcuts:'Zkratky'};
-  const values={precise:'přesná',creative:'tvořivá',concise:'stručná',normal:'běžná',extended:'rozšířená',default:'výchozí',ocean:'modrý',forest:'zelený',violet:'fialový',black:'černý',amber:'jantarový',large:'velké',extraLarge:'extra velké',square:'hranaté',round:'kulaté',compact:'úsporné',airy:'vzdušné',short:'stručné',detailed:'podrobné',steps:'po krocích',direct:'rovnou k věci',notes:'poznámky',memory:'paměť',voice:'hlas',archive:'archiv',chat:'chat'};
+  const labels={voiceProfile:'Hlasový režim',creativity:'Kreativita',lengthMode:'Délka odpovědi',tools:'Kalkulačky',theme:'Motiv',textSize:'Písmo',corners:'Rohy',spacing:'Mezery',replies:'Odpovědi',starter:'Úvodní sekce',heading:'Nadpis',subtitle:'Podnadpis',shortcuts:'Zkratky'};
+  const values={responsive:'rychlejší návrat k poslechu',precise:'přesná',creative:'tvořivá',concise:'stručná',normal:'běžná',extended:'rozšířená',default:'výchozí',ocean:'modrý',forest:'zelený',violet:'fialový',black:'černý',amber:'jantarový',large:'velké',extraLarge:'extra velké',square:'hranaté',round:'kulaté',compact:'úsporné',airy:'vzdušné',short:'stručné',detailed:'podrobné',steps:'po krocích',direct:'rovnou k věci',notes:'poznámky',memory:'paměť',voice:'hlas',archive:'archiv',chat:'chat'};
   const format=(k,v)=>v==null?'výchozí':Array.isArray(v)?v.map(i=>i.program?i.title+' · '+i.inputs.join(', ')+' · '+i.program.join(' ')+' · '+i.unit:i.label+' → '+i.prompt).join(' | ')||'žádné':['heading','subtitle'].includes(k)?v:values[v]||v;
   return Object.keys(labels).filter(k=>JSON.stringify(before[k])!==JSON.stringify(after[k])).map(k=>labels[k]+' · '+format(k,before[k])+' → '+format(k,after[k])).join('\n');
 }
@@ -1294,19 +1296,33 @@ function healthPlan(d){
   if(d.requests>=5&&d.latency>12000)tasks.push('Prověřit pomalé odpovědi modelu.');
   return tasks.join(' ');
 }
+function asksHealth(text){
+  const q=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/e\.l\.io\.?/g,'elio').replace(/[^a-z0-9]+/g,' ').trim();
+  if(/\b(stav objednavky|stav uctu|baterie|pocasi|stav vyvoje|stav upravy|preloz|priklad|znamena|napsal|odpovedel|aplikace whatsapp)\b/.test(q))return false;
+  return /\b(?:stav|kondice|zdravi|diagnostika|status)\s+(?:(?:tve|teto|nasi|cele|moji|me)\s+)?(?:aplikace|apky|aplikaci|elia|elio|systemu|serveru)\b/.test(q)||
+    /\b(?:aplikace|apka|elio|elia|system)\b.{0,30}\b(?:v jakem stavu|v poradku|funguje spravne|aktualni stav)\b/.test(q)||
+    /\b(?:jak je na tom|jak funguje|v jakem stavu je|funguje|bezi)\s+(?:(?:ted|aktualne|nase|tato)\s+)*(?:aplikace|apka|elio|system)\b/.test(q)||
+    /^(?:rekni mi |ukaz mi )?(?:jaky je )?(?:tvuj (?:aktualni )?stav|app status|application status|system health)$/.test(q);
+}
 function intent(text){
+  if(asksHealth(text))return 'diag';
   const s=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()
     .replace(/^(?:elio[, ]+|prosim[, ]+|please )+/,'');
   if(/^(schvaluji navrh|nasad navrh|zverejni navrh|publish proposal)[.! ]*$/.test(s))return 'nasad';
   if(/^(?:jak je na tom vyvoj|stav vyvoje|stav upravy|build status)[?.! ]*$/.test(s))return 'kodstav';
   if(/^(?:historie uprav|ukaz historii vyvoje|build history)[?.! ]*$/.test(s))return 'kodhistorie';
   if(/^(?:zkontroluj stav aplikace|diagnostika|jak fungujes|system health)[?.! ]*$/.test(s))return 'diag';
+  if(/^(?:vylepsi|zrychli|optimalizuj|vylepsit) (?:mi )?(?:hlasovy rezim|poslech)[.! ]*$/.test(s.replace(/^vylepsi+ /,'vylepsi ')))return 'hlas';
   if(!/^(?:pridej|oprav|vylepsi|uprav|nastav|zmen|zvetsi|zmensi|vytvor|zkontroluj|prover|zjisti|analyzuj|add|fix|improve|change|analyze|check)\b/.test(s))return '';
   if(!/(aplikac|rozhrani|archiv|konverzac|hlasov|mikrofon|poslech|tlacitk|velikost pism|pismo|motiv|barv|vzhled|nadpis|studio|studiu|nastroj|chat|kalkulack|odpovedi|backend|zdrojov|kod aplikace|elio|voice|button|interface|theme|font|calculator|responses)/.test(s))return '';
   if(/^(zkontroluj|prover|zjisti|analyzuj|analyze|check)|smaz|vymaz|hesl|platb|opravnen|prihlas|bezpecnost|databaz|delete|password|permission/.test(s))return 'analyza';
   return /kalkulack|motiv|styl odpovedi|delku odpovedi|nadpis|uvodni|backend|kreativit|theme|calculator|responses/.test(s)?'navrh':'kod';
 }
 function naturalInput(raw,voice=false){
+  if(asksHealth(raw)&&currentUserId&&!$('chat-attachment').files.length){
+    if(voice)showView('chat');
+    return sendComposer('/diag');
+  }
   if(!editorOwner||editorOwner!==currentUserId||$('chat-attachment').files.length)return sendChatMessage(raw);
   const action=intent(raw);
   if(!action)return sendChatMessage(raw);
@@ -1315,13 +1331,14 @@ function naturalInput(raw,voice=false){
   if(edit&&!confirm(label[action]+'?\n\n'+raw+'\n\nZrušit ponechá zadání v textovém poli.')){
     stopVoiceLoop();$('chat-input').value=raw;updateChatCount();return;
   }
+
   if(action==='nasad'&&!confirm('Opravdu zveřejnit poslední návrh pro všechny uživatele?'))return;
   if(voice)showView('chat');
   return sendComposer('/'+action+(edit?' '+raw:''));
 }
 async function sendComposer(command){
   const raw=command??$('chat-input').value.trim();
-  const cmd=raw.match(/^\/(uprav|navrh|návrh|vrat|vrať|nasad|stav|diag|kod|kód|analyza|analýza|historie|kodhistorie|kodstav|kodvrat|kodzrus)(?:\s+([\s\S]*))?$/i);
+  const cmd=raw.match(/^\/(uprav|navrh|návrh|vrat|vrať|nasad|stav|diag|hlas|kod|kód|analyza|analýza|historie|kodhistorie|kodstav|kodvrat|kodzrus)(?:\s+([\s\S]*))?$/i);
   if(!cmd)return naturalInput(raw);
   if(editBusy||isSending||!currentUserId)return;
   if($('chat-attachment').files.length){setStatus('Nejdřív odeber přílohu.');return}
@@ -1370,7 +1387,9 @@ async function sendComposer(command){
     if(mode==='stav')return report('E.L.IO. V20 · Správce ověřen\nAktivní verze '+state.revision+'\n'+(changes({},state.settings)||'Výchozí nastavení')+'\n/uprav zadání · /navrh zadání · /nasad · /vrat\n/analyza zadání · /kod zadání · /kodstav · /kodvrat · /kodzrus · /kodhistorie · /diag');
     let next;
     if(['vrat','nasad'].includes(mode)&&cmd[2])return report('Tento příkaz použij samostatně.');
-    if(mode==='vrat')next=state.previous;
+  if(mode==='hlas'&&!confirm('Zapnout pro všechny rychlejší návrat k poslechu (350 ms), až 5 opakování při tichu a 2 při výpadku sítě?'))return;
+    if(mode==='hlas')next={...state.settings,voiceProfile:'responsive'};
+    else if(mode==='vrat')next=state.previous;
     else if(mode==='nasad')next=editPreview?.revision===state.revision?editPreview.draft:null;
     else{
       editPreview=null;

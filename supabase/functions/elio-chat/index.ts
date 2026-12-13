@@ -278,7 +278,7 @@ Deno.serve(async (req) => {
     }
     // Global configuration is data only. Never run model-generated script or SQL.
     const options:Record<string,string[]> = {
-      creativity:['precise','normal','creative'],lengthMode:['concise','normal','extended'],
+      voiceProfile:['responsive','default'],creativity:['precise','normal','creative'],lengthMode:['concise','normal','extended'],
       theme:["default","ocean","violet","forest","black","amber"],
       textSize:["default","large","extraLarge"],
       corners:["default","square","round"],
@@ -335,12 +335,23 @@ function calculateTool(tool:any,values:number[]){
       if(!res.ok)throw Error("Settings unavailable");
       return await safeJson(res);
     };
-    if(body.action==='health'){
+function asksHealth(text:string){
+  const q=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/e\.l\.io\.?/g,'elio').replace(/[^a-z0-9]+/g,' ').trim();
+  if(/\b(stav objednavky|stav uctu|baterie|pocasi|stav vyvoje|stav upravy|preloz|priklad|znamena|napsal|odpovedel|aplikace whatsapp)\b/.test(q))return false;
+  return /\b(?:stav|kondice|zdravi|diagnostika|status)\s+(?:(?:tve|teto|nasi|cele|moji|me)\s+)?(?:aplikace|apky|aplikaci|elia|elio|systemu|serveru)\b/.test(q)||
+    /\b(?:aplikace|apka|elio|elia|system)\b.{0,30}\b(?:v jakem stavu|v poradku|funguje spravne|aktualni stav)\b/.test(q)||
+    /\b(?:jak je na tom|jak funguje|v jakem stavu je|funguje|bezi)\s+(?:(?:ted|aktualne|nase|tato)\s+)*(?:aplikace|apka|elio|system)\b/.test(q)||
+    /^(?:rekni mi |ukaz mi )?(?:jaky je )?(?:tvuj (?:aktualni )?stav|app status|application status|system health)$/.test(q);
+}
+    const statusQuestion=!body.action&&typeof body.message==='string'&&!body.attachment&&(asksHealth(body.message)||body.message.trim()==='/diag');
+    if(body.action==='health'||statusQuestion){
       const key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-      if(!(await revision()).editor)return respond({error:'Owner required'},403);
+      if(!(await revision()).editor)return statusQuestion?respond({answer:'Diagnostika je dostupná jen správci.'}):respond({error:'Owner required'},403);
       const r=await fetchWithTimeout(supabaseUrl+'/rest/v1/rpc/elio_health',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({actor:userId})},8000);
       if(!r.ok)return respond({error:'Health unavailable'},503);
-      return respond(await safeJson(r));
+      const stats=await safeJson(r);
+      if(statusQuestion)return respond({answer:stats.checked?'Kontrola · '+new Date(stats.checked).toLocaleString('cs-CZ',{timeZone:'Europe/Prague'})+'\n'+stats.detail+'\nOdezva webu '+stats.ms+' ms · problémů za 24 h: '+stats.failures:'Zatím žádná kontrola.'});
+      return respond(stats);
     }
     if(body.action==='builder'){
       const state=await revision();
