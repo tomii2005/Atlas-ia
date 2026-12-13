@@ -5,8 +5,10 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
 };
 
-const GEMINI_URL =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
+const configuredModel = Deno.env.get("ELIO_GEMINI_MODEL") || "gemini-3.5-flash-lite";
+const modelName = /^[a-zA-Z0-9._-]{1,100}$/.test(configuredModel) ? configuredModel : "gemini-3.5-flash-lite";
+const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent";
+type ModelGateway = { generate(system:string, contents:any[]):Promise<string> };
 
 type SearchSource = {
   title: string;
@@ -1022,7 +1024,8 @@ Pokud výsledky nestačí, otevřeně to přiznej.
     const proposedMemory = memoryMatch && !sensitiveQuery && !/\b(heslo|password|token|secret|pin|diagn[oó]za|diagnosis)\b/i.test(memoryMatch[1]) ? memoryMatch[1].trim() : null;
     const taskMatch = userMessage.match(/^\s*(?:vytvoř úkol|přidej úkol|create task|add task)\s*[:,-]?\s+(.{1,250})$/isu);
     const taskProposal = taskMatch ? taskMatch[1].trim() : null;
-    const answer = await askGemini(
+    const gateway: ModelGateway = {generate:askGemini};
+    const answer = await gateway.generate(
       systemInstruction + (taskProposal ? '\nA task proposal will be displayed for confirmation. Never claim it was created yet.' : '') + (proposedMemory ? "\nAn explicit memory proposal will be displayed for user approval. Do not claim it has been saved." : "") + "\nFor complex decisions, internally check assumptions, contradictions and missing evidence before answering. For projects, distinguish completed work from planned work; give practical next actions. Never invent task completion, deadlines or external actions.",
       [
         ...previousContents,
