@@ -123,7 +123,7 @@
 
           <textarea id="chat-input"
             placeholder="Napiš zprávu..."
-            maxlength="8000"></textarea><details id="prompt-library" class="panel"><summary>Šablony požadavků / Prompt library (100)</summary><input id="prompt-search" placeholder="Hledat šablonu"><select id="prompt-category"></select><div id="prompt-count" class="muted" role="status"></div><div id="prompt-results" style="max-height:240px;overflow:auto"></div></details><div id="connection-state" role="status" class="muted"></div><div id="chat-count" class="muted" aria-live="polite"></div><button id="chat-clear-draft" class="secondary">Vymazat koncept</button>
+            maxlength="8000"></textarea><details id="prompt-library" class="panel"><summary>Šablony požadavků / Prompt library (100)</summary><input id="prompt-search" placeholder="Hledat šablonu"><select id="prompt-category"></select><div id="prompt-count" class="muted" role="status"></div><div id="prompt-results" style="max-height:240px;overflow:auto"></div></details><div id="connection-state" role="status" class="muted"></div><label>Režim práce<select id="work-mode"><option value="chat">Konverzace</option><option value="plan">Plánování</option><option value="review">Kontrola výsledku</option></select></label><div id="chat-count" class="muted" aria-live="polite"></div><button id="chat-clear-draft" class="secondary">Vymazat koncept</button>
 
           <div class="controls">
             <button class="primary" id="chat-send">
@@ -1079,7 +1079,7 @@ async function sendChatMessage(message){
         personality:personalityProfile.mode,
         traits:personalityProfile.traits,
         use_memory:$('privacy-memory').checked,use_history:$('privacy-history').checked,use_web:$('privacy-web').checked,use_workspace:$('privacy-workspace').checked,
-        response_mode:$('response-mode').value,
+        response_mode:$('response-mode').value,work_mode:$('work-mode').value,
         workspace_tasks: $('privacy-workspace').checked && /(?:úkol|ukol|projekt|plán|plan|task|project|deadline|termín|termin)/i.test(message)?readTasks().filter(t=>!t.done).slice(0,40):[]
       }
     });
@@ -1489,8 +1489,8 @@ async function exportRows(table,conversation){const owner=currentUserId;if(!owne
 $('export-chat').onclick=async()=>{try{if(!currentConversationId)return;exportFile('elio-conversation.json',await exportRows('messages',currentConversationId))}catch{setStatus(tr('Export selhal'))}};
 $('export-data').onclick=async()=>{try{const owner=currentUserId;if(!owner)return;const data={};for(const table of ['conversations','messages','memories','notes']){if(currentUserId!==owner)throw Error('Account changed');data[table]=await exportRows(table)}if(currentUserId!==owner)return;data.tasks=await exportRows('tasks');exportFile('elio-personal-data.json',data)}catch{setStatus(tr('Export selhal'))}};
 
-const preferenceIds=['response-mode','privacy-memory','privacy-history','privacy-web','privacy-workspace','voice-choice','voice-pitch','voice-rate','voice-volume'];
-function loadLocalPreferences(){for(const id of preferenceIds){const e=$(id);let v=null;try{v=localStorage.getItem('elio-pref:'+currentUserId+':'+id)}catch{}if(e.type==='checkbox')e.checked=v!=='false';else e.value=v||(['voice-pitch','voice-rate','voice-volume'].includes(id)?'1':id==='response-mode'?'auto':'');}voiceRate=Number($('voice-rate').value)||1;populateVoices();}
+const preferenceIds=['work-mode','response-mode','privacy-memory','privacy-history','privacy-web','privacy-workspace','voice-choice','voice-pitch','voice-rate','voice-volume'];
+function loadLocalPreferences(){for(const id of preferenceIds){const e=$(id);let v=null;try{v=localStorage.getItem('elio-pref:'+currentUserId+':'+id)}catch{}if(e.type==='checkbox')e.checked=v!=='false';else e.value=v||(['voice-pitch','voice-rate','voice-volume'].includes(id)?'1':id==='response-mode'?'auto':id==='work-mode'?'chat':'');}voiceRate=Number($('voice-rate').value)||1;populateVoices();}
 function populateVoices(){if(!window.speechSynthesis)return;const e=$('voice-choice');let saved='';try{saved=currentUserId?(localStorage.getItem('elio-pref:'+currentUserId+':voice-choice')||''):''}catch{}e.replaceChildren(new Option(lang.value==='en'?'Automatic voice':'Automatický hlas',''));for(const v of speechSynthesis.getVoices())e.append(new Option(v.name+' ('+v.lang+')',v.voiceURI));e.value=saved;if(e.selectedIndex<0)e.selectedIndex=0;}
 for(const id of preferenceIds)$(id).addEventListener('change',()=>{if(!currentUserId)return;const e=$(id);try{localStorage.setItem('elio-pref:'+currentUserId+':'+id,e.type==='checkbox'?String(e.checked):e.value)}catch{}});
 $('task-filter').onchange=renderTasks;
@@ -1568,6 +1568,7 @@ $('attachment-clear').onclick=()=>{$('chat-attachment').value='';updateAttachmen
 $('chat-attachment').addEventListener('change',()=>{const f=$('chat-attachment').files[0];if(f&&(f.size>2097152||!['image/jpeg','image/png','image/webp','application/pdf'].includes(f.type))){$('chat-attachment').value='';$('chat-status').textContent=lang.value==='en'?'Unsupported attachment or over 2 MB.':'Nepodporovaná příloha nebo více než 2 MB.';}updateAttachmentInfo();});
 updateAttachmentInfo();
 for(const [a,b] of [['Obnovit archiv','Refresh archive'],['Vymazat hledání','Clear search'],['Odebrat přílohu','Remove attachment']]){translations.set(a,b);reverseTranslations.set(b,a);}
+for(const [a,b] of [['Režim práce','Work mode'],['Plánování','Planning'],['Kontrola výsledku','Review result']]){translations.set(a,b);reverseTranslations.set(b,a);}
 // INICIALIZACE
 
 const {data,error} = await db.auth.getSession();
