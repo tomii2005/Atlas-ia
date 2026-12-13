@@ -294,7 +294,7 @@
 
       <div class="panel">
 
-        <h2>Nastavení E.L.IO.</h2><label>Rozsah odpovědi<select id="response-mode"><option value="auto">Automaticky</option><option value="brief">Stručně</option><option value="detailed">Podrobně</option></select></label><div class="panel"><h3>API Usage Monitor</h3><div id="usage-summary" class="muted"></div><label>Lokální denní limit zpráv (0 = bez limitu)<input id="usage-limit" type="number" min="0" max="1000" value="0"></label><p class="muted">Statistiky tohoto zařízení, nikoli fakturace poskytovatele.</p></div>
+        <h2>Nastavení E.L.IO.</h2><label>Rozsah odpovědi<select id="response-mode"><option value="auto">Automaticky</option><option value="brief">Stručně</option><option value="detailed">Podrobně</option></select></label><div class="panel"><h3>API Usage Monitor</h3><div id="usage-summary" class="muted"></div><p class="muted">Statistiky tohoto zařízení, nikoli fakturace poskytovatele.</p></div>
 
         <div class="settings-row">
           <div>
@@ -370,6 +370,29 @@
 
 </section>
 
+<aside id="startup-retry" role="status" hidden style="margin:15vh auto;padding:24px;max-width:400px;text-align:center">
+<p id="startup-message"></p><button id="startup-reload"></button>
+</aside>
+<script>
+(()=>{
+  const retry=document.getElementById('startup-retry');
+  const en=navigator.language.startsWith('en');
+  const button=document.getElementById('startup-reload');
+  button.textContent=en?'Try again':'Zkusit znovu';
+  button.onclick=()=>location.reload();
+  function check(){
+    if(!document.getElementById('login').classList.contains('hidden') ||
+       !document.getElementById('app').classList.contains('hidden') ||
+       !document.getElementById('account-layer').classList.contains('hidden'))return;
+    document.getElementById('startup-message').textContent=en?'E.L.IO. could not start. Check your connection.':'E.L.IO. se nepodařilo spustit. Zkontroluj připojení.';
+    retry.hidden=false;
+  }
+  setTimeout(check,navigator.onLine?12000:300);
+  window.addEventListener('online',()=>{if(!retry.hidden)location.reload()});
+  const watch=new MutationObserver(()=>{retry.hidden=true});
+  for(const id of ['login','app','account-layer'])watch.observe(document.getElementById(id),{attributes:true,attributeFilter:['class']});
+})();
+</script>
 <script type="module">
 
 import { createClient } from
@@ -504,6 +527,9 @@ function showView(name){
 
   $('page-title').textContent = lang.value==='en'?(translations.get(pageTitles[name])||pageTitles[name]):pageTitles[name];
 
+  if(name==='voice' && $('voice-handsfree').checked && !recognition && !voiceSpeaking && !isSending){
+    voiceLoop=true;startListening();
+  }
   if(name === 'archive') loadArchive();
   if(name === 'notes'){loadNotes();refreshTasks();}
   if(name === 'memory') loadMemories();
@@ -1012,7 +1038,18 @@ $('new-chat').addEventListener('click',async()=>{
 // HLASOVÝ VÝSTUP
 
 let voiceLoop=false,voiceTimer=null,voiceSpeaking=false,voiceEpoch=0;
-function stopVoiceLoop(){voiceLoop=false;voiceSpeaking=false;voiceEpoch++;clearTimeout(voiceTimer);if(recognition&&isListening)try{recognition.abort()}catch{};}
+function resetMic(){
+  const old=recognition;
+  recognition=null;isListening=false;
+  $('chat-mic').classList.remove('listening');
+  $('chat-mic').textContent=lang.value==='en'?'🎙 Microphone':'🎙 Mikrofon';
+  $('voice-orb').classList.remove('active');
+  if(old)try{old.abort()}catch{}
+}
+function stopVoiceLoop(){
+  voiceLoop=false;voiceSpeaking=false;voiceEpoch++;
+  clearTimeout(voiceTimer);resetMic();window.speechSynthesis?.cancel();
+}
 function resumeVoice(){clearTimeout(voiceTimer);const epoch=voiceEpoch;voiceTimer=setTimeout(()=>{if(epoch!==voiceEpoch||!voiceLoop||!currentUserId||document.hidden||!$('view-voice').classList.contains('active'))return;if(isSending||voiceSpeaking||isListening){resumeVoice();return;}startListening();},500);}
 function speakText(text,force=false){
   if((!voiceEnabled&&!force) || !('speechSynthesis' in window)) return;
@@ -1035,7 +1072,7 @@ function speakText(text,force=false){
 
   const chosen=voices.find(v=>v.voiceURI===$('voice-choice').value);if(chosen||czechVoice)utterance.voice=chosen||czechVoice;
 
-  if(isListening&&recognition)try{recognition.abort()}catch{};
+  if(recognition)resetMic();
   voiceSpeaking=true;utterance.onend=()=>{if(speechEpoch!==voiceEpoch)return;voiceSpeaking=false;if(voiceLoop)resumeVoice();};utterance.onerror=()=>{if(speechEpoch!==voiceEpoch)return;voiceSpeaking=false;stopVoiceLoop();};
   window.speechSynthesis.speak(utterance);
 }
@@ -1080,7 +1117,8 @@ async function sendChatMessage(message){
     return;
   }
 
-  if(!allowUsage()){ $('chat-status').textContent=lang.value==='en'?'Local daily message limit reached':'Dosažen místní denní limit zpráv';return;}
+
+  const replyEpoch=voiceEpoch;
   const usageOwner=currentUserId;recordUsage(null,usageOwner);
   isSending = true;
 
@@ -1125,7 +1163,7 @@ async function sendChatMessage(message){
 
     $('chat-status').textContent = '';
 
-    if(currentUserId===usageOwner&&currentConversationId===conversationId)speakText(data.answer);
+    if(replyEpoch===voiceEpoch&&!document.hidden&&currentUserId===usageOwner&&currentConversationId===conversationId)speakText(data.answer);
 
     const {data:conversation} = await db
       .from('conversations')
@@ -1173,89 +1211,63 @@ $('chat-input').addEventListener('keydown',event=>{
 const SpeechRecognition =
   window.SpeechRecognition || window.webkitSpeechRecognition;
 
-if(SpeechRecognition){
-  recognition = new SpeechRecognition();
-
-  recognition.lang = lang.value==='en'?'en-GB':'cs-CZ';
-  recognition.continuous = false;
-  recognition.interimResults = false;
-  recognition.maxAlternatives = 1;
-
-  recognition.onstart = ()=>{
-    isListening = true;
-
-    $('chat-mic').classList.add('listening');
-    $('chat-mic').textContent = '🔴 Poslouchám...';
-
-    $('voice-orb').classList.add('active');
-
-    $('chat-status').textContent = 'Mluv na E.L.IO...';
-    $('voice-status').textContent = 'Poslouchám...';
-  };
-
-  recognition.onresult = event=>{
-    if(!currentUserId||voiceSpeaking||isSending)return;
-    const transcript = event.results[0][0].transcript.trim();
-
-    if(!transcript) return;
-
-    $('chat-input').value = transcript;
-    $('voice-input').value = transcript;
-
-    $('voice-status').textContent =
-      'Rozpoznáno: '+transcript;
-
-    sendChatMessage(transcript);
-  };
-
-  recognition.onerror = event=>{
-    if(event.error!=='aborted')stopVoiceLoop();
-    const errors = {
-      'not-allowed':'Povol přístup k mikrofonu.',
-      'no-speech':'Neslyšel jsem žádnou řeč.',
-      'network':'Problém se sítí při rozpoznávání.',
-      'audio-capture':'Mikrofon se nepodařilo otevřít.'
-    };
-
-    const message = errors[event.error] || event.error;
-
-    $('chat-status').textContent = message;
-    $('voice-status').textContent = message;
-  };
-
-  recognition.onend = ()=>{
-    isListening = false;
-
-    $('chat-mic').classList.remove('listening');
-    $('chat-mic').textContent = '🎙 Mikrofon';
-
-    $('voice-orb').classList.remove('active');
-    if(voiceLoop)resumeVoice();
-  };
-}
-
 function startListening(){
-  if(!recognition){
+  if(!currentUserId || document.hidden || isSending)return;
+  const en=lang.value==='en';
+  const status=msg=>{$('chat-status').textContent=msg;$('voice-status').textContent=msg};
+  if(recognition){stopVoiceLoop();status(en?'Stopped.':'Poslech zastaven.');return}
+  if(!SpeechRecognition || navigator.onLine===false){
     stopVoiceLoop();
-    $('chat-status').textContent =
-      'Tento prohlížeč nepodporuje rozpoznávání řeči.';
-    $('voice-status').textContent =
-      'Hlasové rozpoznávání není podporováno.';
+    status(!SpeechRecognition?(en?'Speech recognition unavailable.':'Hlasové rozpoznávání není podporováno.'):(en?'Offline.':'Bez připojení.'));
     return;
   }
-
-  if(isListening){
-    recognition.stop();
-    return;
-  }
-
+  if(voiceSpeaking){voiceEpoch++;voiceSpeaking=false;window.speechSynthesis?.cancel()}
+  const owner=currentUserId;
   try{
-    recognition.lang=lang.value==='en'?'en-GB':'cs-CZ';
-    recognition.start();
-  }catch(error){
-    stopVoiceLoop();
-    $('chat-status').textContent =
-      'Mikrofon se nepodařilo spustit.';
+    const mic=recognition=new SpeechRecognition();
+    const active=()=>recognition===mic && currentUserId===owner && !document.hidden;
+    mic.lang=en?'en-GB':'cs-CZ';
+    mic.continuous=false;mic.interimResults=false;mic.maxAlternatives=1;
+    let sent=false;
+    isListening=true;
+    mic.onstart=()=>{
+      if(!active())return;
+      $('chat-mic').classList.add('listening');
+      $('chat-mic').textContent=en?'🔴 Listening…':'🔴 Poslouchám…';
+      $('voice-orb').classList.add('active');
+      status(en?'Listening…':'Poslouchám…');
+    };
+    mic.onresult=event=>{
+      if(!active() || sent || voiceSpeaking || isSending)return;
+      const transcript=event.results?.[0]?.[0]?.transcript?.trim();
+      if(!transcript)return;
+      sent=true;
+      $('chat-input').value=transcript;$('voice-input').value=transcript;
+      $('voice-status').textContent=(en?'Recognized: ':'Rozpoznáno: ')+transcript;
+      sendChatMessage(transcript);
+    };
+    mic.onerror=event=>{
+      if(!active())return;
+      if(event.error==='no-speech' && voiceLoop){
+        resetMic();resumeVoice();return;
+      }
+      stopVoiceLoop();
+      const errors={
+        'not-allowed':en?'Allow microphone access.':'Povol přístup k mikrofonu.',
+        'no-speech':en?'No speech detected.':'Neslyšel jsem žádnou řeč.',
+        'network':en?'Speech network error.':'Problém se sítí při rozpoznávání.',
+        'audio-capture':en?'Microphone unavailable.':'Mikrofon se nepodařilo otevřít.'
+      };
+      status(errors[event.error] || (en?'Listening stopped.':'Poslech zastaven.'));
+    };
+    mic.onend=()=>{
+      if(recognition!==mic)return;
+      recognition=null;resetMic();
+      if(voiceLoop)resumeVoice();
+    };
+    mic.start();
+  }catch{
+    stopVoiceLoop();status(en?'Microphone unavailable.':'Mikrofon se nepodařilo spustit.');
   }
 }
 
@@ -1267,9 +1279,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoiceLo
 
 $('voice-stop').addEventListener('click',()=>{
   stopVoiceLoop();voiceSpeaking=false;window.speechSynthesis?.cancel();
-  if(isListening && recognition) recognition.stop();
-
-  $('voice-status').textContent = 'Poslech zastaven.';
+  $('voice-status').textContent = lang.value==='en'?'Stopped.':'Poslech zastaven.';
 });
 
 // ODESLÁNÍ Z HLASOVÉHO REŽIMU
@@ -1472,7 +1482,7 @@ $('registerBtn').addEventListener('click',async()=>{
 // ODHLÁŠENÍ
 
 async function logout(){
-  if(isListening && recognition) recognition.stop();
+  stopVoiceLoop();
 
   const {error} = await db.auth.signOut();
 
@@ -1637,11 +1647,11 @@ $('studio-ai').onclick=()=>{if(!currentUserId)return;const value=$('studio-text'
 for(const [a,b] of [['Název dokumentu','Document title'],['Text nebo kód...','Text or code...'],['Uložit koncept','Save draft'],['Stáhnout text','Download text'],['Tisk / PDF','Print / PDF'],['Předat AI','Send to AI']]){translations.set(a,b);reverseTranslations.set(b,a);}
 function usageKey(owner){return 'elio-usage:'+owner+':'+new Date().toLocaleDateString('sv-SE');}
 function getUsage(owner){try{return JSON.parse(localStorage.getItem(usageKey(owner))||'{}')}catch{return {}}}
-function loadUsage(){if(!currentUserId)return;try{$('usage-limit').value=localStorage.getItem('elio-limit:'+currentUserId)||'0'}catch{}renderUsage();}
+function loadUsage(){renderUsage();}
 function renderUsage(){if(!currentUserId)return;const u=getUsage(currentUserId);$('usage-summary').textContent=(lang.value==='en'?'Today: ':'Dnes: ')+(u.requests||0)+(lang.value==='en'?' requests · ':' požadavků · ')+(u.tokens||0)+' tokens · '+(u.lastMs?Math.round(u.lastMs/100)/10+' s':'—');}
-function allowUsage(){const limit=Math.max(0,Number($('usage-limit').value)||0);return !limit||(getUsage(currentUserId).requests||0)<limit;}
+
 function recordUsage(result,owner){if(!owner||owner!==currentUserId)return;try{const u=getUsage(owner);if(result===null)u.requests=(u.requests||0)+1;else{if(result.available)u.tokens=(u.tokens||0)+(Number(result.total)||0);u.lastMs=Number(result.latency_ms)||0;}localStorage.setItem(usageKey(owner),JSON.stringify(u));renderUsage();}catch{}}
-$('usage-limit').onchange=()=>{if(currentUserId)try{localStorage.setItem('elio-limit:'+currentUserId,String(Math.max(0,Math.min(1000,Number($('usage-limit').value)||0))))}catch{}};
+
 $('brain-filter').onchange=renderBrain;$('brain-sort').onchange=renderBrain;$('memory-search').addEventListener('input',renderBrain);
 for(const [a,b] of [['Všechny kategorie','All categories'],['Nejnovější','Newest'],['Nejstarší','Oldest'],['Změnit kategorii','Change category']]){translations.set(a,b);reverseTranslations.set(b,a);}
 let calendarDate=new Date(),calendarSelected='';
@@ -1712,7 +1722,7 @@ $('automation-run').onclick=async()=>{if(currentUserId&&$('privacy-workspace').c
 $('privacy-workspace').addEventListener('change',renderAutomations);$('elio-lang').addEventListener('change',renderAutomations);
 for(const [a,b] of [['Automatizace','Automations'],['Lokální pravidla – kontrola pouze při otevřené aplikaci nebo ručně.','Local rules – checked only while the app is open or manually.'],['Úkoly dnes a po termínu','Tasks due today or overdue'],['Všechny otevřené úkoly','All open tasks'],['Přidat pravidlo','Add rule'],['Zkontrolovat nyní','Check now']]){translations.set(a,b);reverseTranslations.set(b,a);}
 translations.set('Týmová analýza','Team analysis');reverseTranslations.set('Team analysis','Týmová analýza');
-for(const [a,b] of [["Šablony požadavků / Prompt library (100)","Prompt library (100)"],["Příloha pro AI (obrázek / PDF, max. 2 MB)","AI attachment (image / PDF, max. 2 MB)"],["Soubor bude odeslán poskytovateli AI, originál se neukládá do archivu.","The file is sent to the AI provider; the original is not archived."],["Úkoly se synchronizují s účtem. Původní lokální úkoly zůstávají v prohlížeči.","Tasks sync with your account. Original local tasks remain in the browser."],["Převést lokální úkoly","Import local tasks"],["Kalendář úkolů","Task calendar"],["Všechny úkoly","All tasks"],["Nedokončené","Incomplete"],["Dnes a po termínu","Due today or overdue"],["Dokončené","Completed"],["Automaticky pokračovat v poslechu","Automatically resume listening"],["Přerušit odpověď","Interrupt response"],["Lokální denní limit zpráv (0 = bez limitu)","Local daily message limit (0 = unlimited)"],["Statistiky tohoto zařízení, nikoli fakturace poskytovatele.","Device statistics, not provider billing."],["Soukromí a kontext","Privacy and context"],["Používat uloženou paměť","Use saved memory"],["Používat jiné rozhovory","Use other conversations"],["Povolit internetové vyhledávání","Allow web search"],["Používat kontext úkolů","Use task context"],["Aktuální rozhovor se nadále ukládá. Nastavení platí pro tento prohlížeč.","The current conversation is still saved. Settings apply to this browser."],["Výběr hlasu","Voice selection"],["Automatický hlas","Automatic voice"],["Výška hlasu","Voice pitch"],["Hledat v názvech a zprávách...","Search titles and messages..."],["Konverzace","Conversations"],["Automaticky","Automatic"],["Dnes","Today"],["Změnit kategorii","Change category"],["Chyba načítání paměti.","Failed to load memory."],["Chyba načítání archivu.","Failed to load archive."],["Chyba načítání poznámek.","Failed to load notes."],["Bez úkolů","No tasks"],["Zkopírováno","Copied"],["Kopírování selhalo","Copy failed"]]){translations.set(a,b);reverseTranslations.set(b,a);}
+for(const [a,b] of [["Šablony požadavků / Prompt library (100)","Prompt library (100)"],["Příloha pro AI (obrázek / PDF, max. 2 MB)","AI attachment (image / PDF, max. 2 MB)"],["Soubor bude odeslán poskytovateli AI, originál se neukládá do archivu.","The file is sent to the AI provider; the original is not archived."],["Úkoly se synchronizují s účtem. Původní lokální úkoly zůstávají v prohlížeči.","Tasks sync with your account. Original local tasks remain in the browser."],["Převést lokální úkoly","Import local tasks"],["Kalendář úkolů","Task calendar"],["Všechny úkoly","All tasks"],["Nedokončené","Incomplete"],["Dnes a po termínu","Due today or overdue"],["Dokončené","Completed"],["Automaticky pokračovat v poslechu","Automatically resume listening"],["Přerušit odpověď","Interrupt response"],["Statistiky tohoto zařízení, nikoli fakturace poskytovatele.","Device statistics, not provider billing."],["Soukromí a kontext","Privacy and context"],["Používat uloženou paměť","Use saved memory"],["Používat jiné rozhovory","Use other conversations"],["Povolit internetové vyhledávání","Allow web search"],["Používat kontext úkolů","Use task context"],["Aktuální rozhovor se nadále ukládá. Nastavení platí pro tento prohlížeč.","The current conversation is still saved. Settings apply to this browser."],["Výběr hlasu","Voice selection"],["Automatický hlas","Automatic voice"],["Výška hlasu","Voice pitch"],["Hledat v názvech a zprávách...","Search titles and messages..."],["Konverzace","Conversations"],["Automaticky","Automatic"],["Dnes","Today"],["Změnit kategorii","Change category"],["Chyba načítání paměti.","Failed to load memory."],["Chyba načítání archivu.","Failed to load archive."],["Chyba načítání poznámek.","Failed to load notes."],["Bez úkolů","No tasks"],["Zkopírováno","Copied"],["Kopírování selhalo","Copy failed"]]){translations.set(a,b);reverseTranslations.set(b,a);}
 for(const [a,b] of [['Vybrat soubor','Choose file'],['Není vybrán žádný soubor','No file selected']]){translations.set(a,b);reverseTranslations.set(b,a);}
 function refreshFileLabels(){for(const id of ['chat-attachment','studio-file']){const f=$(id).files[0];$(id+'-filename').textContent=f?f.name:tr('Není vybrán žádný soubor');}}
 for(const id of ['chat-attachment','studio-file']){$(id+'-choose').onclick=()=>$(id).click();$(id).addEventListener('change',()=>queueMicrotask(refreshFileLabels));}
