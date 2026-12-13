@@ -139,7 +139,7 @@
             </button>
           </div>
 
-          <label class="muted">Příloha pro AI (obrázek / PDF, max. 2 MB)<input id="chat-attachment" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"></label><div class="muted">Soubor bude odeslán poskytovateli AI, originál se neukládá do archivu.</div><div id="chat-status"></div>
+          <label class="muted">Příloha pro AI (obrázek / PDF, max. 2 MB)<input id="chat-attachment" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"></label><button id="attachment-clear" class="secondary">Odebrat přílohu</button><div id="attachment-info" role="status" class="muted"></div><div class="muted">Soubor bude odeslán poskytovateli AI, originál se neukládá do archivu.</div><div id="chat-status"></div>
 
         </div>
 
@@ -157,7 +157,7 @@
           Tvoje předchozí rozhovory na jednom místě.
         </p>
 
-        <input id="archive-search"
+        <button id="archive-refresh" class="secondary">Obnovit archiv</button><button id="archive-clear" class="secondary">Vymazat hledání</button><div id="archive-count" role="status" class="muted"></div><input id="archive-search"
           placeholder="Hledat v názvech a zprávách...">
 
         <div id="archive-list">Ukázkový archiv</div>
@@ -917,6 +917,7 @@ async function loadArchive(){
     .order('updated_at',{ascending:false})
     .limit(100);
 
+  if(request!==archiveRequest||owner!==currentUserId)return;
   if(error){
     $('archive-list').textContent = 'Chyba načítání archivu.';
     console.error(error);
@@ -926,10 +927,11 @@ async function loadArchive(){
   const search = $('archive-search').value.trim().toLowerCase();
 
   let matched=new Set();
-  if(search.length>=2){const {data:matches,error:searchError}=await db.from('messages').select('conversation_id').eq('user_id',owner).ilike('content','%'+search.replace(/[%_]/g,' ')+'%').limit(500);if(!searchError)matched=new Set(matches.map(m=>m.conversation_id));}
+  if(search.length>=2){const {data:matches,error:searchError}=await db.from('messages').select('conversation_id').eq('user_id',owner).ilike('content','%'+search.replace(/[%_]/g,' ')+'%').limit(500);if(!searchError)matched=new Set((matches||[]).map(m=>m.conversation_id));}
   if(request!==archiveRequest||owner!==currentUserId)return;
-  const filtered=data.filter(item=>(item.title||'Nový rozhovor').toLowerCase().includes(search)||matched.has(item.id));
+  const filtered=data.filter(item=>foldSearch(item.title||'Nový rozhovor').includes(foldSearch(search))||matched.has(item.id));
 
+  $('archive-count').textContent=filtered.length+' / '+data.length;
   if(!filtered.length){
     $('archive-list').textContent =
       'Žádné odpovídající konverzace.';
@@ -1039,6 +1041,8 @@ async function sendChatMessage(message){
   message = message.trim();
 
   if(!message || isSending) return;
+  if(message.length>8000){$('chat-status').textContent=lang.value==='en'?'Message exceeds 8000 characters.':'Zpráva překračuje 8000 znaků.';return;}
+  if(!navigator.onLine){updateConnection();return;}
 
   if(!currentUserId || !currentConversationId){
     $('chat-status').textContent = 'Rozhovor ještě není připraven.';
@@ -1055,8 +1059,8 @@ async function sendChatMessage(message){
 
   addChatMessage('user',message);
 
-  $('chat-input').value = '';
-  $('chat-status').textContent = 'E.L.IO. přemýšlí...';
+  $('chat-input').value = '';updateChatCount();
+  $('chat-status').textContent = lang.value==='en'?'E.L.IO. is thinking...':'E.L.IO. přemýšlí...';
 
   try{
     const conversationId = currentConversationId;
@@ -1081,7 +1085,7 @@ async function sendChatMessage(message){
     if(error) throw error;
     if(data?.error) throw new Error(data.error);
     if(!data?.answer) throw new Error('Server nevrátil odpověď.');
-    if(currentUserId===usageOwner){recordUsage(data.usage||{},usageOwner);$('chat-attachment').value='';}
+    if(currentUserId===usageOwner){recordUsage(data.usage||{},usageOwner);$('chat-attachment').value='';updateAttachmentInfo();}
 
     if(currentUserId!==usageOwner||currentConversationId!==conversationId)return;
     if(currentConversationId===conversationId){addChatMessage('assistant',data.answer);if(data.memory_proposal) showMemoryProposal(data.memory_proposal);if(data.task_proposal)showTaskProposal(data.task_proposal);}
@@ -1097,7 +1101,7 @@ async function sendChatMessage(message){
       .eq('user_id',currentUserId)
       .maybeSingle();
 
-    if(conversation?.title && currentConversationId === conversationId){
+    if(currentUserId===usageOwner && conversation?.title && currentConversationId === conversationId){
       $('conversation-title').textContent = conversation.title;
     }
 
@@ -1124,7 +1128,7 @@ $('chat-send').addEventListener('click',()=>{
 });
 
 $('chat-input').addEventListener('keydown',event=>{
-  if(event.key === 'Enter' && !event.shiftKey){
+  if(event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode!==229){
     event.preventDefault();
     sendChatMessage($('chat-input').value);
   }
@@ -1255,7 +1259,7 @@ function showLoggedOut(){
   notesRequest++;editingNoteId=null;$('studio-lines').textContent='';$('task-order').value='due';$('brain-filter').value='';$('brain-sort').value='new';$('prompt-search').value='';$('prompt-library').open=false;$('prompt-results').replaceChildren();$('note-search').value='';$('chat-count').textContent='';$('studio-count').textContent='';$('task-search').value='';
   $('chat-input').value='';$('voice-input').value='';$('usage-summary').textContent='';$('memory-search').value='';
   $('studio-title').value='';$('studio-text').value='';$('studio-file').value='';$('studio-status').textContent='';
-  $('chat-attachment').value='';
+  $('chat-attachment').value='';updateAttachmentInfo();archiveRequest++;clearTimeout(archiveTimer);$('archive-search').value='';$('archive-count').textContent='';
   brainRows=[];brainOwner=null;brainRequest++;$('brain-summary').textContent='';
   $('project-overview').replaceChildren();$('project-filter').replaceChildren(new Option(tr('Všechny projekty'),''));
   calendarSelected='';$('calendar-grid').replaceChildren();$('calendar-detail').replaceChildren();
@@ -1555,6 +1559,13 @@ $('voice-reset').onclick=()=>{for(const [id,v] of [['voice-choice',''],['voice-r
 function updateVoiceSupport(){const supported='speechSynthesis' in window;const input=!!(window.SpeechRecognition||window.webkitSpeechRecognition);$('voice-test').disabled=!supported;$('voice-support').textContent=lang.value==='en'?'Speech output: '+(supported?'available':'unavailable')+' · Recognition: '+(input?'available':'unavailable'):'Hlasový výstup: '+(supported?'dostupný':'nedostupný')+' · Rozpoznávání: '+(input?'dostupné':'nedostupné');}
 updateVoiceSupport();$('elio-lang').addEventListener('change',updateVoiceSupport);
 for(const [a,b] of [['Hlasitost','Volume'],['Vyzkoušet hlas','Test voice'],['Obnovit nastavení hlasu','Reset voice settings']]){translations.set(a,b);reverseTranslations.set(b,a);}
+$('archive-refresh').onclick=loadArchive;
+$('archive-clear').onclick=()=>{$('archive-search').value='';loadArchive();};
+function updateAttachmentInfo(){const e=$('chat-attachment'),f=e.files[0];$('attachment-clear').disabled=!f;$('attachment-info').textContent=f?f.name+' · '+Math.ceil(f.size/1024)+' kB':'';}
+$('attachment-clear').onclick=()=>{$('chat-attachment').value='';updateAttachmentInfo();};
+$('chat-attachment').addEventListener('change',()=>{const f=$('chat-attachment').files[0];if(f&&(f.size>2097152||!['image/jpeg','image/png','image/webp','application/pdf'].includes(f.type))){$('chat-attachment').value='';$('chat-status').textContent=lang.value==='en'?'Unsupported attachment or over 2 MB.':'Nepodporovaná příloha nebo více než 2 MB.';}updateAttachmentInfo();});
+updateAttachmentInfo();
+for(const [a,b] of [['Obnovit archiv','Refresh archive'],['Vymazat hledání','Clear search'],['Odebrat přílohu','Remove attachment']]){translations.set(a,b);reverseTranslations.set(b,a);}
 // INICIALIZACE
 
 const {data,error} = await db.auth.getSession();
