@@ -1,5 +1,6 @@
-export const targets=['#app #chat-input','#app #chat-send','#app #chat-count','#app #studio-count','#app .chat-user','#app .chat-assistant','#app .chat-message','#app .panel','#app .chat-input-area','#app .command-welcome h2','#app .command-welcome p','#app .sidebar','#app .chat-header','#app button.secondary','#app .quick-actions button','#app #mobile-nav','#app .item','#app .section-hero'];
-export const files=['css/owner.css','js/metrics.mjs'];
+import {verifyExperience} from '../js/studio-tools.mjs';
+export const targets=['#app #studio-tools button','#app #voice-status','#app #voice-start','#app #voice-stop','#app #voice-orb','#app #studio-text','#app #chat-mic','#app #task-list','#app #calendar-grid','#app #chat-input','#app #chat-send','#app #chat-count','#app #studio-count','#app .chat-user','#app .chat-assistant','#app .chat-message','#app .panel','#app .chat-input-area','#app .command-welcome h2','#app .command-welcome p','#app .sidebar','#app .chat-header','#app button.secondary','#app .quick-actions button','#app #mobile-nav','#app .item','#app .section-hero'];
+export const files=['css/owner.css','js/metrics.mjs','js/experience.json'];
 function check(ok){if(!ok)throw Error('Rejected source')}
 export function validateCSS(source){
   check(source.length<10000);
@@ -58,11 +59,12 @@ export function validateJS(source){
   check(!rest);
 }
 export function validate(list){
-  check(Array.isArray(list)&&list.length<=2);
+  check(Array.isArray(list)&&list.length<=files.length);
   const seen=new Set();
   for(const item of list){
     check(item&&files.includes(item.file)&&!seen.has(item.file)&&typeof item.code==='string');
     seen.add(item.file);
-    if(item.file===files[0])validateCSS(item.code);else validateJS(item.code);
+    if(item.file===files[0])validateCSS(item.code);else if(item.file===files[1])validateJS(item.code);
+    else{check(item.code.length<6000);verifyExperience(JSON.parse(item.code))}
   }
 }

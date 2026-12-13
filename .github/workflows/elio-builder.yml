@@ -17,7 +17,7 @@ jobs:
   edit:
     if: github.ref == 'refs/heads/main' && github.repository == 'tomii2005/Atlas-ia'
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
         with:

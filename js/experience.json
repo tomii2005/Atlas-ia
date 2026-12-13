@@ -1,0 +1,4 @@
+{
+  "voice": {"resumeMs": 500, "silenceRetries": 3, "networkRetries": 1},
+  "tools": []
+}

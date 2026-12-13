@@ -1,0 +1,22 @@
+import {inspect,finalize} from '../builder/release.mjs';
+import {verifyExperience,transform} from '../js/studio-tools.mjs';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const config=verifyExperience(JSON.parse(readFileSync('js/experience.json','utf8')));
+assert.equal(transform('  B\nA\nA\n',['trim','nonempty','unique','sort','checklist'],'cs'),'- [ ] A\n- [ ] B');
+for(const t of config.tools)assert.equal(typeof transform('B\n A \nA',t.steps,'cs'),'string');
+assert.throws(()=>verifyExperience({...config,tools:[{cs:'test',en:'test',steps:['upload']}]}));
+assert.throws(()=>verifyExperience({...config,voice:{...config.voice,resumeMs:0}}));
+let head='new',reverts=0;
+const io={request:async()=>true,wait:async()=>{},latest:async()=>({commit:head,status:'built'}),head:async()=>head,
+  probe:async sha=>sha==='restored',restore:async()=>{reverts++;head='restored';return head}};
+assert.equal((await finalize('new',{...io,probe:async()=>true})).status,'published');
+assert.equal((await finalize('new',{...io,probe:async()=>null})).status,'committed');
+assert.equal((await finalize('new',{...io,latest:async()=>{throw Error()}})).status,'committed');
+assert.equal((await finalize('new',{...io,head:async()=>'other'})).status,'blocked');
+assert.equal(reverts,0);
+assert.equal((await finalize('new',io)).status,'reverted');
+assert.equal(reverts,1);
+assert.equal(await inspect('new',io),'unknown');
+assert.equal((await finalize('restored',{...io,probe:async()=>false})).status,'revert_pending');
+console.log('V19 studio tools, voice settings and guarded automatic rollback passed');

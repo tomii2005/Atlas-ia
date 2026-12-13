@@ -8,7 +8,7 @@ let timer;
 const field=id=>fields[id]??={classList:{add(){},remove(){},contains(){return true}},addEventListener(k,f){this[k]=f}};
 const document={hidden:false,addEventListener(k,f){this[k]=f}};
 class Mic{start(){mics.push(this)}abort(){this.aborted=true}}
-const env={window:{webkitSpeechRecognition:Mic},document,navigator:{onLine:true},$:field,
+const env={voiceRules:{resumeMs:500,silenceRetries:1,networkRetries:1},window:{webkitSpeechRecognition:Mic},document,navigator:{onLine:true},$:field,
   currentUserId:'first',isListening:false,recognition:null,lang:{value:'cs'},isSending:false,
   setTimeout:f=>timer=f,clearTimeout:()=>timer=null,sendChatMessage:x=>sent.push(x)};
 runInNewContext(parts('let voiceLoop=', 'function speakText(')+parts('const SpeechRecognition =','// ODESLÁNÍ Z HLASOVÉHO REŽIMU'),env);
@@ -30,6 +30,9 @@ document.hidden=false;env.lang.value='en';start();
 assert.equal(mics[4].lang,'en-GB');
 mics[4].onerror({error:'not-allowed'});assert.equal(timer,null);
 assert.match(field('voice-status').textContent,/Allow microphone/);
+start();mics.at(-1).onerror({error:'network'});timer();
+mics.at(-1).onerror({error:'network'});assert.equal(timer,null);
+start();mics.at(-1).onend();timer();mics.at(-1).onend();assert.equal(timer,null);
 assert.ok(!html.includes('usage-limit'));
 const events={},writes=[];
 let offline=false;

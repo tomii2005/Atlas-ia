@@ -188,7 +188,7 @@
     <section class="view" id="view-notes"><div class="section-hero"><div><div class="section-kicker">02 / WORKSPACE</div><h2>Osobní pracovní prostor</h2><p>Nápady, úkoly a myšlenky.</p></div><div class="section-art"><svg viewBox="0 0 180 130" fill="none" stroke="#62dfff" stroke-width="1.5" aria-hidden="true"><path d="M48 12h58l25 25v79H48zM106 12v25h25M64 54h50M64 68h50M64 82h35M64 96h25"/><path d="m120 92 32-32 8 8-32 32-12 4z"/></svg></div></div>
 
       <div class="panel"><h2>Úkoly a projekty</h2><p class="muted">Úkoly se synchronizují s účtem. Původní lokální úkoly zůstávají v prohlížeči.</p><input id="task-title" placeholder="Nový úkol" maxlength="250"><input id="task-project" placeholder="Projekt" maxlength="100"><label>Termín<input id="task-due" type="date"></label><button class="primary" id="task-add">Přidat úkol</button><button class="secondary" id="task-import">Převést lokální úkoly</button><div id="task-summary" class="muted"></div><input id="task-search" placeholder="Hledat úkoly"><button id="task-refresh" class="secondary">Obnovit úkoly</button><button id="task-export-ics" class="secondary">Export kalendáře (.ics)</button><div class="panel"><h3>Projektové centrum</h3><select id="project-filter"><option value="">Všechny projekty</option></select><div id="project-overview"></div><button id="project-reset" class="secondary">Zrušit filtr projektu</button></div><div class="panel"><h3>Kalendář úkolů</h3><div class="controls"><button id="calendar-prev" class="secondary">‹</button><strong id="calendar-month"></strong><button id="calendar-next" class="secondary">›</button><button id="calendar-today" class="secondary">Dnes</button></div><div id="calendar-grid" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0"></div><div id="calendar-detail" class="muted"></div><button id="calendar-clear" class="secondary">Zrušit výběr dne</button></div><select id="task-filter"><option value="all">Všechny úkoly</option><option value="open">Nedokončené</option><option value="today">Dnes a po termínu</option><option value="done">Dokončené</option></select><select id="task-order"><option value="due">Podle termínu</option><option value="title">Podle názvu</option><option value="project">Podle projektu</option></select><button id="task-reset" class="secondary">Reset filtrů úkolů</button><div id="task-visible" class="muted"></div><div id="task-list"></div><details class="panel" id="automation-panel"><summary>Automatizace</summary><p class="muted">Lokální pravidla – kontrola pouze při otevřené aplikaci nebo ručně.</p><select id="automation-type"><option value="due">Úkoly dnes a po termínu</option><option value="open">Všechny otevřené úkoly</option></select><button id="automation-add" class="secondary">Přidat pravidlo</button><button id="automation-run" class="secondary">Zkontrolovat nyní</button><div id="automation-list"></div></details></div><div class="panel">
-        <h2>Moje poznámky</h2><div class="panel"><h3>E.L.IO. Studio</h3><input id="studio-title" maxlength="100" placeholder="Název dokumentu"><textarea id="studio-text" rows="12" maxlength="100000" placeholder="Text nebo kód..."></textarea><div id="studio-lines" class="muted"></div><div id="studio-count" class="muted"></div><button id="studio-select-all" class="secondary">Vybrat celý dokument</button><button id="studio-copy-selection" class="secondary">Kopírovat výběr</button><button id="studio-copy" class="secondary">Kopírovat dokument</button><button id="studio-normalize" class="secondary">Sjednotit konce řádků</button><button id="studio-trim" class="secondary">Odstranit mezery na koncích řádků</button><button id="studio-clear" class="secondary">Vymazat editor</button><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" id="studio-file-choose">Vybrat soubor</button><span class="muted" id="studio-file-filename">Není vybrán žádný soubor</span><input hidden style="display:none" id="studio-file" type="file" accept=".txt,.md,.csv,.json,.js,.ts,.html,.css,.xml,.log"></div><div class="controls"><button id="studio-save" class="secondary">Uložit koncept</button><button id="studio-export" class="secondary">Stáhnout text</button><button id="studio-print" class="secondary">Tisk / PDF</button><button id="studio-ai" class="primary">Předat AI</button></div><div id="studio-status" class="muted"></div></div>
+        <h2>Moje poznámky</h2><div class="panel"><h3>E.L.IO. Studio</h3><input id="studio-title" maxlength="100" placeholder="Název dokumentu"><textarea id="studio-text" rows="12" maxlength="100000" placeholder="Text nebo kód..."></textarea><div id="studio-tools"></div><div id="studio-lines" class="muted"></div><div id="studio-count" class="muted"></div><button id="studio-select-all" class="secondary">Vybrat celý dokument</button><button id="studio-copy-selection" class="secondary">Kopírovat výběr</button><button id="studio-copy" class="secondary">Kopírovat dokument</button><button id="studio-normalize" class="secondary">Sjednotit konce řádků</button><button id="studio-trim" class="secondary">Odstranit mezery na koncích řádků</button><button id="studio-clear" class="secondary">Vymazat editor</button><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" id="studio-file-choose">Vybrat soubor</button><span class="muted" id="studio-file-filename">Není vybrán žádný soubor</span><input hidden style="display:none" id="studio-file" type="file" accept=".txt,.md,.csv,.json,.js,.ts,.html,.css,.xml,.log"></div><div class="controls"><button id="studio-save" class="secondary">Uložit koncept</button><button id="studio-export" class="secondary">Stáhnout text</button><button id="studio-print" class="secondary">Tisk / PDF</button><button id="studio-ai" class="primary">Předat AI</button></div><div id="studio-status" class="muted"></div></div>
         <p class="muted">
           Samostatný prostor pro nápady, úkoly a informace.
           Poznámky nejsou totéž co dlouhodobá paměť.
@@ -1039,7 +1039,49 @@ $('new-chat').addEventListener('click',async()=>{
 
 // HLASOVÝ VÝSTUP
 
-let voiceLoop=false,voiceTimer=null,voiceSpeaking=false,voiceEpoch=0;
+let voiceRules={resumeMs:500,silenceRetries:3,networkRetries:1};
+let studioTools=[],transformRows=null,previousEdit=null;
+function renderStudioTools(){
+  const root=$('studio-tools');root.replaceChildren();
+  for(const t of studioTools){
+    const button=document.createElement('button');button.className='secondary';button.textContent=lang.value==='en'?t.en:t.cs;
+    button.onclick=()=>{
+      if(!currentUserId)return;
+      const field=$('studio-text'),from=field.selectionStart,to=field.selectionEnd;
+      const input=field.value;
+      if(!input)return;
+      try{
+        const out=transformRows(from===to?input:input.slice(from,to),t.steps,lang.value==='en'?'en':'cs');
+        const result=from===to?out:input.slice(0,from)+out+input.slice(to);
+        if(result.length>100000)throw Error();
+        if(input===result)return;
+        previousEdit={owner:currentUserId,input,result};
+        field.value=result;updateStudioCount();renderStudioTools();
+      }catch{$('studio-status').textContent=lang.value==='en'?'Unable to transform this text.':'Text se nepodařilo upravit.'}
+    };
+    root.append(button);
+  }
+  if(previousEdit){
+    const undo=document.createElement('button');undo.className='secondary';
+    undo.textContent=lang.value==='en'?'Undo tool':'Vrátit úpravu';
+    undo.onclick=()=>{
+      if(previousEdit?.owner===currentUserId&&$('studio-text').value===previousEdit.result){
+        $('studio-text').value=previousEdit.input;updateStudioCount();
+      }
+      previousEdit=null;renderStudioTools();
+    };
+    root.append(undo);
+  }
+}
+$('studio-text').addEventListener('input',()=>{if(previousEdit){previousEdit=null;renderStudioTools()}});
+$('elio-lang').addEventListener('change',()=>queueMicrotask(renderStudioTools));
+Promise.all([import('./js/studio-tools.mjs'),fetch('./js/experience.json',{cache:'no-cache'}).then(r=>r.json())])
+  .then(([mod,data])=>{
+    const checked=mod.verifyExperience(data);
+    voiceRules=checked.voice;studioTools=checked.tools;transformRows=mod.transform;
+    renderStudioTools();
+  }).catch(()=>{});
+let voiceLoop=false,voiceTimer=null,voiceSpeaking=false,voiceEpoch=0,quietCount=0,networkCount=0;
 function resetMic(){
   const old=recognition;
   recognition=null;isListening=false;
@@ -1049,10 +1091,10 @@ function resetMic(){
   if(old)try{old.abort()}catch{}
 }
 function stopVoiceLoop(){
-  voiceLoop=false;voiceSpeaking=false;voiceEpoch++;
+  quietCount=networkCount=0;voiceLoop=false;voiceSpeaking=false;voiceEpoch++;
   clearTimeout(voiceTimer);resetMic();window.speechSynthesis?.cancel();
 }
-function resumeVoice(){clearTimeout(voiceTimer);const epoch=voiceEpoch;voiceTimer=setTimeout(()=>{if(epoch!==voiceEpoch||!voiceLoop||!currentUserId||document.hidden||!$('view-voice').classList.contains('active'))return;if(isSending||voiceSpeaking||isListening){resumeVoice();return;}startListening();},500);}
+function resumeVoice(delay=voiceRules.resumeMs){clearTimeout(voiceTimer);const epoch=voiceEpoch;voiceTimer=setTimeout(()=>{if(epoch!==voiceEpoch||!voiceLoop||!currentUserId||document.hidden||!$('view-voice').classList.contains('active'))return;if(isSending||voiceSpeaking||isListening){resumeVoice();return;}startListening();},delay);}
 function speakText(text,force=false){
   if((!voiceEnabled&&!force) || !('speechSynthesis' in window)) return;
 
@@ -1203,7 +1245,7 @@ function changes(before,after){
 }
 async function sendComposer(){
   const raw=$('chat-input').value.trim();
-  const cmd=raw.match(/^\/(uprav|navrh|návrh|vrat|vrať|nasad|stav|kod|kód|analyza|analýza|kodstav|kodvrat|kodzrus)(?:\s+([\s\S]*))?$/i);
+  const cmd=raw.match(/^\/(uprav|navrh|návrh|vrat|vrať|nasad|stav|kod|kód|analyza|analýza|historie|kodhistorie|kodstav|kodvrat|kodzrus)(?:\s+([\s\S]*))?$/i);
   if(!cmd)return sendChatMessage(raw);
   if(editBusy||isSending||!currentUserId)return;
   if($('chat-attachment').files.length){setStatus('Nejdřív odeber přílohu.');return}
@@ -1223,7 +1265,7 @@ async function sendComposer(){
   try{
     const state=await releaseCall({action:'settings'},owner);
     if(!state.editor)return report('Úpravy smí spouštět pouze správce.');
-    const operation={kod:'code',analyza:'analysis',kodstav:'status',kodvrat:'undo',kodzrus:'cancel'}[mode];
+    const operation={historie:'history',kodhistorie:'history',kod:'code',analyza:'analysis',kodstav:'status',kodvrat:'undo',kodzrus:'cancel'}[mode];
     if(operation){
       const request=(cmd[2]||'').trim();
       if(['code','analysis'].includes(operation)?(!request||request.length>1500):request.length>0)
@@ -1235,12 +1277,17 @@ async function sendComposer(){
         running:'Probíhá zpracování na GitHubu.',analyzed:'Analýza dokončena bez změny kódu.',
         cancelled:'Požadavek zrušen.',expired:'Vypršel čas. Před opakováním zkontroluj GitHub.',
         unchanged:'Kód zůstal beze změny.',committed:'Testy prošly a kód je na GitHubu. Zveřejnění webu zatím není ověřené.',
+        reverted:'Kontrola webu selhala. Předchozí kód byl obnoven a ověřen.',revert_pending:'Návrat je zapsaný na GitHubu, web zatím není ověřený.',blocked:'Automatický návrat zastavila souběžná změna nebo chyba zápisu.',
         published:'Testy prošly a změna je ověřená na webu. Obnov stránku.',
         failed:'Zpracování se nezdařilo. Zkontroluj poslední verzi na GitHubu.'
       };
+      if(operation==='history')return report(job.items?.map(item=>[
+        new Date(item.created).toLocaleString('cs-CZ'),item.task,
+        statuses[item.status]||item.status,item.retried?'Proběhl opravný pokus.':'',item.diagnostic,item.commit_id?.slice(0,10)
+      ].filter(Boolean).join(' · ')).join('\n\n')||'Historie je prázdná.');
       return report([statuses[job.status]||(operation==='cancel'?'Ve frontě už nic nečeká.':'Zatím žádný požadavek.'),job.report?'Návrh E.L.IO. · '+job.report:'',job.commit?'GitHub · '+job.commit.slice(0,10):''].filter(Boolean).join('\n'));
     }
-    if(mode==='stav')return report('E.L.IO. V18 · Správce ověřen\nAktivní verze '+state.revision+'\n'+(changes({},state.settings)||'Výchozí nastavení')+'\n/uprav zadání · /navrh zadání · /nasad · /vrat\n/analyza zadání · /kod zadání · /kodstav · /kodvrat · /kodzrus');
+    if(mode==='stav')return report('E.L.IO. V19 · Správce ověřen\nAktivní verze '+state.revision+'\n'+(changes({},state.settings)||'Výchozí nastavení')+'\n/uprav zadání · /navrh zadání · /nasad · /vrat\n/analyza zadání · /kod zadání · /kodstav · /kodvrat · /kodzrus · /kodhistorie');
     let next;
     if(['vrat','nasad'].includes(mode)&&cmd[2])return report('Tento příkaz použij samostatně.');
     if(mode==='vrat')next=state.previous;
@@ -1424,14 +1471,17 @@ function startListening(){
       if(!active() || sent || voiceSpeaking || isSending)return;
       const transcript=event.results?.[0]?.[0]?.transcript?.trim();
       if(!transcript)return;
-      sent=true;
+      sent=true;quietCount=networkCount=0;
       $('chat-input').value=transcript;$('voice-input').value=transcript;
       $('voice-status').textContent=(en?'Recognized: ':'Rozpoznáno: ')+transcript;
       sendChatMessage(transcript);
     };
     mic.onerror=event=>{
       if(!active())return;
-      if(event.error==='no-speech' && voiceLoop){
+      if(event.error==='network' && !sent && voiceLoop && navigator.onLine!==false && networkCount++<voiceRules.networkRetries){
+        resetMic();status(en?'Reconnecting…':'Obnovuji připojení…');resumeVoice(1500*networkCount);return;
+      }
+      if(event.error==='no-speech' && voiceLoop && quietCount++<voiceRules.silenceRetries){
         resetMic();resumeVoice();return;
       }
       stopVoiceLoop();
@@ -1446,6 +1496,7 @@ function startListening(){
     mic.onend=()=>{
       if(recognition!==mic)return;
       recognition=null;resetMic();
+      if(voiceLoop&&!sent&&quietCount++>=voiceRules.silenceRetries){stopVoiceLoop();status(en?"No speech detected.":"Neslyšel jsem žádnou řeč.");return}
       if(voiceLoop)resumeVoice();
     };
     mic.start();
@@ -1480,6 +1531,7 @@ $('voice-send').addEventListener('click',()=>{
 // AUTH
 
 function showLoggedOut(){
+  previousEdit=null;renderStudioTools();
   activeRevision=0;editPreview=null;paintRelease({});
   for(const id of ['password','registerPassword','registerPasswordConfirm'])$(id).value='';
   stopVoiceLoop();voiceSpeaking=false;window.speechSynthesis?.cancel();$('voice-handsfree').checked=false;

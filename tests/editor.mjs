@@ -19,6 +19,7 @@ async function fetch(url,options){
   }
   if(url.endsWith('/rpc/elio_build')){
     const req=JSON.parse(options.body);assert.equal(req.actor,'owner');
+    if(req.op==='history')return Response.json({items:[{created:'2026-01-02T03:04:05Z',task:'Zkušební úprava',status:'reverted',retried:true}]});
     return Response.json({status:req.op==='code'?'queued':'analyzed'});
   }
   if(url.includes('/conversations?'))return Response.json([{id}]);
@@ -79,3 +80,7 @@ assert.equal((await call({action:'builder',op:'code',request:''})).status,400);
 await send('/kod nastav větší písmo');assert.match(items.at(-1),/Čeká na GitHub/);
 await send('/kodstav');assert.match(items.at(-1),/Analýza dokončena/);
 console.log('V18 queue and permissions passed');
+
+await send('/kodhistorie');assert.match(items.at(-1),/Zkušební úprava.*obnoven.*opravný/);
+editor=false;assert.equal((await call({action:'builder',op:'history'})).status,403);
+console.log('V19 owner history passed');
