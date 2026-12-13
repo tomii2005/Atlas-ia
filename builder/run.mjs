@@ -19,7 +19,7 @@ async function invoke(data){
   const res=await fetch(process.env.ACTIONS_ID_TOKEN_REQUEST_URL+'&audience=elio-builder-lucnbhknfonebrawwwrq',{headers:{Authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN},signal:AbortSignal.timeout(10000)});
   if(!res.ok)throw Error('OIDC');
   const {value}=await res.json();
-  const response=await fetch(api,{method:'POST',headers:{Authorization:'Bearer '+value,'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(75000)});
+  const response=await fetch(api,{method:'POST',headers:{Authorization:'Bearer '+value,'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(115000)});
   if(!response.ok)throw Error('Runner HTTP '+response.status);
   return response.json();
 }
@@ -124,7 +124,7 @@ async function monitor(){
   const checkModels=process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&
     git('diff','--name-only','HEAD^','HEAD').split('\n').includes('supabase/functions/elio-builder/index.ts');
   const stats=await invoke({op:'monitor',sample:{ok,detail,ms,confirmed},checkModels});
-  return {healthy:ok&&matching,plan:stats?.plan};
+  return {healthy:ok&&matching,plan:stats?.plan,recovery:stats?.recovery};
 }
 const passedChecks='testy v izolovaném prostředí prošly';
 function isolatedChecks(stage){
@@ -171,17 +171,18 @@ async function checkProposal(id,edits,first,allowed){
 async function main(){
   if(process.env.GITHUB_REPOSITORY!==repo||process.env.GITHUB_REF!=='refs/heads/main')throw Error('Wrong origin');
   for(const p of files)if(!lstatSync(p).isFile())throw Error('Invalid target');
-  const {healthy,plan}=await monitor();
+  const {healthy,plan,recovery}=await monitor();
   const source=sourceContext();
   let job=await invoke({op:'claim',source,selectors:targets});
   let autonomous=false,context;
   if(job.empty){
     if(!healthy){console.log('Audit skipped: web, revision or test environment not ready');return}
     const day=Math.floor(Date.parse(new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date()))/86400000);
-    if(Array.isArray(plan)&&!plan.length){console.log('All audit areas are cooling down');return}
-    context=snapshot(git('ls-files').split('\n').filter(p=>lstatSync(p).isFile()&&lstatSync(p).size<500000),read,day,plan?.[0]);
+    const resume=/^[a-f0-9-]{36}$/.test(recovery?.id)&&Number.isInteger(recovery.area)&&recovery.area>=0&&recovery.area<10;
+    if(!resume&&Array.isArray(plan)&&!plan.length){console.log('All audit areas are cooling down');return}
+    context=snapshot(git('ls-files').split('\n').filter(p=>lstatSync(p).isFile()&&lstatSync(p).size<500000),read,day,resume?recovery:plan?.[0]);
     autonomous=true;
-    const diagnostic=context.audit?'audit:project-v2:'+context.audit.area:'audit:project-v1';
+    const diagnostic=resume?'audit:resume:'+recovery.id:context.audit?'audit:project-v2:'+context.audit.area:'audit:project-v1';
     console.log('Audit focus: '+context.focus);
     job=await invoke({op:'claim',source:JSON.stringify(context),diagnostic});
     if(job.empty){console.log('No eligible finding');return}
