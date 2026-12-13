@@ -24,7 +24,8 @@ export function verifyExperience(config){
   return config;
 }
 export function transform(value,steps,locale){
-  let rows=value.split(/\r?\n/);
+  if(value.length>100000)throw Error('Too long');
+  let rows=value.split(/\r\n?|\n/);
   const collator=new Intl.Collator(locale,{numeric:true});
   for(const step of steps){
     switch(step){
@@ -38,7 +39,11 @@ export function transform(value,steps,locale){
       case 'bullets':rows=rows.map(x=>'• '+x);break;
       case 'upper':rows=rows.map(x=>x.toLocaleUpperCase(locale));break;
       case 'lower':rows=rows.map(x=>x.toLocaleLowerCase(locale));break;
-      case 'checklist':rows=rows.map(x=>'- [ ] '+x);break;
+      case 'checklist':rows=rows.map(x=>{
+        if(!x.trim()||/^\s*[-*•]\s+\[[ xX]\](?:\s|$)/.test(x))return x;
+        if(/^\s*\[[ xX]\](?:\s|$)/.test(x))return '- '+x.trimStart();
+        return '- [ ] '+x.replace(/^\s*[-*•]\s+/,'');
+      });break;
       case 'stripBullets':rows=rows.map(x=>x.replace(/^\s*(?:[-*•](?: \[[ xX]\])?|\d+[.)])\s+/,''));break;
       default:throw Error('Unknown step');
     }

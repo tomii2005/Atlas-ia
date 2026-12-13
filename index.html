@@ -1093,8 +1093,10 @@ function renderStudioTools(){
         const result=from===to?out:input.slice(0,from)+out+input.slice(to);
         if(result.length>100000)throw Error();
         if(input===result)return;
-        previousEdit={owner:currentUserId,input,result};
-        field.value=result;updateStudioCount();renderStudioTools();
+        previousEdit={owner:currentUserId,input,result,from,to};
+        field.value=result;
+        if(from!==to)field.setSelectionRange(from,from+out.length);
+        updateStudioCount();renderStudioTools();
       }catch{$('studio-status').textContent=lang.value==='en'?'Unable to transform this text.':'Text se nepodařilo upravit.'}
     };
     root.append(button);
@@ -1104,7 +1106,8 @@ function renderStudioTools(){
     undo.textContent=lang.value==='en'?'Undo tool':'Vrátit úpravu';
     undo.onclick=()=>{
       if(previousEdit?.owner===currentUserId&&$('studio-text').value===previousEdit.result){
-        $('studio-text').value=previousEdit.input;updateStudioCount();
+        $('studio-text').value=previousEdit.input;
+        $('studio-text').setSelectionRange(previousEdit.from,previousEdit.to);updateStudioCount();
       }
       previousEdit=null;renderStudioTools();
     };
@@ -1156,7 +1159,11 @@ function speakText(text,force=false){
 
   if(recognition)resetMic();
   voiceSpeaking=true;utterance.onend=()=>{if(speechEpoch!==voiceEpoch)return;voiceSpeaking=false;if(voiceLoop)resumeVoice();};utterance.onerror=()=>{if(speechEpoch!==voiceEpoch)return;voiceSpeaking=false;stopVoiceLoop();};
-  window.speechSynthesis.speak(utterance);
+  try{window.speechSynthesis.speak(utterance)}
+  catch{
+    stopVoiceLoop();
+    $('voice-status').textContent=lang.value==='en'?'Playback unavailable. The answer is in chat.':'Hlas nelze přehrát. Odpověď najdeš v chatu.';
+  }
 }
 
 function updateVoiceButtons(){
@@ -1999,7 +2006,24 @@ $('studio-save').onclick=()=>{if(!currentUserId)return;try{localStorage.setItem(
 $('studio-file').onchange=async()=>{const owner=currentUserId;const f=$('studio-file').files[0];if(!owner||!f)return;if(f.size>100000){$('studio-status').textContent='Max. 100 kB';return;}try{const value=await f.text();if(owner!==currentUserId)return;$('studio-title').value=f.name.slice(0,100);$('studio-text').value=value.slice(0,100000);updateStudioCount();$('studio-file').value='';refreshFileLabels();}catch{$('studio-status').textContent='File error';}};
 $('studio-export').onclick=()=>{if(!currentUserId)return;const u=URL.createObjectURL(new Blob([$('studio-text').value],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download=($('studio-title').value||'elio-document').replace(/[^a-zA-Z0-9._-]/g,'_')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
 $('studio-print').onclick=()=>{if(!currentUserId)return;const w=window.open('','_blank');if(!w)return;const d=w.document;d.title=$('studio-title').value||'E.L.IO. Studio';const h=d.createElement('h1');h.textContent=d.title;const p=d.createElement('pre');p.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:14px sans-serif';p.textContent=$('studio-text').value;d.body.append(h,p);w.opener=null;w.print();};
-$('studio-ai').onclick=()=>{if(!currentUserId)return;const value=$('studio-text').value;if(value.length>7000){$('studio-status').textContent=lang.value==='en'?'Select a shorter excerpt (max 7000 characters)':'Použij kratší úryvek (max. 7000 znaků)';return;}showView('chat');$('chat-input').value=(lang.value==='en'?'Review this document:':'Zkontroluj tento dokument:')+'\n\n'+value;$('chat-input').focus();};
+$('studio-ai').onclick=()=>{
+  if(!currentUserId)return;
+  const field=$('studio-text'),en=lang.value==='en';
+  const selected=field.selectionEnd>field.selectionStart;
+  const value=selected?field.value.slice(field.selectionStart,field.selectionEnd):field.value;
+  const status=$('studio-status');
+  if(!value.trim()){status.textContent=en?'Select or enter text first.':'Nejdřív označ nebo napiš text.';return;}
+  if(value.length>7000){status.textContent=en?'Select up to 7000 characters.':'Označ úryvek do 7 000 znaků.';return;}
+  const intro=selected?(en?'Review this excerpt.':'Zkontroluj tento úryvek.'):(en?'Review this document.':'Zkontroluj tento dokument.');
+  const input=$('chat-input');
+  const draft=intro+'\n\n'+value;
+  if(input.value.trim()&&input.value!==draft&&!confirm(en?'Replace the unsent message?':'Nahradit rozepsanou zprávu?'))return;
+  status.textContent='';
+  showView('chat');
+  input.value=draft;
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+  input.focus();
+};
 for(const [a,b] of [['Název dokumentu','Document title'],['Text nebo kód...','Text or code...'],['Uložit koncept','Save draft'],['Stáhnout text','Download text'],['Tisk / PDF','Print / PDF'],['Předat AI','Send to AI']]){translations.set(a,b);reverseTranslations.set(b,a);}
 function usageKey(owner){return 'elio-usage:'+owner+':'+new Date().toLocaleDateString('sv-SE');}
 function getUsage(owner){try{return JSON.parse(localStorage.getItem(usageKey(owner))||'{}')}catch{return {}}}

@@ -1,6 +1,7 @@
 // A failed build and a delayed Pages build are different outcomes.
 export async function inspect(sha,io){
-  let consecutive=0;
+  // Track each asset separately so alternating CDN misses cannot cause a rollback.
+  const streaks=new Map();
   const deadline=Date.now()+125000;
   try{
     // A build may already be running even when Pages rejects a duplicate request.
@@ -8,15 +9,21 @@ export async function inspect(sha,io){
     for(let i=0;i<16&&Date.now()<deadline;i++){
       await io.wait();
       let page;
-      try{page=await io.latest()}catch{consecutive=0;continue}
-      if(page?.commit!==sha){consecutive=0;continue}
+      try{page=await io.latest()}catch{streaks.clear();continue}
+      if(page?.commit!==sha){streaks.clear();continue}
       if(page.status==='errored')return 'broken';
-      if(page.status!=='built'){consecutive=0;continue}
+      if(page.status!=='built'){streaks.clear();continue}
       let result;
-      try{result=await io.probe(sha)}catch{consecutive=0;continue}
+      try{result=await io.probe(sha)}catch{streaks.clear();continue}
       if(result===true)return 'ok';
-      consecutive=result===false?consecutive+1:0;
-      if(consecutive>=3)return 'broken';
+      const mismatches=result===false?['release']:Array.isArray(result)?result:[];
+      const current=new Set(mismatches);
+      for(const path of streaks.keys())if(!current.has(path))streaks.delete(path);
+      for(const path of current){
+        const count=(streaks.get(path)||0)+1;
+        if(count>=3)return 'broken';
+        streaks.set(path,count);
+      }
     }
   }catch{}
   return 'unknown';
@@ -38,12 +45,15 @@ export async function finalize(sha,io){
     if(!commit)return {status:'blocked',commit:sha,diagnostic};
     if(commit===sha)return {status:'revert_pending',commit,diagnostic};
     const checked=await inspect(commit,io);
-    return {status:checked==='ok'&&await io.head()===commit?'reverted':'revert_pending',commit,diagnostic};
+    if(checked==='ok'){
+      try{if(await io.head()===commit)return {status:'reverted',commit,diagnostic}}catch{}
+    }
+    return {status:'revert_pending',commit,diagnostic};
   }catch{return {status:'blocked',commit,diagnostic}}
 }
 
 // A timeout, rate limit or redirect cannot establish that the release is broken.
-export async function probeFiles(paths,read,fetchFile){
+export async function probeFiles(paths,read,fetchFile,changed){
  if(!paths.length)return null;
  const checks=await Promise.all(paths.map(async path=>{
   try{
@@ -56,5 +66,10 @@ export async function probeFiles(paths,read,fetchFile){
   }catch{return null}
  }));
  if(checks.includes(null))return null;
- return !checks.includes(false);
+ const mismatch=paths.filter((_,index)=>checks[index]===false);
+ if(!mismatch.length)return true;
+ if(!changed)return false;
+ const relevant=mismatch.filter(path=>changed.includes(path));
+ // Rolling back a configuration change cannot fix unrelated static assets.
+ return relevant.length?relevant:null;
 }

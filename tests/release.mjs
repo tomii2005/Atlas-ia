@@ -32,3 +32,25 @@ assert.equal(await probe({redirected:true,status:200}),null);
 assert.equal(await probe(new Response('',{status:429})),null);
 assert.equal(await probeFiles([],()=>'',()=>null),null);
 assert.equal(await probeFiles(assets,p=>p,()=>{throw Error('offline')}),null);
+
+const revised=['a'];
+const mismatch=()=>new Response('stale');
+assert.equal(await probeFiles(assets,p=>p,p=>p==='b'?mismatch():new Response(p),revised),null);
+assert.deepEqual(await probeFiles(assets,p=>p,mismatch,revised),['a']);
+assert.equal(await probeFiles(assets,p=>p,p=>new Response(p),revised),true);
+assert.equal(await probeFiles(assets,p=>p,p=>p==='a'?mismatch():new Response('',{status:503}),revised),null);
+let ref='original',restores=0;
+const deployment={
+ request:()=>true,wait:()=>{},latest:()=>({commit:ref,status:'built'}),
+ head:()=>ref,restore:()=>{restores++;return ref='prior'},
+ probe:()=>ref==='prior'?true:['a']
+};
+assert.equal((await finalize(ref,deployment)).status,'reverted');
+assert.equal(restores,1);
+ref='original';
+assert.equal((await finalize(ref,{...deployment,head:()=>{if(ref==='prior')throw Error('offline');return ref}})).status,'revert_pending');
+assert.equal(restores,2);
+ref='original';
+let step=0;
+assert.equal((await finalize(ref,{...deployment,probe:()=>step++%2?['a']:['b']})).status,'committed');
+assert.equal(restores,2);

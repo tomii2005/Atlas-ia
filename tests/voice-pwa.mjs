@@ -75,3 +75,12 @@ for(const status of [502,503,504])assert.equal(await requestWith(async()=>cache,
 for(const status of [401,403,404])assert.equal((await requestWith(async()=>cache,new Response('',{status}))).status,status);
 assert.equal((await requestWith(async()=>cache,new Response('',{status:503}),'?code=test')).status,503);
 assert.equal((await requestWith(async()=>({match:unavailable}),new Response('',{status:503}))).status,503);
+
+const speechEnv={...env,voiceEnabled:true,voiceRate:1,voiceSpeaking:false,voiceEpoch:0,recognition:null,
+ SpeechSynthesisUtterance:class {},window:{speechSynthesis:{cancel(){},getVoices(){return []},speak(){throw Error('Playback unavailable')}}},
+ stopVoiceLoop(){speechEnv.voiceSpeaking=false; speechEnv.stopped=true}};
+runInNewContext(parts('function speakText(','function updateVoiceButtons('),speechEnv);
+speechEnv.speakText('Test');
+assert.equal(speechEnv.voiceSpeaking,false);
+assert.ok(speechEnv.stopped);
+assert.match(field('voice-status').textContent,/Playback unavailable/);

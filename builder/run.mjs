@@ -24,7 +24,12 @@ async function invoke(data){
   return response.json();
 }
 function verify(){
-  for(const name of suites)run(process.execPath,'tests/'+name+'.mjs');
+  let scenarios;
+  for(const name of suites){
+    const output=run(process.execPath,'tests/'+name+'.mjs');
+    if(name==='matrix')scenarios=Number(output.match(/^Scenarios passed: (\d+)\b/m)?.[1]);
+  }
+  return scenarios;
 }
 function rollback(){
   const commit=git('log','-1','--format=%H','--grep=^ELIO auto ','--',...files);
@@ -51,7 +56,8 @@ const io={
     return r.ok?await r.json():null;
   },
   probe:sha=>probeFiles([...files,'index.html','js/studio-tools.mjs','service-worker.js','css/style.css'],
-    read,path=>fetch(root+path+'?verify='+sha,{cache:'no-store',signal:AbortSignal.timeout(9000)})),
+    read,path=>fetch(root+path+'?verify='+sha,{cache:'no-store',signal:AbortSignal.timeout(9000)}),
+    git('diff','--name-only',sha+'^',sha,'--',...files).split('\n')),
   head:()=>git('ls-remote','origin','refs/heads/main').split(/\s/)[0],
   restore:sha=>{
     git('restore','--source='+sha+'^','--',...files);
@@ -86,8 +92,8 @@ async function monitor(){
   }catch{}
   ms=Date.now()-start;
   }
-  let ok=web,detail;
-  try{verify()}catch{
+  let ok=web,detail,scenarios;
+  try{scenarios=verify()}catch{
     ok=false;detail='Testy neprošly. Zkontroluj poslední změnu v historii.';
     try{
       const latest=git('rev-parse','HEAD');
@@ -108,7 +114,7 @@ async function monitor(){
     console.log('Sandbox: '+sandbox);
     if(sandbox!==passedChecks)ok=false;
   }
-  detail=healthDetail({web,matching,revision,sandbox});
+  detail=healthDetail({web,matching,revision,sandbox,scenarios});
   await invoke({op:'monitor',sample:{ok,detail,ms}});
   return ok&&matching;
 }

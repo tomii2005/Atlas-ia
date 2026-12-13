@@ -1,6 +1,6 @@
 import {protectedSource} from './context.mjs';
 // Only trusted names and exit codes cross the isolation boundary.
-export const suites=['check-ui','account','voice-pwa','editor','builder','release','autonomy','provider-cost','project','pipeline'];
+export const suites=['check-ui','account','voice-pwa','editor','builder','release','autonomy','provider-cost','project','pipeline','matrix'];
 const paths=suites.map(name=>'tests/'+name+'.mjs');
 export const checkScript=[
  'command -v node >/dev/null || exit 127',
@@ -43,11 +43,12 @@ export async function repair(job,context,reason,invoke){
  return next;
 }
 
-export function healthDetail({web,matching,revision,sandbox}){
+export function healthDetail({web,matching,revision,sandbox,scenarios}){
  const page=!web?'Web nebo jeho rozhraní není dostupné.':
   matching?'Úvodní stránka odpovídá kontrolované verzi.':
   'Web je dostupný, ale úvodní stránka se liší. Může probíhat nasazení.';
  const ref=/^[a-f0-9]{40}$/.test(revision)?revision.slice(0,10):'neznámá';
  return [page,'Kontrolovaný kód '+ref+' · prošlo sad testů: '+suites.length+'.',
+  Number.isSafeInteger(scenarios)&&scenarios>0?'Kombinační testy · ověřeno scénářů: '+scenarios+'.':'',
   sandbox?'Docker · '+sandbox+'.':''].filter(Boolean).join('\n').slice(0,320);
 }

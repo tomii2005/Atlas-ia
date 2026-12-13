@@ -23,6 +23,32 @@
         "nonempty",
         "unique"
       ]
+    },
+    {
+      "cs": "Seznam úkolů",
+      "en": "Checklist",
+      "steps": [
+        "trim",
+        "nonempty",
+        "checklist"
+      ]
+    },
+    {
+      "cs": "Očíslovat řádky",
+      "en": "Number lines",
+      "steps": [
+        "trim",
+        "nonempty",
+        "number"
+      ]
+    },
+    {
+      "cs": "Sjednotit mezery",
+      "en": "Normalize spaces",
+      "steps": [
+        "trim",
+        "compact"
+      ]
     }
   ]
 }
