@@ -46,16 +46,19 @@ function releaseOptions(source){
  }catch{} // A partial excerpt cannot establish the remaining capacity.
  return options;
 }
-export function snapshot(paths,read,day){
+export function snapshot(paths,read,day,priority){
+ const planned=Number.isInteger(priority?.area)&&priority.area>=0&&priority.area<areas.length;
+ const index=planned?priority.area:day%areas.length;
  const safe=paths.filter(p=>/^[\w./-]+\.(?:html|css|m?js|ts|sql|ya?ml|json)$/.test(p)&&!/(^|\/)\.|secret|credential|vendor|node_modules|\.min\.|lock\.json|backup|dump|fixture|seed/i.test(p.replace(/^\.github\//,'github/'))&&
   (/^(?:js|css|builder|tests|supabase\/(?:functions|migrations)|\.github\/workflows)\//.test(p)||['index.html','service-worker.js','manifest.json'].includes(p)));
- const [focus,primary,anchor]=areas[day%areas.length];
+ const [focus,primary,anchor]=areas[index];
  const source={};
  const cycle=Math.floor(day/areas.length);
- const test='tests/'+checks[day%areas.length]+'.mjs';
+ const test='tests/'+checks[index]+'.mjs';
  // Visit one additional file per day, independently of the focus rotation.
- const other=safe.length?safe[day%safe.length]:undefined;
- const round=Math.floor(day/Math.max(1,safe.length));
+ const rotation=planned?safe.filter(p=>p!==primary):safe;
+ const other=rotation.length?rotation[day%rotation.length]:undefined;
+ const round=Math.floor(day/Math.max(1,rotation.length));
  let budget=108000;
  for(const p of new Set([primary,other,test,'js/experience.json','css/owner.css','js/studio-tools.mjs','tests/autonomy.mjs','index.html','supabase/functions/elio-chat/index.ts',...safe])){
   if(!safe.includes(p)||budget<500)continue;
@@ -68,7 +71,8 @@ export function snapshot(paths,read,day){
   source[p]=raw.slice(start,start+n);
   budget-=source[p].length;
  }
- return fitContext({focus,releaseOptions:releaseOptions(source),inventory:safe.slice(0,300),source});
+ const audit=planned?{area:index,reason:priority.reason,last:priority.last,outcome:priority.outcome}:undefined;
+ return fitContext({focus,audit,releaseOptions:releaseOptions(source),inventory:safe.slice(0,300),source});
 }
 export function prepare(changes,context,read){
  if(!Array.isArray(changes)||changes.length>3)throw Error('size');

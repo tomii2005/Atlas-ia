@@ -121,8 +121,8 @@ async function monitor(){
   detail=healthDetail({web,matching,revision,sandbox,...coverage});
   const confirmed=ok&&matching?
     await confirmDelayed(revision,git('log','-1','--format=%s'),io):undefined;
-  await invoke({op:'monitor',sample:{ok,detail,ms,confirmed}});
-  return ok&&matching;
+  const stats=await invoke({op:'monitor',sample:{ok,detail,ms,confirmed}});
+  return {healthy:ok&&matching,plan:stats?.plan};
 }
 const passedChecks='testy v izolovaném prostředí prošly';
 function isolatedChecks(stage){
@@ -169,16 +169,19 @@ async function checkProposal(id,edits,first,allowed){
 async function main(){
   if(process.env.GITHUB_REPOSITORY!==repo||process.env.GITHUB_REF!=='refs/heads/main')throw Error('Wrong origin');
   for(const p of files)if(!lstatSync(p).isFile())throw Error('Invalid target');
-  const healthy=await monitor();
+  const {healthy,plan}=await monitor();
   const source=sourceContext();
   let job=await invoke({op:'claim',source,selectors:targets});
   let autonomous=false,context;
   if(job.empty){
     if(!healthy){console.log('Audit skipped: web, revision or test environment not ready');return}
     const day=Math.floor(Date.parse(new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date()))/86400000);
-    context=snapshot(git('ls-files').split('\n').filter(p=>lstatSync(p).isFile()&&lstatSync(p).size<500000),read,day);
+    if(Array.isArray(plan)&&!plan.length){console.log('All audit areas are cooling down');return}
+    context=snapshot(git('ls-files').split('\n').filter(p=>lstatSync(p).isFile()&&lstatSync(p).size<500000),read,day,plan?.[0]);
     autonomous=true;
-    job=await invoke({op:'claim',source:JSON.stringify(context),diagnostic:'audit:project-v1'});
+    const diagnostic=context.audit?'audit:project-v2:'+context.audit.area:'audit:project-v1';
+    console.log('Audit focus: '+context.focus);
+    job=await invoke({op:'claim',source:JSON.stringify(context),diagnostic});
     if(job.empty){console.log('No eligible finding');return}
   }
   if(!/^[a-f0-9-]{36}$/.test(job.id))throw Error('Invalid job');

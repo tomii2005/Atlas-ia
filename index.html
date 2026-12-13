@@ -1346,6 +1346,12 @@ function healthPlan(d){
   if(d.requests>=5&&d.latency>12000)tasks.push('Prověřit pomalé odpovědi modelu.');
   return tasks.join(' ');
 }
+function developmentPlan(d){
+  if(!Array.isArray(d.plan))return '';
+  const items=d.plan.filter(p=>p&&typeof p.label==='string'&&typeof p.reason==='string').slice(0,3);
+  if(!items.length)return '\n\nPlán vývoje · oblasti čekají na další kontrolu.';
+  return '\n\nPriority dalšího auditu\n'+items.map((p,i)=>(i+1)+'. '+p.label+' · '+p.reason).join('\n');
+}
 function asksHealth(text){
   const q=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/e\.l\.io\.?/g,'elio').replace(/[^a-z0-9]+/g,' ').trim();
   if(/\b(stav objednavky|stav uctu|baterie|pocasi|stav vyvoje|stav upravy|preloz|priklad|znamena|napsal|odpovedel|aplikace whatsapp)\b/.test(q))return false;
@@ -1410,7 +1416,7 @@ async function sendComposer(command,voiceReport=false){
       const d=await releaseCall({action:'health'},owner);
       const age=Math.floor((Date.now()-Date.parse(d.checked))/60000);
       const freshness=Number.isFinite(age)&&age>=0?' · před '+age+' min'+(age>45?' · údaje mohou být zastaralé':''):'';
-      return report(d.checked?'Kontrola · '+new Date(d.checked).toLocaleString('cs-CZ')+freshness+'\n'+d.detail+'\nOdezva webu '+d.ms+' ms · posledních 24 h · '+d.samples+' kontrol, '+d.failures+' problémů.'+(healthPlan(d)?'\nÚkoly · '+healthPlan(d):'')+(d.requests?'\nChat · '+d.requests+' požadavků, '+d.errors+' chyb, průměr '+d.latency+' ms.':''):'První kontrola ještě neproběhla.');
+      return report(d.checked?'Kontrola · '+new Date(d.checked).toLocaleString('cs-CZ')+freshness+'\n'+d.detail+'\nOdezva webu '+d.ms+' ms · posledních 24 h · '+d.samples+' kontrol, '+d.failures+' problémů.'+(healthPlan(d)?'\nÚkoly · '+healthPlan(d):'')+(d.requests?'\nChat · '+d.requests+' požadavků, '+d.errors+' chyb, průměr '+d.latency+' ms.':'')+developmentPlan(d):'První kontrola ještě neproběhla.');
     }
     const operation={historie:'history',kodhistorie:'history',kod:'code',analyza:'analysis',kodstav:'status',kodvrat:'undo',kodzrus:'cancel'}[mode];
     if(operation){

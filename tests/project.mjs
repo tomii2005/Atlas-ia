@@ -92,3 +92,20 @@ assert.ok(!plan[file].unusedButtonViews.includes('voice'));
 assert.ok(!plan[cssFile].appendOneRule.includes('#app .chat-message'));
 assert.equal(plan.otherChanges,'review');
 assert.equal(snapshot([file],()=>'{',1).releaseOptions[file],undefined);
+
+const planned={area:2,reason:'test',last:'2026-12-10',outcome:'failed'};
+const plannedFiles=['index.html','tests/voice-pwa.mjs','tests/editor.mjs'];
+const selectArea=p=>snapshot(plannedFiles,name=>name==='index.html'?long+'const SpeechRecognition':long,1,p);
+const selected=selectArea(planned);
+assert.equal(selected.focus,'voice');
+assert.deepEqual(selected.audit,planned);
+assert.ok(selected.source['index.html'].includes('const SpeechRecognition'));
+assert.ok(selected.source['tests/voice-pwa.mjs']);
+for(const area of [undefined,null,-1,10,2.1,'2']){
+ const fallback=selectArea({area});
+ assert.equal(fallback.focus,'backend and search');
+ assert.equal(fallback.audit,undefined);
+}
+for(let area=0;area<10;area++){
+ assert.equal(selectArea({area}).focus,snapshot([],()=>'',area).focus);
+}
