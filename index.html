@@ -278,7 +278,7 @@
 
       <div class="panel">
 
-        <h2>Nastavení E.L.IO.</h2>
+        <h2>Nastavení E.L.IO.</h2><div class="panel"><h3>API Usage Monitor</h3><div id="usage-summary" class="muted"></div><label>Lokální denní limit zpráv (0 = bez limitu)<input id="usage-limit" type="number" min="0" max="1000" value="0"></label><p class="muted">Statistiky tohoto zařízení, nikoli fakturace poskytovatele.</p></div>
 
         <div class="settings-row">
           <div>
@@ -1031,6 +1031,8 @@ async function sendChatMessage(message){
     return;
   }
 
+  if(!allowUsage()){ $('chat-status').textContent=lang.value==='en'?'Local daily message limit reached':'Dosažen místní denní limit zpráv';return;}
+  const usageOwner=currentUserId;recordUsage(null,usageOwner);
   isSending = true;
 
   $('chat-send').disabled = true;
@@ -1061,6 +1063,7 @@ async function sendChatMessage(message){
     if(error) throw error;
     if(data?.error) throw new Error(data.error);
     if(!data?.answer) throw new Error('Server nevrátil odpověď.');
+    if(currentUserId===usageOwner)recordUsage(data.usage||{},usageOwner);
 
     if(currentConversationId===conversationId){addChatMessage('assistant',data.answer);if(data.memory_proposal) showMemoryProposal(data.memory_proposal);if(data.task_proposal)showTaskProposal(data.task_proposal);}
 
@@ -1260,6 +1263,7 @@ async function showSession(session){
   loadPersonality(session.user);
   loadLocalPreferences();
   loadStudio();
+  loadUsage();
   await refreshTasks();
   currentConversationId = null;
 
@@ -1453,6 +1457,13 @@ $('studio-export').onclick=()=>{if(!currentUserId)return;const u=URL.createObjec
 $('studio-print').onclick=()=>{if(!currentUserId)return;const w=window.open('','_blank');if(!w)return;const d=w.document;d.title=$('studio-title').value||'E.L.IO. Studio';const h=d.createElement('h1');h.textContent=d.title;const p=d.createElement('pre');p.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:14px sans-serif';p.textContent=$('studio-text').value;d.body.append(h,p);w.opener=null;w.print();};
 $('studio-ai').onclick=()=>{if(!currentUserId)return;const value=$('studio-text').value;if(value.length>7000){$('studio-status').textContent=lang.value==='en'?'Select a shorter excerpt (max 7000 characters)':'Použij kratší úryvek (max. 7000 znaků)';return;}showView('chat');$('chat-input').value=(lang.value==='en'?'Review this document:':'Zkontroluj tento dokument:')+'\n\n'+value;$('chat-input').focus();};
 for(const [a,b] of [['Název dokumentu','Document title'],['Text nebo kód...','Text or code...'],['Uložit koncept','Save draft'],['Stáhnout text','Download text'],['Tisk / PDF','Print / PDF'],['Předat AI','Send to AI']]){translations.set(a,b);reverseTranslations.set(b,a);}
+function usageKey(owner){return 'elio-usage:'+owner+':'+new Date().toLocaleDateString('sv-SE');}
+function getUsage(owner){try{return JSON.parse(localStorage.getItem(usageKey(owner))||'{}')}catch{return {}}}
+function loadUsage(){if(!currentUserId)return;try{$('usage-limit').value=localStorage.getItem('elio-limit:'+currentUserId)||'0'}catch{}renderUsage();}
+function renderUsage(){if(!currentUserId)return;const u=getUsage(currentUserId);$('usage-summary').textContent=(lang.value==='en'?'Today: ':'Dnes: ')+(u.requests||0)+(lang.value==='en'?' requests · ':' požadavků · ')+(u.tokens||0)+' tokens · '+(u.lastMs?Math.round(u.lastMs/100)/10+' s':'—');}
+function allowUsage(){const limit=Math.max(0,Number($('usage-limit').value)||0);return !limit||(getUsage(currentUserId).requests||0)<limit;}
+function recordUsage(result,owner){if(!owner||owner!==currentUserId)return;try{const u=getUsage(owner);if(result===null)u.requests=(u.requests||0)+1;else{if(result.available)u.tokens=(u.tokens||0)+(Number(result.total)||0);u.lastMs=Number(result.latency_ms)||0;}localStorage.setItem(usageKey(owner),JSON.stringify(u));renderUsage();}catch{}}
+$('usage-limit').onchange=()=>{if(currentUserId)try{localStorage.setItem('elio-limit:'+currentUserId,String(Math.max(0,Math.min(1000,Number($('usage-limit').value)||0))))}catch{}};
 // INICIALIZACE
 
 const {data,error} = await db.auth.getSession();
