@@ -1,3 +1,4 @@
+import {suites,checkScript,explainFailure} from './checks.mjs';
 import {chmodSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {stripTypeScriptTypes} from 'node:module';
@@ -22,7 +23,7 @@ async function invoke(data){
   return response.json();
 }
 function verify(){
-  for(const name of ['check-ui','account','voice-pwa','editor','builder','release','autonomy','provider-cost','project'])run(process.execPath,'tests/'+name+'.mjs');
+  for(const name of suites)run(process.execPath,'tests/'+name+'.mjs');
 }
 function rollback(){
   const commit=git('log','-1','--format=%H','--grep=^ELIO auto ','--',...files);
@@ -105,15 +106,17 @@ async function monitor(){
   await invoke({op:'monitor',sample:{ok,detail,ms}});
   return ok;
 }
+const passedChecks='testy v izolovaném prostředí prošly';
 function isolatedChecks(stage){
   const dir=mkdtempSync(tmpdir()+'/elio-check-');
-  let checks='neověřeno';
+  let checks='neověřeno',started=false;
   try{
     stage(['checkout-index','--all','--prefix='+dir+'/']);
     chmodSync(dir,0o755);
-    execFileSync('docker',['run','--rm','--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--user=65534:65534','--memory=768m','--pids-limit=64','--cpus=1','--tmpfs','/tmp:rw,nosuid,nodev,size=64m','-v',dir+':/app:ro','-w','/app','node:24-bookworm-slim','sh','-ec','for t in tests/*.mjs; do node "$t"; done'],{stdio:'ignore',timeout:90000,env:{PATH:process.env.PATH,HOME:process.env.HOME}});
-    checks='testy v izolovaném prostředí prošly';
-  }catch(e){checks='testy neprošly nebo je nebylo možné spustit ('+(Number.isInteger(e.status)?e.status:e.name)+')'}
+    started=true;
+    execFileSync('docker',['run','--rm','--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--user=65534:65534','--memory=768m','--pids-limit=64','--cpus=1','--tmpfs','/tmp:rw,nosuid,nodev,size=64m','-v',dir+':/app:ro','-w','/app','node:24-bookworm-slim','sh','-ec',checkScript],{stdio:'ignore',timeout:90000,env:{PATH:process.env.PATH,HOME:process.env.HOME}});
+    checks=passedChecks;
+  }catch(e){checks=explainFailure(e,started)}
   finally{rmSync(dir,{recursive:true,force:true})}
   return checks;
 }
@@ -174,6 +177,7 @@ async function main(){
               phase='větev pro kontrolu';
               const {commit,checks}=await reviewBranch(id,proposal);
               result={status:'proposed',commit};
+              if(checks!==passedChecks)diagnostic=checks;
               job.report='Návrh elio-review/'+id+' (bez nasazení, '+checks+'). '+job.report;
               break;
             }
@@ -184,7 +188,7 @@ async function main(){
           if(!git('diff','--name-only','--',...files)){result.status='unchanged';break}
           phase='testy';verify();result.status='ready';break;
         }catch(e){
-          diagnostic=(phase==='testy'?'Selhal test '+String(e.message).match(/tests\/[\w-]+\.mjs/)?.[0]:'Neplatný formát změny '+(Array.isArray(job.changes)?job.changes.map(c=>files.includes(c?.file)?c.file:'nepovolený soubor').join(', '):'' )).slice(0,220);
+          diagnostic=phase==='větev pro kontrolu'?(e instanceof SyntaxError||String(e.stderr||'').includes('SyntaxError:')?'Chyba syntaxe návrhu':'Selhala příprava nebo zápis kontrolní větve'):(phase==='testy'?'Selhal test '+String(e.message).match(/tests\/[\w-]+\.mjs/)?.[0]:'Neplatný formát změny '+(Array.isArray(job.changes)?job.changes.map(c=>files.includes(c?.file)?c.file:'nepovolený soubor').join(', '):'' )).slice(0,220);
           if(autonomous||attempt||job.kind!=='code')throw e;
           git('restore','--',...files);
           const invalid=JSON.stringify(job.changes||[]).slice(0,10000);

@@ -21,3 +21,16 @@ for(const fn of [mod.studioCount,mod.chatCount]){
   }
 }
 console.log('Builder targets, source grammar and counter tests passed');
+
+import {suites,checkScript,explainFailure} from '../builder/checks.mjs';
+for(const [i,name] of suites.entries()){
+ const path='tests/'+name+'.mjs';
+ assert.ok(checkScript.includes('node '+path+' || exit '+(40+i)));
+ assert.equal(explainFailure({status:40+i},true),'selhal test '+path);
+}
+assert.match(explainFailure({status:40},false),/připravit/);
+assert.match(explainFailure({status:125},true),/nespustilo/);
+assert.match(explainFailure({code:'ETIMEDOUT'},true),/časový limit/);
+assert.match(explainFailure({code:'ENOENT'},true),/Docker/);
+assert.match(explainFailure({status:60},true),/doplňkový/);
+assert.doesNotMatch(explainFailure({status:1,message:'untrusted'},true),/untrusted/);
