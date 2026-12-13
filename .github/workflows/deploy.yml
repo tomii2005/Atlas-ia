@@ -7,8 +7,27 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: node tests/check-ui.mjs
+      - run: node tests/account.mjs
+      - run: node tests/voice-pwa.mjs
+      - run: node tests/editor.mjs
+      - run: node tests/builder.mjs
+      - run: node tests/release.mjs
+      - run: node --check builder/run.mjs
+      - run: node tests/autonomy.mjs
   deploy:
+    needs: checks
     runs-on: ubuntu-latest
 
     steps:
