@@ -1,5 +1,5 @@
 import {section as excerpt,protectedSource,fitContext} from './context.mjs';
-import {healthDetail,suites,checkScript,explainFailure,repairable,repair} from './checks.mjs';
+import {runnerResult,GenerationClosed,healthDetail,suites,checkScript,explainFailure,repairable,repair} from './checks.mjs';
 import {chmodSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {stripTypeScriptTypes} from 'node:module';
@@ -20,8 +20,7 @@ async function invoke(data){
   if(!res.ok)throw Error('OIDC');
   const {value}=await res.json();
   const response=await fetch(api,{method:'POST',headers:{Authorization:'Bearer '+value,'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(115000)});
-  if(!response.ok)throw Error('Runner HTTP '+response.status);
-  return response.json();
+  return runnerResult(response,data.op);
 }
 function verify(){
   let scenarios,microphone;
@@ -85,7 +84,7 @@ function sourceContext(){
 async function monitor(){
   let web=false,matching=false,ms=0;
   const revision=git('rev-parse','HEAD');
-  for(let n=0;n<5&&!web;n++){
+  for(let n=0;n<5&&!(web&&matching);n++){
   if(n)await new Promise(resolve=>setTimeout(resolve,10000));
   const start=Date.now();
   try{
@@ -257,9 +256,11 @@ async function main(){
         result=await finalize(sha,io);
       }
     }
-  }catch{result.status='failed';diagnostic=([diagnostic,'Nedokončený krok – '+phase].filter(Boolean).join('. ')).slice(0,240)}
+  }catch(error){
+    if(error instanceof GenerationClosed)throw error;
+    result.status='failed';diagnostic=([diagnostic,'Nedokončený krok – '+phase].filter(Boolean).join('. ')).slice(0,240)}
   await invoke({op:'finish',id,report:job.report||'',diagnostic,...result});
   console.log('Build status: '+result.status);
   if(!['proposed','analyzed','unchanged','published','committed','revert_pending'].includes(result.status))process.exitCode=1;
 }
-main().catch(e=>{console.error(/^Runner HTTP \d+$/.test(e.message)?e.message:'Builder unavailable');process.exitCode=1});
+main().catch(e=>{console.error(e instanceof GenerationClosed?'Generation failed, diagnostic saved':/^Runner HTTP \d+$/.test(e.message)?e.message:'Builder unavailable');process.exitCode=1});

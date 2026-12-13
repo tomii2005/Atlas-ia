@@ -51,3 +51,11 @@ assert.equal((await test([503,ok],'code',2,true)).calls.length,1);
 assert.equal((await test([ok],'code',0)).calls.length,0);
 assert.match((await test([503,ok],'code',1)).finish.diagnostic,/^generation:stopped .*limit/);
 assert.equal((await test([ok])).calls.length,1);
+
+import {runnerResult,GenerationClosed} from '../builder/checks.mjs';
+for(const op of ['claim','retry']){
+ await assert.rejects(runnerResult(Response.json({failed:true},{status:502}),op),GenerationClosed);
+ await assert.rejects(runnerResult(new Response('Gateway',{status:502}),op),/Runner HTTP 502/);
+}
+await assert.rejects(runnerResult(Response.json({failed:true},{status:502}),'finish'),/Runner HTTP 502/);
+assert.deepEqual(await runnerResult(Response.json({empty:true}),'claim'),{empty:true});

@@ -53,3 +53,15 @@ export function healthDetail({web,matching,revision,sandbox,scenarios,microphone
   Number.isSafeInteger(microphone)&&microphone>0?'Z toho hlasový režim: '+microphone+'.':'',
   sandbox?'Docker · '+sandbox+'.':''].filter(Boolean).join('\n').slice(0,320);
 }
+
+// A confirmed generation failure was already closed by the edge function.
+// A gateway error without that receipt still needs the normal failure path.
+export class GenerationClosed extends Error {}
+export async function runnerResult(response,op){
+ if(response.ok)return response.json();
+ if(response.status===502&&(op==='claim'||op==='retry')){
+  const receipt=await response.json().catch(()=>null);
+  if(receipt?.failed===true)throw new GenerationClosed('Generation failed');
+ }
+ throw Error('Runner HTTP '+response.status);
+}
