@@ -20,3 +20,16 @@ export function explainFailure(error,started){
  if([125,126,127].includes(status))return 'testovací prostředí se nespustilo (kód '+status+')';
  return 'izolované testy byly přerušeny'+(Number.isInteger(status)?' (kód '+status+')':'');
 }
+
+export function repairable(reason){
+ return reason==='Chyba syntaxe návrhu'||reason==='Neplatný formát návrhu'||
+   reason==='selhal doplňkový test'||paths.some(path=>reason==='selhal test '+path);
+}
+
+export async function repair(job,context,reason,invoke){
+ if(!job.project||job.kind!=='code'||!repairable(reason))throw Error('Invalid repair');
+ const next=await invoke({op:'retry',id:job.id,source:JSON.stringify(context),
+   invalid:JSON.stringify(job.changes??[]).slice(0,10000),diagnostic:'project-repair: '+reason});
+ if(next.id!==job.id||next.project!==true||next.kind!=='code'||!Array.isArray(next.changes))throw Error('Invalid response');
+ return next;
+}

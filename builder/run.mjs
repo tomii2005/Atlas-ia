@@ -1,4 +1,4 @@
-import {suites,checkScript,explainFailure} from './checks.mjs';
+import {suites,checkScript,explainFailure,repairable,repair} from './checks.mjs';
 import {chmodSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {stripTypeScriptTypes} from 'node:module';
@@ -120,7 +120,7 @@ function isolatedChecks(stage){
   finally{rmSync(dir,{recursive:true,force:true})}
   return checks;
 }
-async function reviewBranch(id,edits){
+async function reviewBranch(id,edits,first){
   // Build a separate tree. Never import or execute a generated program in the privileged job.
   const index=git('rev-parse','--absolute-git-dir')+'/review-'+id;
   const env={PATH:process.env.PATH,GIT_INDEX_FILE:index,HOME:process.env.HOME};
@@ -137,6 +137,7 @@ async function reviewBranch(id,edits){
   }
   const tree=stage(['write-tree']);
   const checks=isolatedChecks(stage);
+  if(first&&repairable(checks))throw Error(checks);
   const sha=git('-c','user.name=github-actions[bot]','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit-tree',tree,'-p','HEAD','-m','E.L.IO. review '+id);
   if(git('rev-parse','HEAD')!==await io.head())throw Error('Stale');
   git('push','origin',sha+':refs/heads/elio-review/'+id);
@@ -173,23 +174,37 @@ async function main(){
             if(!job.project||job.kind!=='code')throw Error('Unexpected job');
             const proposal=prepare(edits,context,read);
             if(!proposal.length){result.status='unchanged';break}
-            if(!publishable(proposal,read)){
+            if(attempt||!publishable(proposal,read)){
               phase='větev pro kontrolu';
-              const {commit,checks}=await reviewBranch(id,proposal);
+              const {commit,checks}=await reviewBranch(id,proposal,!attempt);
               result={status:'proposed',commit};
               if(checks!==passedChecks)diagnostic=checks;
-              job.report='Návrh elio-review/'+id+' (bez nasazení, '+checks+'). '+job.report;
+              job.report=(attempt?'Po opravě. ':'')+'Návrh elio-review/'+id+' (bez nasazení, '+checks+'). '+job.report;
               break;
             }
             edits=proposal;
           }
           validate(edits);
+          phase='zápis souborů';
           for(const {file,code} of edits)writeFileSync(file,code);
           if(!git('diff','--name-only','--',...files)){result.status='unchanged';break}
           phase='testy';verify();result.status='ready';break;
         }catch(e){
-          diagnostic=phase==='větev pro kontrolu'?(e instanceof SyntaxError||String(e.stderr||'').includes('SyntaxError:')?'Chyba syntaxe návrhu':'Selhala příprava nebo zápis kontrolní větve'):(phase==='testy'?'Selhal test '+String(e.message).match(/tests\/[\w-]+\.mjs/)?.[0]:'Neplatný formát změny '+(Array.isArray(job.changes)?job.changes.map(c=>files.includes(c?.file)?c.file:'nepovolený soubor').join(', '):'' )).slice(0,220);
-          if(autonomous||attempt||job.kind!=='code')throw e;
+          if(autonomous){
+            diagnostic=repairable(e.message)?e.message:
+              phase==='validace návrhu'?'Neplatný formát návrhu':
+              phase==='testy'?('selhal test '+String(e.message).match(/tests\/[\w-]+\.mjs/)?.[0]):
+              e instanceof SyntaxError||String(e.stderr||'').includes('SyntaxError:')?'Chyba syntaxe návrhu':'Selhala příprava nebo zápis kontrolní větve';
+            if(attempt||!repairable(diagnostic))throw e;
+            if(phase==='testy')git('restore','--',...files);
+            job=await repair(job,context,diagnostic,invoke);
+            job.report='Původní návrh: '+diagnostic+'. '+job.report;
+            phase='validace návrhu';
+            diagnostic='';
+            continue;
+          }
+          diagnostic=(phase==='testy'?'Selhal test '+String(e.message).match(/tests\/[\w-]+\.mjs/)?.[0]:'Neplatný formát změny '+(Array.isArray(job.changes)?job.changes.map(c=>files.includes(c?.file)?c.file:'nepovolený soubor').join(', '):'' )).slice(0,220);
+          if(attempt||job.kind!=='code')throw e;
           git('restore','--',...files);
           const invalid=JSON.stringify(job.changes||[]).slice(0,10000);
           job=await invoke({op:'retry',id,source,selectors:targets,invalid,diagnostic});

@@ -34,3 +34,28 @@ assert.match(explainFailure({code:'ETIMEDOUT'},true),/časový limit/);
 assert.match(explainFailure({code:'ENOENT'},true),/Docker/);
 assert.match(explainFailure({status:60},true),/doplňkový/);
 assert.doesNotMatch(explainFailure({status:1,message:'untrusted'},true),/untrusted/);
+
+import {repair,repairable} from '../builder/checks.mjs';
+const draft={id:'123',kind:'code',project:true,changes:[{file:'index.html'}]};
+const context={source:{'index.html':'original'}};
+let calls=0;
+const mockRetry=async body=>{
+ calls++;
+ assert.equal(body.op,'retry');
+ assert.equal(body.id,draft.id);
+ assert.deepEqual(JSON.parse(body.source),context);
+ assert.deepEqual(JSON.parse(body.invalid),draft.changes);
+ assert.match(body.diagnostic,/^project-repair: /);
+ return {...draft,changes:[]};
+};
+for(const error of [{status:125},{code:'ENOENT'},{code:'ETIMEDOUT'},{status:137}]){
+ await assert.rejects(repair(draft,context,explainFailure(error,true),mockRetry));
+}
+assert.equal(calls,0);
+const reason=explainFailure({status:40},true);
+assert.ok(repairable(reason));
+assert.deepEqual((await repair(draft,context,reason,mockRetry)).changes,[]);
+assert.equal(calls,1);
+for(const change of [{id:'other'},{kind:'undo'},{project:false},{changes:null}]){
+ await assert.rejects(repair(draft,context,reason,async()=>({...draft,...change})));
+}
