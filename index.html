@@ -278,7 +278,7 @@
 
       <div class="panel">
 
-        <h2>Nastavení E.L.IO.</h2><div class="panel"><h3>API Usage Monitor</h3><div id="usage-summary" class="muted"></div><label>Lokální denní limit zpráv (0 = bez limitu)<input id="usage-limit" type="number" min="0" max="1000" value="0"></label><p class="muted">Statistiky tohoto zařízení, nikoli fakturace poskytovatele.</p></div>
+        <h2>Nastavení E.L.IO.</h2><label>Rozsah odpovědi<select id="response-mode"><option value="auto">Automaticky</option><option value="brief">Stručně</option><option value="detailed">Podrobně</option></select></label><div class="panel"><h3>API Usage Monitor</h3><div id="usage-summary" class="muted"></div><label>Lokální denní limit zpráv (0 = bez limitu)<input id="usage-limit" type="number" min="0" max="1000" value="0"></label><p class="muted">Statistiky tohoto zařízení, nikoli fakturace poskytovatele.</p></div>
 
         <div class="settings-row">
           <div>
@@ -1069,6 +1069,7 @@ async function sendChatMessage(message){
         personality:personalityProfile.mode,
         traits:personalityProfile.traits,
         use_memory:$('privacy-memory').checked,use_history:$('privacy-history').checked,use_web:$('privacy-web').checked,use_workspace:$('privacy-workspace').checked,
+        response_mode:$('response-mode').value,
         workspace_tasks: $('privacy-workspace').checked && /(?:úkol|ukol|projekt|plán|plan|task|project|deadline|termín|termin)/i.test(message)?readTasks().filter(t=>!t.done).slice(0,40):[]
       }
     });
@@ -1473,8 +1474,8 @@ async function exportRows(table,conversation){const owner=currentUserId;if(!owne
 $('export-chat').onclick=async()=>{try{if(!currentConversationId)return;exportFile('elio-conversation.json',await exportRows('messages',currentConversationId))}catch{setStatus(tr('Export selhal'))}};
 $('export-data').onclick=async()=>{try{const owner=currentUserId;if(!owner)return;const data={};for(const table of ['conversations','messages','memories','notes']){if(currentUserId!==owner)throw Error('Account changed');data[table]=await exportRows(table)}if(currentUserId!==owner)return;data.tasks=await exportRows('tasks');exportFile('elio-personal-data.json',data)}catch{setStatus(tr('Export selhal'))}};
 
-const preferenceIds=['privacy-memory','privacy-history','privacy-web','privacy-workspace','voice-choice','voice-pitch'];
-function loadLocalPreferences(){for(const id of preferenceIds){const e=$(id);let v=null;try{v=localStorage.getItem('elio-pref:'+currentUserId+':'+id)}catch{}if(e.type==='checkbox')e.checked=v!=='false';else e.value=v||(id==='voice-pitch'?'1':'');}populateVoices();}
+const preferenceIds=['response-mode','privacy-memory','privacy-history','privacy-web','privacy-workspace','voice-choice','voice-pitch'];
+function loadLocalPreferences(){for(const id of preferenceIds){const e=$(id);let v=null;try{v=localStorage.getItem('elio-pref:'+currentUserId+':'+id)}catch{}if(e.type==='checkbox')e.checked=v!=='false';else e.value=v||(id==='voice-pitch'?'1':id==='response-mode'?'auto':'');}populateVoices();}
 function populateVoices(){if(!window.speechSynthesis)return;const e=$('voice-choice');let saved=e.value;try{saved=localStorage.getItem('elio-pref:'+currentUserId+':voice-choice')||saved}catch{}e.replaceChildren(new Option(lang.value==='en'?'Automatic voice':'Automatický hlas',''));for(const v of speechSynthesis.getVoices())e.append(new Option(v.name+' ('+v.lang+')',v.voiceURI));e.value=saved;if(e.selectedIndex<0)e.selectedIndex=0;}
 for(const id of preferenceIds)$(id).addEventListener('change',()=>{if(!currentUserId)return;const e=$(id);try{localStorage.setItem('elio-pref:'+currentUserId+':'+id,e.type==='checkbox'?String(e.checked):e.value)}catch{}});
 $('task-filter').onchange=renderTasks;
@@ -1505,6 +1506,7 @@ $('calendar-prev').onclick=()=>shiftCalendar(-1);$('calendar-next').onclick=()=>
 translations.set('Kalendář úkolů','Task calendar');reverseTranslations.set('Task calendar','Kalendář úkolů');
 translations.set('Dnes','Today');reverseTranslations.set('Today','Dnes');
 translations.set('Automaticky pokračovat v poslechu','Automatically resume listening');reverseTranslations.set('Automatically resume listening','Automaticky pokračovat v poslechu');translations.set('Přerušit odpověď','Interrupt response');reverseTranslations.set('Interrupt response','Přerušit odpověď');
+for(const [a,b] of [['Rozsah odpovědi','Response depth'],['Automaticky','Automatic'],['Stručně','Brief'],['Podrobně','Detailed']]){translations.set(a,b);reverseTranslations.set(b,a);}
 // INICIALIZACE
 
 const {data,error} = await db.auth.getSession();
