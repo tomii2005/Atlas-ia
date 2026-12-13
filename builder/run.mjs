@@ -71,15 +71,18 @@ function sourceContext(){
   });
 }
 async function monitor(){
+  let web=false,ms=0;
+  for(let n=0;n<5&&!web;n++){
+  if(n)await new Promise(resolve=>setTimeout(resolve,10000));
   const start=Date.now();
-  let web=false;
   try{
-    const response=await fetch(root+'?status='+process.env.GITHUB_RUN_ID,{signal:AbortSignal.timeout(10000)});
+    const response=await fetch(root+'?status='+process.env.GITHUB_RUN_ID+'-'+n,{signal:AbortSignal.timeout(10000)});
     const html=await response.text();
     web=response.ok&&['id="login"','data-delete-conversation=','function naturalInput(','semantic:true','function dispatchIntent(','id="view-buttons"','E.L.IO. V20'].every(marker=>html.includes(marker));
   }catch{}
-  const ms=Date.now()-start;
-  let ok=web,detail=web?'Web V20.2 včetně rozpoznávání záměru je dostupný, testy prošly.':'Web není dostupný nebo neobsahuje aktuální archiv. Prověř GitHub Pages.';
+  ms=Date.now()-start;
+  }
+  let ok=web,detail=web?'Web V20.2 včetně rozpoznávání záměru je dostupný, testy prošly.':'Web není dostupný nebo neobsahuje aktuální rozhraní. Prověř GitHub Pages.';
   try{verify()}catch{
     ok=false;detail='Testy neprošly. Zkontroluj poslední změnu v historii.';
     try{
