@@ -27,6 +27,8 @@ type ConversationMessage = {
 };
 
 Deno.serve(async (req) => {
+  const requestStarted=Date.now();
+  let usage={input:0,output:0,total:0,available:false};
   if (req.method === "OPTIONS") {
     const headers = new Headers(corsHeaders);
 
@@ -426,6 +428,7 @@ odpověz přímo těmito hodnotami.
         );
       }
 
+      const u=result.usageMetadata;if(u&&typeof u.totalTokenCount==='number'){usage={input:Number(u.promptTokenCount)||0,output:Number(u.candidatesTokenCount)||0,total:u.totalTokenCount,available:true};}
       const candidate = result.candidates?.[0];
 
       if (candidate?.finishReason === "SAFETY") {
@@ -476,7 +479,7 @@ odpověz přímo těmito hodnotami.
     if (!insertUserResponse.ok) {
       console.error(
         "Chyba ukládání uživatelské zprávy:",
-        await insertUserResponse.text(),
+        insertUserResponse.status,
       );
 
       return respond(
@@ -1067,7 +1070,7 @@ Pokud výsledky nestačí, otevřeně to přiznej.
     if (!insertAssistantResponse.ok) {
       console.error(
         "Chyba ukládání odpovědi E.L.IO.:",
-        await insertAssistantResponse.text(),
+        insertAssistantResponse.status,
       );
 
       return respond(
@@ -1117,7 +1120,7 @@ Pokud výsledky nestačí, otevřeně to přiznej.
     if (!updateResponse.ok) {
       console.error(
         "Chyba aktualizace rozhovoru:",
-        await updateResponse.text(),
+        updateResponse.status,
       );
     }
 
@@ -1127,6 +1130,7 @@ Pokud výsledky nestačí, otevřeně to přiznej.
 
     return respond({
       answer: answerWithSources,
+      usage:{...usage,latency_ms:Date.now()-requestStarted},
       memory_proposal: proposedMemory,
       task_proposal: taskProposal,
       searched: needsSearch,
