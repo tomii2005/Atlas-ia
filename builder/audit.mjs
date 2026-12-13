@@ -1,6 +1,9 @@
 import {readFileSync,statSync} from 'node:fs';
 export function audit(read, size){
  const findings=[];
+ const {tools}=JSON.parse(read('js/experience.json'));
+ if(tools.length<8 && !tools.some(t=>t.cs==='Odstranit duplicity'||t.en==='Remove duplicates'||(t.steps.includes('unique')&&!t.steps.includes('sort')&&!t.steps.includes('reverse'))))
+  findings.push({id:'studio-unique',title:'Studio: preserve order when removing duplicates',body:'Offer a separate deduplication tool that keeps the first occurrence of each line.'});
  for(const file of ['index.html','supabase/functions/elio-chat/index.ts']){
   if(size(file)>100000)findings.push({id:'modularity-'+file.replace(/[^a-z]/g,'-'),title:'Review module size: '+file,body:'Source exceeds 100 kB. Review separation of responsibilities and regression coverage before refactoring.'});
  }

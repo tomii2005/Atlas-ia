@@ -1,3 +1,5 @@
+import {audit} from './audit.mjs';
+import {deepStrictEqual} from 'node:assert';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,writeFileSync,lstatSync} from 'node:fs';
 import {finalize,inspect} from './release.mjs';
@@ -18,7 +20,7 @@ async function invoke(data){
   return response.json();
 }
 function verify(){
-  for(const name of ['check-ui','account','voice-pwa','editor','builder','release','autonomy'])run(process.execPath,'tests/'+name+'.mjs');
+  for(const name of ['check-ui','account','voice-pwa','editor','builder','release','autonomy','provider-cost'])run(process.execPath,'tests/'+name+'.mjs');
 }
 function rollback(){
   const commit=git('log','-1','--format=%H','--grep=^ELIO auto ','--',...files);
@@ -99,14 +101,23 @@ async function monitor(){
     throw Error('Verification failed');
   }
   await invoke({op:'monitor',sample:{ok,detail,ms}});
+  return ok;
 }
 async function main(){
   if(process.env.GITHUB_REPOSITORY!==repo||process.env.GITHUB_REF!=='refs/heads/main')throw Error('Wrong origin');
   for(const p of files)if(!lstatSync(p).isFile())throw Error('Invalid target');
-  await monitor();
+  const healthy=await monitor();
   const source=sourceContext();
   let job=await invoke({op:'claim',source,selectors:targets});
-  if(job.empty){console.log('Queue empty');return}
+  let autonomous=false;
+  if(job.empty){
+    if(!healthy)return;
+    const ids=audit(read,p=>lstatSync(p).size).map(f=>f.id).filter(id=>id==='studio-unique'||id.startsWith('modularity-'));
+    if(!ids.length)return;
+    autonomous=true;
+    job=await invoke({op:'claim',source,selectors:targets,diagnostic:'audit:'+ids.join(',')});
+    if(job.empty){console.log('No eligible finding');return}
+  }
   if(!/^[a-f0-9-]{36}$/.test(job.id))throw Error('Invalid job');
   const id=job.id;
   let result={status:'failed'},diagnostic='',phase='validace návrhu';
@@ -117,12 +128,18 @@ async function main(){
         try{
           const edits=job.kind==='undo'?rollback():job.changes;
           validate(edits);
+          if(autonomous){
+            if(job.kind!=='code'||edits.length!==1||edits[0].file!=='js/experience.json')throw Error('Unexpected audit edit');
+            const expected=JSON.parse(read('js/experience.json'));
+            expected.tools.push({cs:'Odstranit duplicity',en:'Remove duplicates',steps:['trim','nonempty','unique']});
+            deepStrictEqual(JSON.parse(edits[0].code),expected);
+          }
           for(const {file,code} of edits)writeFileSync(file,code);
           if(!git('diff','--name-only','--',...files)){result.status='unchanged';break}
           phase='testy';verify();result.status='ready';break;
         }catch(e){
           diagnostic=(phase==='testy'?'Selhal test '+String(e.message).match(/tests\/[\w-]+\.mjs/)?.[0]:'Neplatný formát změny '+(Array.isArray(job.changes)?job.changes.map(c=>files.includes(c?.file)?c.file:'nepovolený soubor').join(', '):'' )).slice(0,220);
-          if(attempt||job.kind!=='code')throw e;
+          if(autonomous||attempt||job.kind!=='code')throw e;
           git('restore','--',...files);
           const invalid=JSON.stringify(job.changes||[]).slice(0,10000);
           job=await invoke({op:'retry',id,source,selectors:targets,invalid,diagnostic});
