@@ -73,3 +73,17 @@ export async function probeFiles(paths,read,fetchFile,changed){
  // Rolling back a configuration change cannot fix unrelated static assets.
  return relevant.length?relevant:null;
 }
+
+// Observe an already deployed revision. Never trigger a deployment or rollback here.
+export async function confirmDelayed(sha,subject,io){
+ if(!/^[a-f0-9]{40}$/.test(sha))return;
+ const build=subject.match(/^ELIO auto ([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/);
+ const restored=/^ELIO restore [a-f0-9]{40}$/.test(subject);
+ if(!build&&!restored)return;
+ try{
+  const page=await io.latest();
+  if(page?.commit!==sha||page.status!=='built')return;
+  if(await io.probe(sha)!==true||await io.head()!==sha)return;
+  return build?{sha,kind:'publish',id:build[1]}:{sha,kind:'restore'};
+ }catch{return}
+}

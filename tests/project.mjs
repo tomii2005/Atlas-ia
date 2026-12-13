@@ -80,3 +80,15 @@ assert.ok(!publishable([...pair,styles],both));
 assert.ok(!publishable([styles,{file:'index.html',code:'new'}],both));
 assert.ok(!publishable([styles,...prepare([{file,before:'500',after:'700'}],ctx,read)],both));
 assert.ok(!publishable([{...styles,code:'#app .chat-message{padding:1px;}'},...approved],both));
+
+const capabilities=ctx.releaseOptions[file];
+assert.deepEqual(capabilities.resumeMs,[400,600]);
+assert.ok(capabilities.appendUniqueTool.steps.includes('number'));
+const full={...cfg,voice:{...cfg.voice,resumeMs:1000},tools:Array(8).fill({}),buttons:[{view:'voice'}]};
+const plan=snapshot([file,cssFile],p=>p===file?JSON.stringify(full):styles.code,5).releaseOptions;
+assert.equal(plan[file].resumeMs,null);
+assert.equal(plan[file].appendUniqueTool,null);
+assert.ok(!plan[file].unusedButtonViews.includes('voice'));
+assert.ok(!plan[cssFile].appendOneRule.includes('#app .chat-message'));
+assert.equal(plan.otherChanges,'review');
+assert.equal(snapshot([file],()=>'{',1).releaseOptions[file],undefined);

@@ -54,3 +54,19 @@ ref='original';
 let step=0;
 assert.equal((await finalize(ref,{...deployment,probe:()=>step++%2?['a']:['b']})).status,'committed');
 assert.equal(restores,2);
+
+import {confirmDelayed} from '../builder/release.mjs';
+const sha='a'.repeat(40),id='12345678-0000-4000-8000-0123456789ab';
+const subject='ELIO auto '+id,restoreSubject='ELIO restore '+'b'.repeat(40);
+const live={latest:()=>({commit:sha,status:'built'}),head:()=>sha,probe:()=>true};
+assert.deepEqual(await confirmDelayed(sha,subject,live),{sha,kind:'publish',id});
+assert.deepEqual(await confirmDelayed(sha,restoreSubject,live),{sha,kind:'restore'});
+for(const title of [subject,restoreSubject]){
+ for(const fault of [{latest:()=>null},{latest:()=>({commit:'wrong',status:'built'})},
+   {latest:()=>({commit:sha,status:'building'})},{probe:()=>null},{probe:()=>false},
+   {probe:()=>['css/owner.css']},{head:()=>sha+'0'},{head:()=>{throw Error('offline')}}]){
+  assert.equal(await confirmDelayed(sha,title,{...live,...fault}),undefined);
+ }
+}
+for(const title of ['manual','ELIO auto 123','ELIO review '+id,'ELIO restore x'])
+ assert.equal(await confirmDelayed(sha,title,live),undefined);

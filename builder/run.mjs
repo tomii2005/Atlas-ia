@@ -6,7 +6,7 @@ import {stripTypeScriptTypes} from 'node:module';
 import {snapshot,prepare,publishable,eligibleRepair,requireTestedTree} from './project.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,writeFileSync,lstatSync} from 'node:fs';
-import {finalize,inspect,probeFiles} from './release.mjs';
+import {finalize,inspect,probeFiles,confirmDelayed} from './release.mjs';
 import {validate,files,targets} from './guard.mjs';
 const read=p=>readFileSync(p,'utf8');
 const run=(bin,...args)=>execFileSync(bin,args,{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:45000});
@@ -119,7 +119,9 @@ async function monitor(){
     if(sandbox!==passedChecks)ok=false;
   }
   detail=healthDetail({web,matching,revision,sandbox,...coverage});
-  await invoke({op:'monitor',sample:{ok,detail,ms}});
+  const confirmed=ok&&matching?
+    await confirmDelayed(revision,git('log','-1','--format=%s'),io):undefined;
+  await invoke({op:'monitor',sample:{ok,detail,ms,confirmed}});
   return ok&&matching;
 }
 const passedChecks='testy v izolovaném prostředí prošly';
@@ -252,6 +254,6 @@ async function main(){
   }catch{result.status='failed';diagnostic=([diagnostic,'Nedokončený krok – '+phase].filter(Boolean).join('. ')).slice(0,240)}
   await invoke({op:'finish',id,report:job.report||'',diagnostic,...result});
   console.log('Build status: '+result.status);
-  if(!['proposed','analyzed','unchanged','published'].includes(result.status))process.exitCode=1;
+  if(!['proposed','analyzed','unchanged','published','committed','revert_pending'].includes(result.status))process.exitCode=1;
 }
 main().catch(e=>{console.error(/^Runner HTTP \d+$/.test(e.message)?e.message:'Builder unavailable');process.exitCode=1});

@@ -1,7 +1,7 @@
 import {protectedSource,fitContext} from './context.mjs';
 import {isDeepStrictEqual as same} from 'node:util';
 import {validate} from './guard.mjs';
-import {transform} from '../js/studio-tools.mjs';
+import {operations,transform} from '../js/studio-tools.mjs';
 
 const areas=[
  ['chat and Czech intent','index.html','function sendChatMessage'],
@@ -21,6 +21,30 @@ function windowStart(length,size,round){
  const last=Math.max(0,length-size);
  const stride=Math.max(1,size-2500);
  return Math.min(last,(round%(Math.ceil(last/stride)+1))*stride);
+}
+// Capability metadata for the planner. Publication still validates the actual patch.
+function releaseOptions(source){
+ const options={otherChanges:'review',requires:'isolated tests and exact tree verification'};
+ const css=source['css/owner.css'];
+ if(typeof css==='string'){
+  options['css/owner.css']={
+   appendOneRule:['.chat-message','.chat-user','.chat-assistant','.command-welcome p']
+    .map(s=>'#app '+s).filter(s=>!css.includes(s)),
+   lineHeight:[1.4,1.5,1.6,1.7],emptyBeforeAllowed:!css.trim()
+  };
+ }
+ try{
+  const {voice,tools,buttons=[]}=JSON.parse(source['js/experience.json']);
+  const low=Math.max(400,voice.resumeMs-100),high=Math.min(800,voice.resumeMs+100);
+  options['js/experience.json']={
+   oneChangeOnly:true,
+   resumeMs:low<=high?[low,high]:null,
+   appendUniqueTool:tools.length<8?{steps:operations,maxSteps:8,maxLabel:42}:null,
+   unusedButtonViews:['archive','voice','notes','memory','settings'].filter(view=>!buttons.some(b=>b.view===view)),
+   labels:'Unique Czech and English labels, letters, digits, spaces, commas and dashes. Button limit 30.'
+  };
+ }catch{} // A partial excerpt cannot establish the remaining capacity.
+ return options;
 }
 export function snapshot(paths,read,day){
  const safe=paths.filter(p=>/^[\w./-]+\.(?:html|css|m?js|ts|sql|ya?ml|json)$/.test(p)&&!/(^|\/)\.|secret|credential|vendor|node_modules|\.min\.|lock\.json|backup|dump|fixture|seed/i.test(p.replace(/^\.github\//,'github/'))&&
@@ -44,7 +68,7 @@ export function snapshot(paths,read,day){
   source[p]=raw.slice(start,start+n);
   budget-=source[p].length;
  }
- return fitContext({focus,inventory:safe.slice(0,300),source});
+ return fitContext({focus,releaseOptions:releaseOptions(source),inventory:safe.slice(0,300),source});
 }
 export function prepare(changes,context,read){
  if(!Array.isArray(changes)||changes.length>3)throw Error('size');
