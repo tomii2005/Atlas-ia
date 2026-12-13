@@ -239,6 +239,31 @@ Deno.serve(async (req) => {
       );
     }
 
+    if (body.action === "delete-own-account") {
+      if (body.confirm !== "DELETE" || body.owner !== userId ||
+          authUser.factors?.some((f: {status:string}) => f.status === "verified")) {
+        return respond({error:"Confirmation required"},403);
+      }
+      // The exact bearer above has already been validated by Auth /user.
+      // Require a recent password sign-in, not merely a refreshed token.
+      let recent = false;
+      try {
+        const part = token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");
+        const claims = JSON.parse(atob(part.padEnd(Math.ceil(part.length/4)*4,"=")));
+        const now = Math.floor(Date.now()/1000);
+        recent = claims.sub === userId && Array.isArray(claims.amr) &&
+          claims.amr.some((m: {method:string,timestamp:number}) =>
+            m.method === "password" && Number.isInteger(m.timestamp) &&
+            m.timestamp <= now+10 && m.timestamp >= now-90);
+      } catch { recent = false; }
+      if (!recent) return respond({error:"Reauthenticate"},403);
+      const admin = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      if (!admin) return respond({error:"Unavailable"},503);
+      const result = await fetchWithTimeout(
+        supabaseUrl+"/auth/v1/admin/users/"+encodeURIComponent(userId),
+        {method:"DELETE", headers:{apikey:admin,Authorization:"Bearer "+admin}},10000);
+      return result.ok ? respond({deleted:true}) : respond({error:"Deletion failed"},502);
+    }
     const message = body.message;
     const conversationId = body.conversation_id;
     const language = body.language === 'en' ? 'en' : 'cs';
