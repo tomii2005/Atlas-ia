@@ -28,3 +28,23 @@ assert.equal(library.length,10,'Prompt categories');
 assert.equal(library.flatMap(g=>g[2]).length,100,'Prompt count');
 for(const group of library){assert.equal(group[2].length,10);for(const p of group[2])assert.ok(p.length===4&&p.every(v=>typeof v==='string'&&v.trim()),'Incomplete bilingual prompt');}
 console.log('Feature contract checks passed: '+(requiredIds.length+requiredFunctions.length+2)+' primary assertions, plus template validation');
+
+
+import {runInNewContext} from 'node:vm';
+import {resolveObjectURL} from 'node:buffer';
+assert.doesNotMatch(html,/\b(?:const|let|var)\s+URL\s*=/,'Keep browser URL available for exports');
+const controls={}, downloads={};
+const control=id=>controls[id]??={value:'Test'};
+const handlers=html.split('\n').filter(line=>/^(function exportFile\(|\$\('(studio-export|task-export-ics|export-chat|export-data)'\)\.onclick=)/.test(line));
+runInNewContext(handlers.join('\n'),{
+  URL,Blob,$:control,currentUserId:'user',currentConversationId:'chat',
+  exportRows:async table=>[table],readTasks:()=>[{id:'1',due:'2026-12-13',title:'A,B'}],
+  document:{createElement:()=>({click(){downloads[this.download]=resolveObjectURL(this.href)}})},
+  setTimeout:fn=>fn()
+});
+for(const id of ['studio-export','task-export-ics','export-chat','export-data'])await control(id).onclick();
+assert.equal(await downloads['Test.txt'].text(),'Test');
+assert.match(await downloads['elio-tasks.ics'].text(),/SUMMARY:A\\,B\r\n/);
+assert.deepEqual(JSON.parse(await downloads['elio-conversation.json'].text()),['messages']);
+assert.deepEqual(JSON.parse(await downloads['elio-personal-data.json'].text()).tasks,['tasks']);
+console.log('Export handlers passed');
