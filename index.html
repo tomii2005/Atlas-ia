@@ -9,14 +9,30 @@
 <meta name="theme-color" content="#080A12">
 <title>E.L.IO. – Intelligence Ecosystem</title>
 
-<link rel="stylesheet" href="/Atlas-ia/css/style.css?v=integration-v7">
-</head>
+<link rel="stylesheet" href="/Atlas-ia/css/style.css?v=cosmic-glass-v16">
+<style>
+#app .elio-thinking{display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;margin:12px 0;padding:12px 16px;border:1px solid #a6eaff88;border-radius:20px;background:linear-gradient(130deg,#a8eaff20,#152b4c66,#c18aff22);box-shadow:inset 0 1px 1px #e5ffff55,0 0 18px #00bfff22;color:#e5f6ff;font-size:13px}
+#app .thinking-orb{width:26px;height:26px;flex:none;border-radius:50%;background:radial-gradient(circle at 30% 25%,#e0ffff,#00baff 25%,#16459a 55%,#7d38c8);box-shadow:0 0 12px #00cfff88;animation:elio-think-pulse 1.8s ease-in-out infinite}
+#app .thinking-dots{display:flex;gap:4px}#app .thinking-dots i{width:5px;height:5px;border-radius:50%;background:#a6eaff;animation:elio-think-pulse 1.2s ease-in-out infinite}#app .thinking-dots i:nth-child(2){animation-delay:.2s}#app .thinking-dots i:nth-child(3){animation-delay:.4s}
+@keyframes elio-think-pulse{0%,100%{opacity:.5;transform:scale(.85)}50%{opacity:1;transform:scale(1.12)}}@media(prefers-reduced-motion:reduce){#app .thinking-orb,#app .thinking-dots i{animation:none}}
+</style></head>
 
 <body>
 
 <!-- LOGIN -->
 
 
+<div id="account-layer" class="hidden" style="position:fixed;inset:0;background:#080a12ee;z-index:99999;overflow:auto;padding:12vh 18px">
+<form id="account-form" style="max-width:390px;margin:auto;background:#15192b;border:1px solid #444866;padding:24px;border-radius:22px;display:grid;gap:14px">
+<h2 id="account-heading"></h2>
+<p id="account-info"></p>
+<input required type="password" id="account-secret">
+<input type="password" autocomplete="new-password" id="account-repeat">
+<p id="account-error" role="alert"></p>
+<button id="account-submit" type="submit"></button>
+<button class="secondary" id="account-cancel" type="button"></button>
+</form>
+</div>
 <section id="login" class="hidden">
 <header><strong>E.L.IO.</strong><span>Intelligence Ecosystem</span>
 <label><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12H22M12 2Q3 12 12 22Q21 12 12 2M4 7H20M4 17H20"/></svg><select id="authLang" aria-label="Jazyk / Language"><option value="cs">CZ</option><option value="en">EN</option></select></label></header>
@@ -30,12 +46,12 @@
 <button id="loginBtn"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12H21M13 4L21 12L13 20"/></svg><span data-en="Sign in">Přihlásit se</span></button>
 <div class="or"><span data-en="or">nebo</span></div>
 <div class="choices"><button id="showRegisterBtn"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 21a9 7 0 0 1 18 0ZM20 6V12M17 9H23"/></svg><span data-en="Sign up">Registrovat se</span></button>
-<button id="forgotPasswordBtn" disabled title="Obnova hesla zatím není dostupná"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12A10 10 0 1 1 5 19M2 6V12H8"/></svg><span data-en="Forgot password">Zapomenuté heslo</span></button></div>
+<button id="forgotPasswordBtn" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12A10 10 0 1 1 5 19M2 6V12H8"/></svg><span data-en="Forgot password">Zapomenuté heslo</span></button></div>
 </div>
 <div id="register-form" class="hidden">
 <div class="entry"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 21a9 7 0 0 1 18 0Z"/></svg><input id="registerEmail" type="email" autocomplete="email" placeholder="E-mailová adresa" aria-label="E-mailová adresa" data-en="Email address"></div>
-<div class="entry"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v12H4ZM7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg><input id="registerPassword" type="password" autocomplete="new-password" placeholder="Heslo" aria-label="Heslo" data-en="Password"><button type="button" aria-label="Zobrazit heslo" aria-pressed="false" aria-controls="registerPassword"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg></button></div>
-<div class="entry"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v12H4ZM7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg><input id="registerPasswordConfirm" type="password" autocomplete="new-password" placeholder="Potvrzení hesla" aria-label="Potvrzení hesla" data-en="Confirm password"><button type="button" aria-label="Zobrazit heslo" aria-pressed="false" aria-controls="registerPasswordConfirm"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg></button></div>
+<div class="entry"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v12H4ZM7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg><input id="registerPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="Heslo" aria-label="Heslo" data-en="Password"><button type="button" aria-label="Zobrazit heslo" aria-pressed="false" aria-controls="registerPassword"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg></button></div>
+<div class="entry"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v12H4ZM7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg><input id="registerPasswordConfirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="Potvrzení hesla" aria-label="Potvrzení hesla" data-en="Confirm password"><button type="button" aria-label="Zobrazit heslo" aria-pressed="false" aria-controls="registerPasswordConfirm"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg></button></div>
 
 <button id="registerBtn"><span data-en="Create account">Vytvořit účet</span></button>
 </div>
@@ -123,7 +139,7 @@
 
           <textarea id="chat-input"
             placeholder="Napiš zprávu..."
-            maxlength="8000"></textarea>
+            maxlength="8000"></textarea><details id="prompt-library" class="panel"><summary>Šablony požadavků / Prompt library (100)</summary><input id="prompt-search" placeholder="Hledat šablonu"><select id="prompt-category"></select><div id="prompt-count" class="muted" role="status"></div><div id="prompt-results" style="max-height:240px;overflow:auto"></div></details><div id="connection-state" role="status" class="muted"></div><label>Režim práce<select id="work-mode"><option value="chat">Konverzace</option><option value="plan">Plánování</option><option value="review">Kontrola výsledku</option><option value="team">Týmová analýza</option></select></label><div id="chat-count" class="muted" aria-live="polite"></div><button id="chat-clear-draft" class="secondary">Vymazat koncept</button>
 
           <div class="controls">
             <button class="primary" id="chat-send">
@@ -139,7 +155,7 @@
             </button>
           </div>
 
-          <div id="chat-status"></div>
+          <label class="muted">Příloha pro AI (obrázek / PDF, max. 2 MB)<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" id="chat-attachment-choose">Vybrat soubor</button><span class="muted" id="chat-attachment-filename">Není vybrán žádný soubor</span><input hidden style="display:none" id="chat-attachment" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"></div></label><button id="attachment-clear" class="secondary">Odebrat přílohu</button><div id="attachment-info" role="status" class="muted"></div><div class="muted">Soubor bude odeslán poskytovateli AI, originál se neukládá do archivu.</div><div id="chat-status"></div>
 
         </div>
 
@@ -157,8 +173,8 @@
           Tvoje předchozí rozhovory na jednom místě.
         </p>
 
-        <input id="archive-search"
-          placeholder="Hledat v názvech rozhovorů...">
+        <button id="archive-refresh" class="secondary">Obnovit archiv</button><button id="archive-clear" class="secondary">Vymazat hledání</button><div id="archive-count" role="status" class="muted"></div><input id="archive-search"
+          placeholder="Hledat v názvech a zprávách...">
 
         <div id="archive-list">Ukázkový archiv</div>
       </div>
@@ -169,8 +185,8 @@
 
     <section class="view" id="view-notes"><div class="section-hero"><div><div class="section-kicker">02 / WORKSPACE</div><h2>Osobní pracovní prostor</h2><p>Nápady, úkoly a myšlenky.</p></div><div class="section-art"><svg viewBox="0 0 180 130" fill="none" stroke="#62dfff" stroke-width="1.5" aria-hidden="true"><path d="M48 12h58l25 25v79H48zM106 12v25h25M64 54h50M64 68h50M64 82h35M64 96h25"/><path d="m120 92 32-32 8 8-32 32-12 4z"/></svg></div></div>
 
-      <div class="panel">
-        <h2>Moje poznámky</h2>
+      <div class="panel"><h2>Úkoly a projekty</h2><p class="muted">Úkoly se synchronizují s účtem. Původní lokální úkoly zůstávají v prohlížeči.</p><input id="task-title" placeholder="Nový úkol" maxlength="250"><input id="task-project" placeholder="Projekt" maxlength="100"><label>Termín<input id="task-due" type="date"></label><button class="primary" id="task-add">Přidat úkol</button><button class="secondary" id="task-import">Převést lokální úkoly</button><div id="task-summary" class="muted"></div><input id="task-search" placeholder="Hledat úkoly"><button id="task-refresh" class="secondary">Obnovit úkoly</button><button id="task-export-ics" class="secondary">Export kalendáře (.ics)</button><div class="panel"><h3>Projektové centrum</h3><select id="project-filter"><option value="">Všechny projekty</option></select><div id="project-overview"></div><button id="project-reset" class="secondary">Zrušit filtr projektu</button></div><div class="panel"><h3>Kalendář úkolů</h3><div class="controls"><button id="calendar-prev" class="secondary">‹</button><strong id="calendar-month"></strong><button id="calendar-next" class="secondary">›</button><button id="calendar-today" class="secondary">Dnes</button></div><div id="calendar-grid" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0"></div><div id="calendar-detail" class="muted"></div><button id="calendar-clear" class="secondary">Zrušit výběr dne</button></div><select id="task-filter"><option value="all">Všechny úkoly</option><option value="open">Nedokončené</option><option value="today">Dnes a po termínu</option><option value="done">Dokončené</option></select><select id="task-order"><option value="due">Podle termínu</option><option value="title">Podle názvu</option><option value="project">Podle projektu</option></select><button id="task-reset" class="secondary">Reset filtrů úkolů</button><div id="task-visible" class="muted"></div><div id="task-list"></div><details class="panel" id="automation-panel"><summary>Automatizace</summary><p class="muted">Lokální pravidla – kontrola pouze při otevřené aplikaci nebo ručně.</p><select id="automation-type"><option value="due">Úkoly dnes a po termínu</option><option value="open">Všechny otevřené úkoly</option></select><button id="automation-add" class="secondary">Přidat pravidlo</button><button id="automation-run" class="secondary">Zkontrolovat nyní</button><div id="automation-list"></div></details></div><div class="panel">
+        <h2>Moje poznámky</h2><div class="panel"><h3>E.L.IO. Studio</h3><input id="studio-title" maxlength="100" placeholder="Název dokumentu"><textarea id="studio-text" rows="12" maxlength="100000" placeholder="Text nebo kód..."></textarea><div id="studio-lines" class="muted"></div><div id="studio-count" class="muted"></div><button id="studio-select-all" class="secondary">Vybrat celý dokument</button><button id="studio-copy-selection" class="secondary">Kopírovat výběr</button><button id="studio-copy" class="secondary">Kopírovat dokument</button><button id="studio-normalize" class="secondary">Sjednotit konce řádků</button><button id="studio-trim" class="secondary">Odstranit mezery na koncích řádků</button><button id="studio-clear" class="secondary">Vymazat editor</button><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" id="studio-file-choose">Vybrat soubor</button><span class="muted" id="studio-file-filename">Není vybrán žádný soubor</span><input hidden style="display:none" id="studio-file" type="file" accept=".txt,.md,.csv,.json,.js,.ts,.html,.css,.xml,.log"></div><div class="controls"><button id="studio-save" class="secondary">Uložit koncept</button><button id="studio-export" class="secondary">Stáhnout text</button><button id="studio-print" class="secondary">Tisk / PDF</button><button id="studio-ai" class="primary">Předat AI</button></div><div id="studio-status" class="muted"></div></div>
         <p class="muted">
           Samostatný prostor pro nápady, úkoly a informace.
           Poznámky nejsou totéž co dlouhodobá paměť.
@@ -193,7 +209,7 @@
       </div>
 
       <div class="panel">
-        <h2>Uložené poznámky</h2>
+        <h2>Uložené poznámky</h2><input id="note-search" placeholder="Hledat poznámky"><button id="note-refresh" class="secondary">Obnovit poznámky</button>
         <div id="notes-list">Načítám...</div>
       </div>
 
@@ -227,8 +243,8 @@
       </div>
 
       <div class="panel">
-        <h2>Uložené vzpomínky</h2>
-        <div id="memories">Načítám...</div>
+        <h2>Second Brain</h2><button id="brain-reset" class="secondary">Reset filtrů paměti</button><div id="brain-summary" class="muted"></div><button id="brain-refresh" class="secondary">Obnovit paměť</button><button id="brain-export" class="secondary">Export paměti</button><select id="brain-filter"><option value="">Všechny kategorie</option><option value="general">Obecné</option><option value="work">Práce</option><option value="personal">Osobní</option><option value="plans">Plány</option></select><select id="brain-sort"><option value="new">Nejnovější</option><option value="old">Nejstarší</option></select><input id="memory-search" placeholder="Hledat v paměti">
+        <details id="knowledge-panel" class="panel"><summary>Mapa souvislostí</summary><p class="muted">Podobnost slov, nikoli potvrzené vztahy.</p><select id="knowledge-source"></select><div id="knowledge-links"></div></details><div id="memories">Načítám...</div>
       </div>
 
     </section>
@@ -251,7 +267,7 @@
           Hlasový režim připraven.
         </p>
 
-        <button class="primary" id="voice-start">
+        <label><input type="checkbox" id="voice-handsfree"> Automaticky pokračovat v poslechu</label><button class="secondary" id="voice-interrupt">Přerušit odpověď</button><button class="primary" id="voice-start">
           🎙 Začít mluvit
         </button>
 
@@ -278,7 +294,7 @@
 
       <div class="panel">
 
-        <h2>Nastavení E.L.IO.</h2>
+        <h2>Nastavení E.L.IO.</h2><label>Rozsah odpovědi<select id="response-mode"><option value="auto">Automaticky</option><option value="brief">Stručně</option><option value="detailed">Podrobně</option></select></label><div class="panel"><h3>API Usage Monitor</h3><div id="usage-summary" class="muted"></div><p class="muted">Statistiky tohoto zařízení, nikoli fakturace poskytovatele.</p></div>
 
         <div class="settings-row">
           <div>
@@ -309,6 +325,7 @@
             <strong>Účet</strong>
             <div class="muted">Odhlášení z aplikace</div>
           </div>
+          <button class="secondary" id="delete-account" style="color:#ffabb2">Smazat účet / Delete account</button>
           <button class="secondary" id="logout-settings">
             Odhlásit
           </button>
@@ -316,7 +333,8 @@
 
       </div>
 
-      <div class="panel">
+      <div class="panel"><h2>Osobnost E.L.IO.</h2><div class="panel"><h3>Soukromí a kontext</h3><label><input type="checkbox" id="privacy-memory" checked> Používat uloženou paměť</label><label><input type="checkbox" id="privacy-history" checked> Používat jiné rozhovory</label><label><input type="checkbox" id="privacy-web" checked> Povolit internetové vyhledávání</label><label><input type="checkbox" id="privacy-workspace" checked> Používat kontext úkolů</label><p class="muted">Aktuální rozhovor se nadále ukládá. Nastavení platí pro tento prohlížeč.</p></div><div class="panel"><h3>Výběr hlasu</h3><select id="voice-choice"><option value="">Automatický hlas</option></select><label>Výška hlasu <input id="voice-pitch" type="range" min="0.7" max="1.3" step="0.1" value="1"></label><label>Hlasitost <input id="voice-volume" type="range" min="0" max="1" step="0.1" value="1"></label><button id="voice-test" class="secondary">Vyzkoušet hlas</button><button id="voice-reset" class="secondary">Obnovit nastavení hlasu</button><div id="voice-support" role="status" class="muted"></div></div><button class="secondary" id="export-chat">Export rozhovoru</button><button class="secondary" id="export-data">Export osobních dat</button><p class="muted">Pravdivost a bezpečnost mají vždy přednost.</p><select id="personality-mode" aria-label="Personality"><option value="balanced">Vyvážený</option><option value="empathetic">Empatický</option><option value="direct">Rázný</option><option value="realist">Realista</option><option value="analyst">Analytik</option><option value="friend">Kamarád</option><option value="mentor">Mentor</option><option value="strategist">Stratég</option><option value="optimist">Optimista</option><option value="custom">Vlastní charakter</option></select><div id="personality-traits" class="hidden"><label style="display:block;margin:12px 0"><span>Empatie</span> <output id="trait-empathy-value">50%</output><input type="range" min="0" max="100" step="5" value="50" id="trait-empathy" style="width:100%;accent-color:#38bdf8"></label><label style="display:block;margin:12px 0"><span>Přímost</span> <output id="trait-directness-value">50%</output><input type="range" min="0" max="100" step="5" value="50" id="trait-directness" style="width:100%;accent-color:#38bdf8"></label><label style="display:block;margin:12px 0"><span>Humor</span> <output id="trait-humor-value">50%</output><input type="range" min="0" max="100" step="5" value="50" id="trait-humor" style="width:100%;accent-color:#38bdf8"></label><label style="display:block;margin:12px 0"><span>Analytické uvažování</span> <output id="trait-analysis-value">50%</output><input type="range" min="0" max="100" step="5" value="50" id="trait-analysis" style="width:100%;accent-color:#38bdf8"></label><label style="display:block;margin:12px 0"><span>Detailnost</span> <output id="trait-detail-value">50%</output><input type="range" min="0" max="100" step="5" value="50" id="trait-detail" style="width:100%;accent-color:#38bdf8"></label><label style="display:block;margin:12px 0"><span>Formálnost</span> <output id="trait-formality-value">50%</output><input type="range" min="0" max="100" step="5" value="50" id="trait-formality" style="width:100%;accent-color:#38bdf8"></label><label style="display:block;margin:12px 0"><span>Optimismus</span> <output id="trait-optimism-value">50%</output><input type="range" min="0" max="100" step="5" value="50" id="trait-optimism" style="width:100%;accent-color:#38bdf8"></label></div><button id="save-personality" class="secondary">Uložit charakter</button><p id="personality-status" class="muted" role="status"></p></div>
+<div class="panel">
         <h2>O E.L.IO.</h2>
         <div class="logo" style="font-size:27px">
           E.L.IO.
@@ -352,16 +370,39 @@
 
 </section>
 
+<aside id="startup-retry" role="status" hidden style="margin:15vh auto;padding:24px;max-width:400px;text-align:center">
+<p id="startup-message"></p><button id="startup-reload"></button>
+</aside>
+<script>
+(()=>{
+  const retry=document.getElementById('startup-retry');
+  const en=navigator.language.startsWith('en');
+  const button=document.getElementById('startup-reload');
+  button.textContent=en?'Try again':'Zkusit znovu';
+  button.onclick=()=>location.reload();
+  function check(){
+    if(!document.getElementById('login').classList.contains('hidden') ||
+       !document.getElementById('app').classList.contains('hidden') ||
+       !document.getElementById('account-layer').classList.contains('hidden'))return;
+    document.getElementById('startup-message').textContent=en?'E.L.IO. could not start. Check your connection.':'E.L.IO. se nepodařilo spustit. Zkontroluj připojení.';
+    retry.hidden=false;
+  }
+  setTimeout(check,navigator.onLine?12000:300);
+  window.addEventListener('online',()=>{if(!retry.hidden)location.reload()});
+  const watch=new MutationObserver(()=>{retry.hidden=true});
+  for(const id of ['login','app','account-layer'])watch.observe(document.getElementById(id),{attributes:true,attributeFilter:['class']});
+})();
+</script>
 <script type="module">
 
 import { createClient } from
 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
-const URL = 'https://lucnbhknfonebrawwwrq.supabase.co';
+const SUPABASE_URL = 'https://lucnbhknfonebrawwwrq.supabase.co';
 
 const KEY = 'sb_publishable_OYD_zCo40omTZAnt_8wTRw_A4gWzbYy';
 
-const db = createClient(URL, KEY);
+const db = createClient(SUPABASE_URL, KEY);
 
 const $ = id => document.getElementById(id);
 
@@ -395,7 +436,7 @@ function escapeHTML(value){
 }
 
 function formatDate(value){
-  if(!value) return '';
+  if(!value||!Number.isFinite(new Date(value).getTime())) return '';
   return new Intl.DateTimeFormat(lang.value==='en'?'en-GB':'cs-CZ',{
     day:'2-digit',
     month:'2-digit',
@@ -410,7 +451,7 @@ const lang = $('authLang');
 function localizeLogin(){
   const en = lang.value === 'en';
   $('login').lang = lang.value;
-  $('forgotPasswordBtn').title = en ? 'Password recovery is not available yet' : 'Obnova hesla zatím není dostupná';
+
   document.querySelectorAll('#login [data-en]').forEach(el=>{
     const key = el.tagName === 'INPUT' ? 'placeholder' : 'textContent';
     el.dataset.cs ||= el[key];
@@ -420,7 +461,7 @@ function localizeLogin(){
   document.querySelectorAll('.entry button').forEach(b=>b.setAttribute('aria-label',en?'Show password':'Zobrazit heslo'));
   setStatus('');
 }
-const translations=new Map([["HLAVNÍ PROSTŘEDÍ","MAIN WORKSPACE"],["OSOBNÍ PROSTOR","PERSONAL SPACE"],["ROZHRANÍ","INTERFACE"],["Konverzace","Conversations"],["Archiv","Archive"],["Poznámky","Notes"],["Dlouhodobá paměť","Long-term memory"],["Paměť","Memory"],["Hlasový režim","Voice mode"],["Hlas","Voice"],["Nastavení","Settings"],["↪ Odhlásit se","↪ Sign out"],["Osobní inteligence","Personal intelligence"],["Ukázková konverzace","Demo conversation"],["＋ Nový rozhovor","+ New chat"],["Jak ti dnes mohu pomoci?","How can I help you today?"],["Tvůj prostor pro myšlenky, práci a objevování.","Your space for ideas, work and discovery."],["Začni rozhovor","Start a conversation"],["Moje paměť","My memory"],["Osobní kontext","Personal context"],["Zachyť myšlenku","Capture an idea"],["Ahoj. Jsem E.L.IO. Jak ti dnes mohu pomoci?","Hello. I am E.L.IO. How can I help you today?"],["Napiš zprávu...","Write a message..."],["Odeslat","Send"],["🎙 Mikrofon","🎙 Microphone"],["🔊 Hlas zapnutý","🔊 Voice on"],["Archiv konverzací","Conversation archive"],["Všechny rozhovory na jednom místě.","All conversations in one place."],["Tvoje předchozí rozhovory na jednom místě.","Your previous conversations in one place."],["Hledat v názvech rozhovorů...","Search conversation titles..."],["Ukázkový archiv","Demo archive"],["Osobní pracovní prostor","Personal workspace"],["Nápady, úkoly a myšlenky.","Ideas, tasks and thoughts."],["Moje poznámky","My notes"],["Samostatný prostor pro nápady, úkoly a informace. Poznámky nejsou totéž co dlouhodobá paměť.","A separate space for ideas, tasks and information. Notes are not long-term memory."],["Název poznámky","Note title"],["Obsah poznámky...","Note content..."],["Uložit poznámku","Save note"],["Zrušit úpravu","Cancel editing"],["Uložené poznámky","Saved notes"],["Načítám...","Loading..."],["Propojený osobní kontext E.L.IO.","Connected personal context for E.L.IO."],["Obecné","General"],["Práce","Work"],["Osobní","Personal"],["Plány","Plans"],["Informace, které má E.L.IO. používat jako dlouhodobý osobní kontext.","Information E.L.IO. should use as long-term personal context."],["Co si mám zapamatovat?","What should I remember?"],["Uložit do paměti","Save to memory"],["Uložené vzpomínky","Saved memories"],["Komunikuj s E.L.IO. pomocí hlasu.","Talk to E.L.IO. using your voice."],["Hlasový režim připraven.","Voice mode ready."],["🎙 Začít mluvit","🎙 Start speaking"],["Zastavit poslech","Stop listening"],["Zde se zobrazí rozpoznaná řeč...","Recognized speech appears here..."],["Odeslat zprávu","Send message"],["Nastavení systému","System settings"],["Přizpůsob si vlastní inteligenci.","Customize your personal intelligence."],["Nastavení E.L.IO.","E.L.IO. settings"],["Hlasový výstup","Voice output"],["Čtení odpovědí nahlas","Read responses aloud"],["Zapnuto","On"],["Vypnuto","Off"],["Rychlost hlasu","Voice speed"],["Tempo hlasového výstupu","Speech playback speed"],["Účet","Account"],["Odhlášení z aplikace","Sign out of the app"],["Odhlásit","Sign out"],["O E.L.IO.","About E.L.IO."],["Smazat","Delete"],["Ukázka animace poslechu","Listening animation demo"],["Pouze vizuální náhled – bez připojení k produkci.","Visual preview only — not connected to production."],["Toto je ukázková odpověď. Náhled není připojen k AI ani databázi.","This is a demo response. The preview is not connected to AI or a database."],["Ukázková archivovaná konverzace.","Demo archived conversation."],["Návrh rozhraní","Interface design"],["Plán projektu","Project plan"],["Nové nápady","New ideas"],["Nový nápad","New idea"],["Ukázková poznámka pro pracovní prostor.","Demo workspace note."],["Preference designu","Design preferences"],["general","General"]]);const extra=[['Nový rozhovor','New chat'],['🔇 Hlas vypnutý','🔇 Voice off'],['Uložit změny','Save changes'],['Upravit','Edit'],['E.L.IO. přemýšlí...','E.L.IO. is thinking...'],['Načítám archiv...','Loading archive...'],['Zatím tu nic není.','Nothing here yet.'],['Zatím nemáš žádné poznámky.','No notes yet.'],['Žádné odpovídající konverzace.','No matching conversations.'],['E.L.IO. je připraveno.','E.L.IO. is ready.'],['Načítám osobní prostředí E.L.IO...','Loading your E.L.IO. workspace...'],['Informace uložena do paměti.','Saved to memory.'],['Poznámka byla uložena.','Note saved.'],['Vzpomínka smazána.','Memory deleted.'],['Poznámka smazána.','Note deleted.'],['Opravdu smazat tuto vzpomínku?','Delete this memory?'],['Opravdu smazat tuto poznámku?','Delete this note?'],['Poslouchám...','Listening...'],['🔴 Poslouchám...','🔴 Listening...'],['Poslech zastaven.','Listening stopped.'],['Ahoj. Jsem E.L.IO. Co dnes potřebuješ?','Hello. I am E.L.IO. What do you need today?']];extra.forEach(([a,b])=>translations.set(a,b));function tr(s){return lang.value==='en'?(translations.get(s)||s):s;}const reverseTranslations=new Map([...translations].map(([a,b])=>[b,a]));const originals=new WeakMap();function localizeApp(){document.documentElement.lang=lang.value;$('elio-lang').value=lang.value;const w=document.createTreeWalker($('app'),NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const e=n.parentElement;if(!e||e.closest('svg,#elio-lang,#chat-messages,#conversation-title,#notes-list,#memories,#archive-list'))continue;const raw=n.nodeValue.trim().replace(/\s+/g,' ');const key=translations.has(raw)?raw:reverseTranslations.get(raw);if(key){const v=lang.value==='en'?translations.get(key):key;if(n.nodeValue!==v)n.nodeValue=v;}}document.querySelectorAll('#app [placeholder]').forEach(e=>{e.dataset.originalPlaceholder||=e.placeholder;const v=lang.value==='en'?(translations.get(e.dataset.originalPlaceholder)||e.dataset.originalPlaceholder):e.dataset.originalPlaceholder;if(e.placeholder!==v)e.placeholder=v;});}function changeLanguage(){try{localStorage.setItem('elio-language',lang.value)}catch(e){}localizeLogin();localizeApp();}try{lang.value=localStorage.getItem('elio-language')==='en'?'en':'cs'}catch(e){}lang.onchange=changeLanguage;$('elio-lang').onchange=()=>{lang.value=$('elio-lang').value;changeLanguage()};localizeLogin();localizeApp();new MutationObserver(()=>localizeApp()).observe($('app'),{childList:true,subtree:true,characterData:true});document.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{$('category').value=b.dataset.category;document.querySelectorAll('[data-category]').forEach(e=>e.classList.toggle('selected',e===b));$('memoryText').focus()});
+const translations=new Map([["HLAVNÍ PROSTŘEDÍ","MAIN WORKSPACE"],["OSOBNÍ PROSTOR","PERSONAL SPACE"],["ROZHRANÍ","INTERFACE"],["Konverzace","Conversations"],["Archiv","Archive"],["Poznámky","Notes"],["Dlouhodobá paměť","Long-term memory"],["Paměť","Memory"],["Hlasový režim","Voice mode"],["Hlas","Voice"],["Nastavení","Settings"],["↪ Odhlásit se","↪ Sign out"],["Osobní inteligence","Personal intelligence"],["Ukázková konverzace","Demo conversation"],["＋ Nový rozhovor","+ New chat"],["Jak ti dnes mohu pomoci?","How can I help you today?"],["Tvůj prostor pro myšlenky, práci a objevování.","Your space for ideas, work and discovery."],["Začni rozhovor","Start a conversation"],["Moje paměť","My memory"],["Osobní kontext","Personal context"],["Zachyť myšlenku","Capture an idea"],["Ahoj. Jsem E.L.IO. Jak ti dnes mohu pomoci?","Hello. I am E.L.IO. How can I help you today?"],["Napiš zprávu...","Write a message..."],["Odeslat","Send"],["🎙 Mikrofon","🎙 Microphone"],["🔊 Hlas zapnutý","🔊 Voice on"],["Archiv konverzací","Conversation archive"],["Všechny rozhovory na jednom místě.","All conversations in one place."],["Tvoje předchozí rozhovory na jednom místě.","Your previous conversations in one place."],["Hledat v názvech rozhovorů...","Search conversation titles..."],["Ukázkový archiv","Demo archive"],["Osobní pracovní prostor","Personal workspace"],["Nápady, úkoly a myšlenky.","Ideas, tasks and thoughts."],["Moje poznámky","My notes"],["Samostatný prostor pro nápady, úkoly a informace. Poznámky nejsou totéž co dlouhodobá paměť.","A separate space for ideas, tasks and information. Notes are not long-term memory."],["Název poznámky","Note title"],["Obsah poznámky...","Note content..."],["Uložit poznámku","Save note"],["Zrušit úpravu","Cancel editing"],["Uložené poznámky","Saved notes"],["Načítám...","Loading..."],["Propojený osobní kontext E.L.IO.","Connected personal context for E.L.IO."],["Obecné","General"],["Práce","Work"],["Osobní","Personal"],["Plány","Plans"],["Informace, které má E.L.IO. používat jako dlouhodobý osobní kontext.","Information E.L.IO. should use as long-term personal context."],["Co si mám zapamatovat?","What should I remember?"],["Uložit do paměti","Save to memory"],["Uložené vzpomínky","Saved memories"],["Komunikuj s E.L.IO. pomocí hlasu.","Talk to E.L.IO. using your voice."],["Hlasový režim připraven.","Voice mode ready."],["🎙 Začít mluvit","🎙 Start speaking"],["Zastavit poslech","Stop listening"],["Zde se zobrazí rozpoznaná řeč...","Recognized speech appears here..."],["Odeslat zprávu","Send message"],["Nastavení systému","System settings"],["Přizpůsob si vlastní inteligenci.","Customize your personal intelligence."],["Nastavení E.L.IO.","E.L.IO. settings"],["Hlasový výstup","Voice output"],["Čtení odpovědí nahlas","Read responses aloud"],["Zapnuto","On"],["Vypnuto","Off"],["Rychlost hlasu","Voice speed"],["Tempo hlasového výstupu","Speech playback speed"],["Účet","Account"],["Odhlášení z aplikace","Sign out of the app"],["Odhlásit","Sign out"],["O E.L.IO.","About E.L.IO."],["Smazat","Delete"],["Ukázka animace poslechu","Listening animation demo"],["Pouze vizuální náhled – bez připojení k produkci.","Visual preview only — not connected to production."],["Toto je ukázková odpověď. Náhled není připojen k AI ani databázi.","This is a demo response. The preview is not connected to AI or a database."],["Ukázková archivovaná konverzace.","Demo archived conversation."],["Návrh rozhraní","Interface design"],["Plán projektu","Project plan"],["Nové nápady","New ideas"],["Nový nápad","New idea"],["Ukázková poznámka pro pracovní prostor.","Demo workspace note."],["Preference designu","Design preferences"],["general","General"]]);const extra=[['Nový rozhovor','New chat'],['🔇 Hlas vypnutý','🔇 Voice off'],['Uložit změny','Save changes'],['Upravit','Edit'],['E.L.IO. přemýšlí...','E.L.IO. is thinking...'],['Načítám archiv...','Loading archive...'],['Zatím tu nic není.','Nothing here yet.'],['Zatím nemáš žádné poznámky.','No notes yet.'],['Žádné odpovídající konverzace.','No matching conversations.'],['E.L.IO. je připraveno.','E.L.IO. is ready.'],['Načítám osobní prostředí E.L.IO...','Loading your E.L.IO. workspace...'],['Informace uložena do paměti.','Saved to memory.'],['Poznámka byla uložena.','Note saved.'],['Vzpomínka smazána.','Memory deleted.'],['Poznámka smazána.','Note deleted.'],['Opravdu smazat tuto vzpomínku?','Delete this memory?'],['Opravdu smazat tuto poznámku?','Delete this note?'],['Poslouchám...','Listening...'],['🔴 Poslouchám...','🔴 Listening...'],['Poslech zastaven.','Listening stopped.'],['Ahoj. Jsem E.L.IO. Co dnes potřebuješ?','Hello. I am E.L.IO. What do you need today?']];extra.forEach(([a,b])=>translations.set(a,b));function tr(s){return lang.value==='en'?(translations.get(s)||s):s;}const reverseTranslations=new Map([...translations].map(([a,b])=>[b,a]));const originals=new WeakMap();function localizeApp(){document.documentElement.lang=lang.value;$('elio-lang').value=lang.value;const w=document.createTreeWalker($('app'),NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const e=n.parentElement;if(!e||e.closest('svg,#elio-lang,#chat-messages,#conversation-title,#notes-list,#memories,#archive-list'))continue;const raw=n.nodeValue.trim().replace(/\s+/g,' ');const key=translations.has(raw)?raw:reverseTranslations.get(raw);if(key){const v=lang.value==='en'?translations.get(key):key;if(n.nodeValue!==v)n.nodeValue=v;}}document.querySelectorAll('#app [placeholder]').forEach(e=>{e.dataset.originalPlaceholder||=e.placeholder;const v=lang.value==='en'?(translations.get(e.dataset.originalPlaceholder)||e.dataset.originalPlaceholder):e.dataset.originalPlaceholder;if(e.placeholder!==v)e.placeholder=v;});}function changeLanguage(){try{localStorage.setItem('elio-language',lang.value)}catch(e){}localizeLogin();localizeApp();if(currentUserId){const active=document.querySelector('.view.active');if(active){const name=active.id.replace('view-','');if(pageTitles[name])$('page-title').textContent=tr(pageTitles[name]);}renderTasks();renderBrain();renderPromptLibrary();updateVoiceSupport();updateConnection();}}try{lang.value=localStorage.getItem('elio-language')==='en'?'en':'cs'}catch(e){}lang.onchange=changeLanguage;$('elio-lang').onchange=()=>{lang.value=$('elio-lang').value;changeLanguage()};localizeLogin();localizeApp();new MutationObserver(()=>localizeApp()).observe($('app'),{childList:true,subtree:true,characterData:true});document.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{$('category').value=b.dataset.category;document.querySelectorAll('[data-category]').forEach(e=>e.classList.toggle('selected',e===b));$('memoryText').focus()});
 document.querySelectorAll('.entry button').forEach(b=>{
   b.onclick=()=>{
     const input=$(b.getAttribute('aria-controls'));
@@ -469,6 +510,7 @@ const pageTitles = {
 
 function showView(name){
   if(!pageTitles[name]) return;
+  if(name!=='voice')stopVoiceLoop();
 
   document.querySelectorAll('.view').forEach(view=>{
     view.classList.remove('active');
@@ -485,8 +527,11 @@ function showView(name){
 
   $('page-title').textContent = lang.value==='en'?(translations.get(pageTitles[name])||pageTitles[name]):pageTitles[name];
 
+  if(name==='voice' && $('voice-handsfree').checked && !recognition && !voiceSpeaking && !isSending){
+    voiceLoop=true;startListening();
+  }
   if(name === 'archive') loadArchive();
-  if(name === 'notes') loadNotes();
+  if(name === 'notes'){loadNotes();refreshTasks();}
   if(name === 'memory') loadMemories();
 }
 
@@ -498,9 +543,11 @@ document.querySelectorAll('[data-view]').forEach(button=>{
 
 // PAMĚŤ
 
+let brainRows=[],brainOwner=null,brainRequest=0;
 async function loadMemories(){
   if(!currentUserId) return;
 
+  const owner=currentUserId,request=++brainRequest;
   $('memories').textContent = 'Načítám...';
 
   const {data,error} = await db
@@ -509,17 +556,18 @@ async function loadMemories(){
     .eq('user_id',currentUserId)
     .order('created_at',{ascending:false});
 
-  if(error){
-    $('memories').textContent = 'Chyba načítání paměti.';
-    console.error(error);
-    return;
-  }
-
-  if(!data.length){
-    $('memories').textContent = 'Zatím tu nic není.';
-    return;
-  }
-
+  if(owner!==currentUserId||request!==brainRequest)return;
+  if(error){brainRows=[];brainOwner=null;$('knowledge-source').replaceChildren();$('knowledge-links').replaceChildren();$('brain-summary').textContent='';$('memories').textContent=tr('Chyba načítání paměti.');return;}
+  brainRows=data||[];brainOwner=owner;renderBrain();
+}
+function renderBrain(){
+  if(!currentUserId||brainOwner!==currentUserId)return;
+  const category=$('brain-filter').value;
+  const query=$('memory-search').value.trim().toLocaleLowerCase();
+  const data=brainRows.filter(x=>(!category||(x.category||'general')===category)&&(!query||foldSearch(x.content).includes(foldSearch(query)))).sort((a,b)=>$('brain-sort').value==='old'?a.created_at.localeCompare(b.created_at):b.created_at.localeCompare(a.created_at));
+  $('brain-summary').textContent=(lang.value==='en'?'Loaded memories: ':'Načtené vzpomínky: ')+brainRows.length+' · '+(lang.value==='en'?'Visible: ':'Zobrazené: ')+data.length;
+  renderKnowledge();
+  if(!data.length){$('memories').textContent=tr('Zatím tu nic není.');return;}
   $('memories').innerHTML = data.map(item=>`
     <div class="item">
       <div>${escapeHTML(item.content)}</div>
@@ -527,9 +575,9 @@ async function loadMemories(){
         ${escapeHTML(item.category || 'general')}
         · ${escapeHTML(formatDate(item.created_at))}
       </small>
-      <div class="item-actions">
+      <div class="item-actions"><button class="secondary" data-edit-memory="${escapeHTML(item.id)}">${escapeHTML(tr("Upravit"))}</button><button class="secondary" data-category-memory="${escapeHTML(item.id)}">${escapeHTML(tr("Změnit kategorii"))}</button>
         <button class="danger" data-delete-memory="${escapeHTML(item.id)}">
-          Smazat
+          ${escapeHTML(tr("Smazat"))}
         </button>
       </div>
     </div>
@@ -569,6 +617,9 @@ $('saveBtn').addEventListener('click',async()=>{
 });
 
 $('memories').addEventListener('click',async event=>{
+  const catId=event.target.dataset.categoryMemory;if(catId&&currentUserId){const owner=currentUserId;const value=prompt('general / work / personal / plans');if(['general','work','personal','plans'].includes(value)&&owner===currentUserId){const {error}=await db.from('memories').update({category:value}).eq('id',catId).eq('user_id',owner);if(owner===currentUserId){if(error)setStatus(tr('Uložení selhalo'));else await loadMemories();}}return;}
+  const edit=event.target.dataset.editMemory;
+  if(edit&&currentUserId){const owner=currentUserId;const {data,error}=await db.from('memories').select('content').eq('id',edit).eq('user_id',owner).single();if(error||currentUserId!==owner)return;const value=prompt(tr('Upravit vzpomínku'),data.content);if(value?.trim()&&currentUserId===owner){const {error:e}=await db.from('memories').update({content:value.trim()}).eq('id',edit).eq('user_id',owner);if(e)setStatus(tr('Uložení selhalo'));else await loadMemories();}return;}
   const id = event.target.dataset.deleteMemory;
   if(!id) return;
 
@@ -599,8 +650,10 @@ function resetNoteEditor(){
   $('cancel-note').classList.add('hidden');
 }
 
+let notesRequest=0;
 async function loadNotes(){
   if(!currentUserId) return;
+  const owner=currentUserId,request=++notesRequest;
 
   $('notes-list').textContent = 'Načítám...';
 
@@ -609,7 +662,7 @@ async function loadNotes(){
     .select('id,title,content,created_at,updated_at')
     .eq('user_id',currentUserId)
     .order('updated_at',{ascending:false});
-
+  if(owner!==currentUserId||request!==notesRequest)return;
     if(error){
     const reason = [
       error.code,
@@ -626,7 +679,7 @@ async function loadNotes(){
   }
 
   if(!data.length){
-    $('notes-list').textContent = 'Zatím nemáš žádné poznámky.';
+    $('notes-list').textContent = tr('Zatím nemáš žádné poznámky.');
     return;
   }
 
@@ -647,6 +700,7 @@ async function loadNotes(){
       </div>
     </div>
   `).join('');
+  filterNotes();
 }
 
 $('save-note').addEventListener('click',async()=>{
@@ -748,6 +802,35 @@ function clearChat(){
   $('chat-messages').innerHTML = '';
 }
 
+// Explicit allowlist: proposals only; no automatic execution.
+function dispatchActionProposals(data){if(!currentUserId||!currentConversationId||!data||typeof data!=='object')return;const actions=[{value:data.memory_proposal,max:1000,min:3,enabled:$('privacy-memory').checked,show:showMemoryProposal},{value:data.task_proposal,max:250,min:1,enabled:$('privacy-workspace').checked,show:showTaskProposal}];for(const a of actions){if(!a.enabled||typeof a.value!=='string')continue;const value=a.value.trim();if(value.length>=a.min&&value.length<=a.max)a.show(value);}}
+function showPlanTasks(content,parent){const owner=currentUserId,conversation=currentConversationId;if(!owner||!$('privacy-workspace').checked)return;parent.querySelector('.plan-task-picker')?.remove();const panel=document.createElement('div');panel.className='item plan-task-picker';const candidates=[...new Set(content.split(/\r?\n/).map(line=>line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.+)$/)?.[1]?.replace(/\*\*/g,'').trim()).filter(x=>x&&x.length<=250))].slice(0,20);const heading=document.createElement('div');heading.textContent=lang.value==='en'?'Select tasks to create':'Vyber úkoly k vytvoření';panel.append(heading);const fields=[];for(const title of candidates){const label=document.createElement('label');label.style.display='block';const input=document.createElement('input');input.type='checkbox';input.style.width='auto';label.append(input,document.createTextNode(' '+title));panel.append(label);fields.push({input,title});}if(!fields.length){heading.textContent=lang.value==='en'?'No list items found.':'Nenalezeny žádné položky seznamu.';}const project=document.createElement('input');project.maxLength=100;project.placeholder=lang.value==='en'?'Project (optional)':'Projekt (volitelný)';const save=document.createElement('button');save.textContent=lang.value==='en'?'Create selected tasks':'Vytvořit vybrané úkoly';save.disabled=!fields.length;const cancel=document.createElement('button');cancel.className='secondary';cancel.textContent=lang.value==='en'?'Cancel':'Zrušit';cancel.onclick=()=>panel.remove();save.onclick=async()=>{if(currentUserId!==owner||currentConversationId!==conversation||!$('privacy-workspace').checked)return;const rows=fields.filter(x=>x.input.checked).map(x=>({user_id:owner,title:x.title,project:project.value.trim()}));if(!rows.length)return;save.disabled=true;cancel.disabled=true;try{const {error}=await db.from('tasks').insert(rows);if(error)throw error;if(currentUserId!==owner)return;panel.replaceChildren(document.createTextNode(lang.value==='en'?'Tasks created: '+rows.length:'Vytvořené úkoly: '+rows.length));await refreshTasks();}catch{save.disabled=false;cancel.disabled=false;heading.textContent=lang.value==='en'?'Save failed':'Uložení selhalo';}};panel.append(project,save,cancel);parent.append(panel);}
+function showTaskProposal(title){const owner=currentUserId,conversation=currentConversationId;const panel=document.createElement('div');panel.className='item';const label=document.createElement('div');label.textContent=(lang.value==='en'?'Create task? ':'Vytvořit úkol? ')+title;const yes=document.createElement('button');yes.textContent=lang.value==='en'?'Add task':'Přidat úkol';const no=document.createElement('button');no.textContent=lang.value==='en'?'Dismiss':'Odmítnout';no.onclick=()=>panel.remove();yes.onclick=async()=>{if(!owner||owner!==currentUserId||conversation!==currentConversationId)return;yes.disabled=true;const {error}=await db.from('tasks').insert({title,user_id:owner});if(error){label.textContent=tr('Uložení selhalo');yes.disabled=false;return;}panel.remove();await refreshTasks();};panel.append(label,yes,no);$('chat-messages').append(panel);}
+function showMemoryProposal(content){
+ const owner=currentUserId,conversation=currentConversationId;
+ const valid=()=>owner&&owner===currentUserId&&conversation===currentConversationId&&$('privacy-memory').checked;
+ const panel=document.createElement('div');panel.className='item';
+ const label=document.createElement('div');label.textContent=lang.value==='en'?'Review memory proposal':'Zkontroluj návrh vzpomínky';
+ const edit=document.createElement('textarea');edit.maxLength=1000;edit.value=content;
+ const category=document.createElement('select');for(const [v,cs,en] of [['general','Obecné','General'],['work','Práce','Work'],['personal','Osobní','Personal'],['plans','Plány','Plans']]){const o=document.createElement('option');o.value=v;o.textContent=lang.value==='en'?en:cs;category.append(o);}
+ const target=document.createElement('select');const fresh=document.createElement('option');fresh.value='';fresh.textContent=lang.value==='en'?'Create new memory':'Vytvořit novou vzpomínku';target.append(fresh);
+ const previous=document.createElement('div');previous.className='muted';
+ const yes=document.createElement('button');yes.className='secondary';yes.textContent=lang.value==='en'?'Confirm save':'Potvrdit uložení';
+ const no=document.createElement('button');no.className='secondary';no.textContent=lang.value==='en'?'Dismiss':'Odmítnout';no.onclick=()=>panel.remove();
+ const candidates=new Map();
+ target.onchange=()=>{const old=candidates.get(target.value);previous.textContent=old?(lang.value==='en'?'Previous: ':'Původní: ')+old.content:'';if(old)category.value=old.category||'general';};
+ yes.onclick=async()=>{if(!valid())return;const value=edit.value.trim();if(value.length<3||value.length>1000)return;const old=candidates.get(target.value);if(old&&!confirm(lang.value==='en'?'Replace selected memory?':'Nahradit vybranou vzpomínku?'))return;yes.disabled=true;no.disabled=true;try{if(old){const {data,error}=await db.from('memories').update({content:value,category:category.value}).eq('id',old.id).eq('user_id',owner).eq('content',old.content).select('id');if(error||!data?.length)throw Error('Memory changed');}else{const {data,error}=await db.from('memories').select('id').eq('user_id',owner).eq('content',value).limit(1);if(error)throw error;if(!valid())return;if(!data.length){const {error:e}=await db.from('memories').insert({content:value,category:category.value,user_id:owner});if(e)throw e;}}if(!valid())return;panel.replaceChildren(document.createTextNode(lang.value==='en'?'Memory saved':'Vzpomínka uložena'));await loadMemories();}catch{label.textContent=lang.value==='en'?'Save failed or memory changed':'Uložení selhalo nebo se vzpomínka změnila';yes.disabled=false;no.disabled=false;}};
+ panel.append(label,edit,category,target,previous,yes,no);$('chat-messages').append(panel);
+ (async()=>{try{const {data,error}=await db.from('memories').select('id,content,category').eq('user_id',owner).order('created_at',{ascending:false}).limit(150);if(error||!valid()||!panel.isConnected)return;const words=new Set(foldSearch(content).match(/[a-z0-9]{3,}/g)||[]);const rows=(data||[]).map(x=>({x,score:[...new Set(foldSearch(x.content).match(/[a-z0-9]{3,}/g)||[])].filter(w=>words.has(w)).length})).sort((a,b)=>b.score-a.score).slice(0,20);for(const {x} of rows){candidates.set(x.id,x);const o=document.createElement('option');o.value=x.id;o.textContent=(lang.value==='en'?'Replace: ':'Nahradit: ')+x.content.slice(0,100);target.append(o);}}catch{}})();
+ $('chat-messages').scrollTop=$('chat-messages').scrollHeight;
+}
+function renderAnswer(target,content){
+  const inline=(node,value)=>{for(const part of value.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g)){if(!part)continue;const tag=part.startsWith('**')&&part.endsWith('**')?'strong':part.startsWith('`')&&part.endsWith('`')?'code':null;if(tag){const e=document.createElement(tag);e.textContent=tag==='strong'?part.slice(2,-2):part.slice(1,-1);node.append(e)}else node.append(document.createTextNode(part));}};
+  const blocks=content.split(/(```[\s\S]*?```)/g);
+  for(const block of blocks){if(!block)continue;if(block.startsWith('```')&&block.endsWith('```')){const raw=block.slice(3,-3);const nl=raw.indexOf('\n');const language=nl>=0?raw.slice(0,nl).trim():'';const code=nl>=0?raw.slice(nl+1):raw;const wrap=document.createElement('div');wrap.style.cssText='margin:10px 0;border:1px solid #385779;border-radius:10px;overflow:hidden';const head=document.createElement('div');head.style.cssText='display:flex;align-items:center;justify-content:space-between;padding:6px 10px';const title=document.createElement('small');title.textContent=language||'Code';const b=document.createElement('button');b.className='secondary';b.style.cssText='width:auto;padding:4px 8px;font-size:12px';b.textContent=lang.value==='en'?'Copy code':'Kopírovat kód';b.onclick=async()=>{try{await navigator.clipboard.writeText(code);b.textContent=lang.value==='en'?'Copied':'Zkopírováno'}catch{b.textContent=lang.value==='en'?'Copy failed':'Kopírování selhalo'}};head.append(title,b);const pre=document.createElement('pre');pre.style.cssText='white-space:pre;overflow:auto;max-width:100%;margin:0;padding:12px;background:#060d19';const c=document.createElement('code');c.textContent=code;pre.append(c);wrap.append(head,pre);target.append(wrap);continue;}
+  let list=null;for(const line of block.split('\n')){const heading=line.match(/^(#{1,4})\s+(.+)$/);const item=line.match(/^\s*([-*]|\d+\.)\s+(.+)$/);if(item){const type=/\d/.test(item[1])?'ol':'ul';if(!list||list.tagName.toLowerCase()!==type){list=document.createElement(type);list.style.paddingLeft='24px';target.append(list)}const li=document.createElement('li');inline(li,item[2]);list.append(li);continue;}list=null;const e=document.createElement(heading?'h'+Math.min(4,heading[1].length+1):'div');e.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;min-height:0.6em';inline(e,heading?heading[2]:line);target.append(e);}}
+}
+
 function addChatMessage(role,content,createdAt){
   if(role==='user'||createdAt) document.querySelector('.chat-panel').classList.remove('command-home');
   const date=new Date(createdAt||Date.now());
@@ -761,8 +844,8 @@ function addChatMessage(role,content,createdAt){
 
   const text = document.createElement('div');
 
-  text.textContent =
-    (role === 'user' ? 'Ty: ':'E.L.IO.: ')+content;
+  if(role==='user')text.textContent=(lang.value==='en'?'You: ':'Ty: ')+content;
+  else{const name=document.createElement('strong');name.textContent='E.L.IO.';text.append(name);renderAnswer(text,content);}
 
   const time = document.createElement('small');
 
@@ -772,7 +855,10 @@ function addChatMessage(role,content,createdAt){
 
   p.appendChild(text);
   p.appendChild(time);
+  const copy=document.createElement('button');copy.className='secondary';copy.style.cssText='font-size:11px;padding:4px 8px;margin-left:8px;width:auto';copy.textContent=lang.value==='en'?'Copy':'Kopírovat';copy.onclick=async()=>{try{await navigator.clipboard.writeText(content);copy.textContent=lang.value==='en'?'Copied':'Zkopírováno';}catch{copy.textContent=lang.value==='en'?'Copy failed':'Kopírování selhalo';}};p.appendChild(copy);
 
+  if(role==='assistant'&&'speechSynthesis' in window){const play=document.createElement('button');play.className='secondary';play.style.cssText='font-size:11px;padding:4px 8px;margin-left:8px;width:auto';play.textContent=lang.value==='en'?'Read aloud':'Přečíst';play.onclick=()=>speakText(content,true);const stop=document.createElement('button');stop.className='secondary';stop.style.cssText=play.style.cssText;stop.textContent=lang.value==='en'?'Stop':'Zastavit';stop.onclick=()=>window.speechSynthesis.cancel();p.append(play,stop);}
+  if(role==='assistant'&&createdAt||role==='assistant'&&content!==tr('Ahoj. Jsem E.L.IO. Co dnes potřebuješ?')){const owner=currentUserId;const studio=document.createElement('button');studio.className='secondary';studio.style.cssText=copy.style.cssText;studio.textContent=lang.value==='en'?'Open in Studio':'Otevřít ve Studiu';studio.onclick=()=>{if(!owner||owner!==currentUserId)return;if($('studio-text').value.trim()&&!confirm(lang.value==='en'?'Replace current editor content?':'Nahradit obsah editoru?'))return;$('studio-text').value=content.slice(0,100000);$('studio-title').value=$('conversation-title').textContent.slice(0,100);updateStudioCount();showView('notes');$('studio-text').scrollIntoView({block:'center'});};const plan=document.createElement('button');plan.className='secondary';plan.style.cssText=copy.style.cssText;plan.textContent=lang.value==='en'?'Extract tasks':'Vybrat úkoly';plan.onclick=()=>{if(!owner||owner!==currentUserId)return;showPlanTasks(content,p);};p.append(studio,plan);}
   $('chat-messages').appendChild(p);
 
   $('chat-messages').scrollTop =
@@ -873,7 +959,9 @@ async function loadLatestConversation(){
 
 // ARCHIV
 
+let archiveRequest=0;
 async function loadArchive(){
+  const request=++archiveRequest, owner=currentUserId;
   if(!currentUserId) return;
 
   $('archive-list').textContent = 'Načítám archiv...';
@@ -885,6 +973,7 @@ async function loadArchive(){
     .order('updated_at',{ascending:false})
     .limit(100);
 
+  if(request!==archiveRequest||owner!==currentUserId)return;
   if(error){
     $('archive-list').textContent = 'Chyba načítání archivu.';
     console.error(error);
@@ -893,10 +982,12 @@ async function loadArchive(){
 
   const search = $('archive-search').value.trim().toLowerCase();
 
-  const filtered = data.filter(item=>
-    (item.title || 'Nový rozhovor').toLowerCase().includes(search)
-  );
+  let matched=new Set();
+  if(search.length>=2){const {data:matches,error:searchError}=await db.from('messages').select('conversation_id').eq('user_id',owner).ilike('content','%'+search.replace(/[%_]/g,' ')+'%').limit(500);if(!searchError)matched=new Set((matches||[]).map(m=>m.conversation_id));}
+  if(request!==archiveRequest||owner!==currentUserId)return;
+  const filtered=data.filter(item=>foldSearch(item.title||'Nový rozhovor').includes(foldSearch(search))||matched.has(item.id));
 
+  $('archive-count').textContent=filtered.length+' / '+data.length;
   if(!filtered.length){
     $('archive-list').textContent =
       'Žádné odpovídající konverzace.';
@@ -912,9 +1003,8 @@ async function loadArchive(){
   `).join('');
 }
 
-$('archive-search').addEventListener('input',()=>{
-  loadArchive();
-});
+let archiveTimer;
+$('archive-search').addEventListener('input',()=>{clearTimeout(archiveTimer);archiveTimer=setTimeout(loadArchive,350);});
 
 $('archive-list').addEventListener('click',async event=>{
   const id = event.target.closest('[data-open-conversation]')
@@ -947,16 +1037,32 @@ $('new-chat').addEventListener('click',async()=>{
 
 // HLASOVÝ VÝSTUP
 
-function speakText(text){
-  if(!voiceEnabled || !('speechSynthesis' in window)) return;
+let voiceLoop=false,voiceTimer=null,voiceSpeaking=false,voiceEpoch=0;
+function resetMic(){
+  const old=recognition;
+  recognition=null;isListening=false;
+  $('chat-mic').classList.remove('listening');
+  $('chat-mic').textContent=lang.value==='en'?'🎙 Microphone':'🎙 Mikrofon';
+  $('voice-orb').classList.remove('active');
+  if(old)try{old.abort()}catch{}
+}
+function stopVoiceLoop(){
+  voiceLoop=false;voiceSpeaking=false;voiceEpoch++;
+  clearTimeout(voiceTimer);resetMic();window.speechSynthesis?.cancel();
+}
+function resumeVoice(){clearTimeout(voiceTimer);const epoch=voiceEpoch;voiceTimer=setTimeout(()=>{if(epoch!==voiceEpoch||!voiceLoop||!currentUserId||document.hidden||!$('view-voice').classList.contains('active'))return;if(isSending||voiceSpeaking||isListening){resumeVoice();return;}startListening();},500);}
+function speakText(text,force=false){
+  if((!voiceEnabled&&!force) || !('speechSynthesis' in window)) return;
 
+  const speechEpoch=++voiceEpoch;
   window.speechSynthesis.cancel();
 
-  const utterance = new SpeechSynthesisUtterance(text);
+  const utterance = new SpeechSynthesisUtterance(text.replace(/```[\s\S]*?```/g,lang.value==='en'?' Code block. ':' Blok kódu. ').replace(/[*#`]/g,''));
 
   utterance.lang = lang.value==='en'?'en-GB':'cs-CZ';
   utterance.rate = voiceRate;
-  utterance.pitch = 1;
+  utterance.pitch = Math.max(0.7,Math.min(1.3,Number($('voice-pitch').value)||1));
+  utterance.volume=Math.max(0,Math.min(1,Number($('voice-volume').value)));
 
   const voices = window.speechSynthesis.getVoices();
 
@@ -964,8 +1070,10 @@ function speakText(text){
     voice.lang.toLowerCase().startsWith(lang.value)
   );
 
-  if(czechVoice) utterance.voice = czechVoice;
+  const chosen=voices.find(v=>v.voiceURI===$('voice-choice').value);if(chosen||czechVoice)utterance.voice=chosen||czechVoice;
 
+  if(recognition)resetMic();
+  voiceSpeaking=true;utterance.onend=()=>{if(speechEpoch!==voiceEpoch)return;voiceSpeaking=false;if(voiceLoop)resumeVoice();};utterance.onerror=()=>{if(speechEpoch!==voiceEpoch)return;voiceSpeaking=false;stopVoiceLoop();};
   window.speechSynthesis.speak(utterance);
 }
 
@@ -983,7 +1091,7 @@ function toggleVoice(){
   updateVoiceButtons();
 
   if(!voiceEnabled && 'speechSynthesis' in window){
-    window.speechSynthesis.cancel();
+    stopVoiceLoop();voiceEpoch++;voiceSpeaking=false;window.speechSynthesis.cancel();
   }
 }
 
@@ -996,16 +1104,22 @@ $('voice-rate').addEventListener('change',()=>{
 
 // ODESÍLÁNÍ CHATU
 
+function showThinking(){const el=document.createElement('div');el.className='elio-thinking';el.setAttribute('role','status');el.innerHTML='<span class="thinking-orb" aria-hidden="true"></span><span class="thinking-label"></span><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>';el.querySelector('.thinking-label').textContent=lang.value==='en'?'E.L.IO. is thinking…':'E.L.IO. přemýšlí…';$('chat-messages').append(el);$('chat-messages').scrollTop=$('chat-messages').scrollHeight;return el;}
 async function sendChatMessage(message){
   message = message.trim();
 
   if(!message || isSending) return;
+  if(message.length>8000){$('chat-status').textContent=lang.value==='en'?'Message exceeds 8000 characters.':'Zpráva překračuje 8000 znaků.';return;}
+  if(!navigator.onLine){updateConnection();return;}
 
   if(!currentUserId || !currentConversationId){
     $('chat-status').textContent = 'Rozhovor ještě není připraven.';
     return;
   }
 
+
+  const replyEpoch=voiceEpoch;
+  const usageOwner=currentUserId;recordUsage(null,usageOwner);
   isSending = true;
 
   $('chat-send').disabled = true;
@@ -1014,30 +1128,42 @@ async function sendChatMessage(message){
 
   addChatMessage('user',message);
 
-  $('chat-input').value = '';
-  $('chat-status').textContent = 'E.L.IO. přemýšlí...';
+  $('chat-input').value = '';updateChatCount();
+  $('chat-status').textContent = lang.value==='en'?'E.L.IO. is thinking...':'E.L.IO. přemýšlí...';
 
+  const thinking=showThinking();
   try{
     const conversationId = currentConversationId;
-
+    const file=$('chat-attachment').files[0];
+    let attachment=null;
+    if(file){if(file.size>2097152||!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw new Error('Unsupported file or max 2 MB exceeded');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});if(currentUserId!==usageOwner||currentConversationId!==conversationId)throw new Error('Session changed');attachment={mime_type:file.type,data};}
     const {data,error} = await db.functions.invoke('elio-chat',{
       body:{
         message,
+        attachment,
         conversation_id:conversationId,
         language:lang.value,
-        timezone:Intl.DateTimeFormat().resolvedOptions().timeZone
+        timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
+        personality:personalityProfile.mode,
+        traits:personalityProfile.traits,
+        use_memory:$('privacy-memory').checked,use_history:$('privacy-history').checked,use_web:$('privacy-web').checked,use_workspace:$('privacy-workspace').checked,
+        response_mode:$('response-mode').value,work_mode:$('work-mode').value,
+        workspace_tasks: $('privacy-workspace').checked && /(?:úkol|ukol|projekt|plán|plan|task|project|deadline|termín|termin)/i.test(message)?readTasks().filter(t=>!t.done).slice(0,40):[]
       }
     });
 
+    thinking.remove();
     if(error) throw error;
     if(data?.error) throw new Error(data.error);
     if(!data?.answer) throw new Error('Server nevrátil odpověď.');
+    if(currentUserId===usageOwner){recordUsage(data.usage||{},usageOwner);$('chat-attachment').value='';updateAttachmentInfo();}
 
-    if(currentConversationId===conversationId) addChatMessage('assistant',data.answer);
+    if(currentUserId!==usageOwner||currentConversationId!==conversationId)return;
+    if(currentConversationId===conversationId){addChatMessage('assistant',data.answer);dispatchActionProposals(data);}
 
     $('chat-status').textContent = '';
 
-    speakText(data.answer);
+    if(replyEpoch===voiceEpoch&&!document.hidden&&currentUserId===usageOwner&&currentConversationId===conversationId)speakText(data.answer);
 
     const {data:conversation} = await db
       .from('conversations')
@@ -1046,11 +1172,12 @@ async function sendChatMessage(message){
       .eq('user_id',currentUserId)
       .maybeSingle();
 
-    if(conversation?.title && currentConversationId === conversationId){
+    if(currentUserId===usageOwner && conversation?.title && currentConversationId === conversationId){
       $('conversation-title').textContent = conversation.title;
     }
 
   }catch(error){
+    if(currentUserId!==usageOwner)return;
     $('chat-status').textContent = 'Chyba: '+error.message;
 
     try{
@@ -1060,6 +1187,7 @@ async function sendChatMessage(message){
     }
 
   }finally{
+    thinking.remove();
     isSending = false;
     $('chat-send').disabled = false;
     $('chat-mic').disabled = false;
@@ -1072,7 +1200,7 @@ $('chat-send').addEventListener('click',()=>{
 });
 
 $('chat-input').addEventListener('keydown',event=>{
-  if(event.key === 'Enter' && !event.shiftKey){
+  if(event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode!==229){
     event.preventDefault();
     sendChatMessage($('chat-input').value);
   }
@@ -1083,94 +1211,75 @@ $('chat-input').addEventListener('keydown',event=>{
 const SpeechRecognition =
   window.SpeechRecognition || window.webkitSpeechRecognition;
 
-if(SpeechRecognition){
-  recognition = new SpeechRecognition();
-
-  recognition.lang = lang.value==='en'?'en-GB':'cs-CZ';
-  recognition.continuous = false;
-  recognition.interimResults = false;
-  recognition.maxAlternatives = 1;
-
-  recognition.onstart = ()=>{
-    isListening = true;
-
-    $('chat-mic').classList.add('listening');
-    $('chat-mic').textContent = '🔴 Poslouchám...';
-
-    $('voice-orb').classList.add('active');
-
-    $('chat-status').textContent = 'Mluv na E.L.IO...';
-    $('voice-status').textContent = 'Poslouchám...';
-  };
-
-  recognition.onresult = event=>{
-    const transcript = event.results[0][0].transcript.trim();
-
-    if(!transcript) return;
-
-    $('chat-input').value = transcript;
-    $('voice-input').value = transcript;
-
-    $('voice-status').textContent =
-      'Rozpoznáno: '+transcript;
-
-    sendChatMessage(transcript);
-  };
-
-  recognition.onerror = event=>{
-    const errors = {
-      'not-allowed':'Povol přístup k mikrofonu.',
-      'no-speech':'Neslyšel jsem žádnou řeč.',
-      'network':'Problém se sítí při rozpoznávání.',
-      'audio-capture':'Mikrofon se nepodařilo otevřít.'
-    };
-
-    const message = errors[event.error] || event.error;
-
-    $('chat-status').textContent = message;
-    $('voice-status').textContent = message;
-  };
-
-  recognition.onend = ()=>{
-    isListening = false;
-
-    $('chat-mic').classList.remove('listening');
-    $('chat-mic').textContent = '🎙 Mikrofon';
-
-    $('voice-orb').classList.remove('active');
-  };
-}
-
 function startListening(){
-  if(!recognition){
-    $('chat-status').textContent =
-      'Tento prohlížeč nepodporuje rozpoznávání řeči.';
-    $('voice-status').textContent =
-      'Hlasové rozpoznávání není podporováno.';
+  if(!currentUserId || document.hidden || isSending)return;
+  const en=lang.value==='en';
+  const status=msg=>{$('chat-status').textContent=msg;$('voice-status').textContent=msg};
+  if(recognition){stopVoiceLoop();status(en?'Stopped.':'Poslech zastaven.');return}
+  if(!SpeechRecognition || navigator.onLine===false){
+    stopVoiceLoop();
+    status(!SpeechRecognition?(en?'Speech recognition unavailable.':'Hlasové rozpoznávání není podporováno.'):(en?'Offline.':'Bez připojení.'));
     return;
   }
-
-  if(isListening){
-    recognition.stop();
-    return;
-  }
-
+  if(voiceSpeaking){voiceEpoch++;voiceSpeaking=false;window.speechSynthesis?.cancel()}
+  const owner=currentUserId;
   try{
-    recognition.lang=lang.value==='en'?'en-GB':'cs-CZ';
-    recognition.start();
-  }catch(error){
-    $('chat-status').textContent =
-      'Mikrofon se nepodařilo spustit.';
+    const mic=recognition=new SpeechRecognition();
+    const active=()=>recognition===mic && currentUserId===owner && !document.hidden;
+    mic.lang=en?'en-GB':'cs-CZ';
+    mic.continuous=false;mic.interimResults=false;mic.maxAlternatives=1;
+    let sent=false;
+    isListening=true;
+    mic.onstart=()=>{
+      if(!active())return;
+      $('chat-mic').classList.add('listening');
+      $('chat-mic').textContent=en?'🔴 Listening…':'🔴 Poslouchám…';
+      $('voice-orb').classList.add('active');
+      status(en?'Listening…':'Poslouchám…');
+    };
+    mic.onresult=event=>{
+      if(!active() || sent || voiceSpeaking || isSending)return;
+      const transcript=event.results?.[0]?.[0]?.transcript?.trim();
+      if(!transcript)return;
+      sent=true;
+      $('chat-input').value=transcript;$('voice-input').value=transcript;
+      $('voice-status').textContent=(en?'Recognized: ':'Rozpoznáno: ')+transcript;
+      sendChatMessage(transcript);
+    };
+    mic.onerror=event=>{
+      if(!active())return;
+      if(event.error==='no-speech' && voiceLoop){
+        resetMic();resumeVoice();return;
+      }
+      stopVoiceLoop();
+      const errors={
+        'not-allowed':en?'Allow microphone access.':'Povol přístup k mikrofonu.',
+        'no-speech':en?'No speech detected.':'Neslyšel jsem žádnou řeč.',
+        'network':en?'Speech network error.':'Problém se sítí při rozpoznávání.',
+        'audio-capture':en?'Microphone unavailable.':'Mikrofon se nepodařilo otevřít.'
+      };
+      status(errors[event.error] || (en?'Listening stopped.':'Poslech zastaven.'));
+    };
+    mic.onend=()=>{
+      if(recognition!==mic)return;
+      recognition=null;resetMic();
+      if(voiceLoop)resumeVoice();
+    };
+    mic.start();
+  }catch{
+    stopVoiceLoop();status(en?'Microphone unavailable.':'Mikrofon se nepodařilo spustit.');
   }
 }
 
 $('chat-mic').addEventListener('click',startListening);
-$('voice-start').addEventListener('click',startListening);
+$('voice-start').addEventListener('click',()=>{voiceLoop=$('voice-handsfree').checked;startListening();});
+$('voice-handsfree').onchange=()=>{if(!$('voice-handsfree').checked)stopVoiceLoop();};
+$('voice-interrupt').onclick=()=>{voiceEpoch++;voiceSpeaking=false;window.speechSynthesis?.cancel();if(voiceLoop)resumeVoice();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoiceLoop();});
 
 $('voice-stop').addEventListener('click',()=>{
-  if(isListening && recognition) recognition.stop();
-
-  $('voice-status').textContent = 'Poslech zastaven.';
+  stopVoiceLoop();voiceSpeaking=false;window.speechSynthesis?.cancel();
+  $('voice-status').textContent = lang.value==='en'?'Stopped.':'Poslech zastaven.';
 });
 
 // ODESLÁNÍ Z HLASOVÉHO REŽIMU
@@ -1188,7 +1297,18 @@ $('voice-send').addEventListener('click',()=>{
 // AUTH
 
 function showLoggedOut(){
-  currentUserId = null;
+  for(const id of ['password','registerPassword','registerPasswordConfirm'])$(id).value='';
+  stopVoiceLoop();voiceSpeaking=false;window.speechSynthesis?.cancel();$('voice-handsfree').checked=false;
+  currentUserId = null;$('automation-list').replaceChildren();$('automation-panel').open=false;
+  voiceEpoch++;voiceRate=1;voiceEnabled=true;updateVoiceButtons();$('voice-choice').value='';$('voice-volume').value='1';$('voice-pitch').value='1';$('voice-rate').value='1';
+  notesRequest++;editingNoteId=null;$('studio-lines').textContent='';$('task-order').value='due';$('brain-filter').value='';$('brain-sort').value='new';$('prompt-search').value='';$('prompt-library').open=false;$('prompt-results').replaceChildren();$('note-search').value='';$('chat-count').textContent='';$('studio-count').textContent='';$('task-search').value='';
+  $('chat-input').value='';$('voice-input').value='';$('usage-summary').textContent='';$('memory-search').value='';
+  $('studio-title').value='';$('studio-text').value='';$('studio-file').value='';refreshFileLabels();$('studio-status').textContent='';
+  $('chat-attachment').value='';updateAttachmentInfo();archiveRequest++;clearTimeout(archiveTimer);$('archive-search').value='';$('archive-count').textContent='';
+  brainRows=[];brainOwner=null;brainRequest++;$('brain-summary').textContent='';
+  $('project-overview').replaceChildren();$('project-filter').replaceChildren(new Option(tr('Všechny projekty'),''));
+  calendarSelected='';$('calendar-grid').replaceChildren();$('calendar-detail').replaceChildren();
+  taskRequest++;taskCache=[];taskOwner=null;$('task-list').replaceChildren();$('notes-list').replaceChildren();$('memories').replaceChildren();$('archive-list').replaceChildren();$('note-title').value='';$('note-content').value='';$('memoryText').value='';$('task-title').value='';$('task-project').value='';$('task-due').value='';
   initializedUserId = null;
   loadingUserId = null;
   currentConversationId = null;
@@ -1210,12 +1330,14 @@ function showLoggedOut(){
 }
 
 async function showSession(session){
+  if(accountMode==='recover')return;
   if(!session){
     showLoggedOut();
     return;
   }
 
   const userId = session.user.id;
+  if(currentUserId&&currentUserId!==userId)showLoggedOut();
 
   $('login').classList.add('hidden');
   $('app').classList.remove('hidden');
@@ -1226,6 +1348,12 @@ async function showSession(session){
 
   loadingUserId = userId;
   currentUserId = userId;
+  loadPersonality(session.user);
+  loadLocalPreferences();
+  loadStudio();
+  loadUsage();
+  await refreshTasks();
+  if(currentUserId!==userId)return;
   currentConversationId = null;
 
   setStatus('Načítám osobní prostředí E.L.IO...');
@@ -1236,7 +1364,9 @@ async function showSession(session){
       loadLatestConversation()
     ]);
 
+    if(currentUserId!==userId)return;
     await loadNotes();
+    if(currentUserId!==userId)return;
 
     initializedUserId = userId;
 
@@ -1307,8 +1437,8 @@ $('registerBtn').addEventListener('click',async()=>{
     return;
   }
 
-  if(password.length < 6){
-    setStatus((lang.value==='en'?'Use at least 6 characters.':'Heslo musí mít alespoň 6 znaků.'));
+  if(password.length < 12){
+    setStatus((lang.value==='en'?'Use at least 12 characters.':'Heslo musí mít alespoň 12 znaků.'));
     return;
   }
 
@@ -1352,7 +1482,7 @@ $('registerBtn').addEventListener('click',async()=>{
 // ODHLÁŠENÍ
 
 async function logout(){
-  if(isListening && recognition) recognition.stop();
+  stopVoiceLoop();
 
   const {error} = await db.auth.signOut();
 
@@ -1369,12 +1499,236 @@ $('logout-settings').addEventListener('click',logout);
 
 // SLEDOVÁNÍ AUTH STAVU
 
+let accountMode='', accountOwner='', accountBusy=false;
+const copy=(cs,en)=>($('elio-lang').value==='en' && currentUserId || !currentUserId && lang.value==='en')?en:cs;
+$('forgotPasswordBtn').onclick=async()=>{
+  if(authBusy)return;
+  const email=$('email').value.trim();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){
+    setStatus(copy('Vyplň platný e-mail.','Enter a valid email address.'));
+    $('email').focus();return;
+  }
+  authBusy=true;$('forgotPasswordBtn').disabled=true;
+  try{
+    const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:new URL('./',location.href).href});
+    if(error)throw error;
+    setStatus(copy('Pokud účet existuje, zkontroluj e-mail i spam.','If the account exists, check your inbox and spam.'));
+  }catch{setStatus(copy('Odkaz se nepodařilo odeslat. Zkus to později.','Could not send link. Try later.'))}
+  finally{authBusy=false;$('forgotPasswordBtn').disabled=false}
+};
+function closeAccount(){
+  $('account-form').reset();$('account-layer').classList.add('hidden');
+  $('app').inert=false;$('login').inert=false;accountMode='';accountOwner='';
+}
+function openAccount(mode,owner){
+  if(!owner||accountBusy)return;
+  const del=mode==='delete';
+  accountMode=mode;accountOwner=owner;
+  $('account-form').reset();$('account-error').textContent='';
+  $('account-heading').textContent=del?copy('Trvale smazat účet','Delete account permanently'):copy('Nové heslo','New password');
+  $('account-info').textContent=del?copy('Smažou se konverzace, paměť, poznámky, úkoly i místní data tohoto účtu v tomto prohlížeči. Akci nelze vrátit.','Chats, memories, notes, tasks and this account’s local data in this browser will be deleted. This cannot be undone.'):copy('Použij alespoň 12 znaků.','Use at least 12 characters.');
+  const field=$('account-secret'),repeat=$('account-repeat');
+  field.autocomplete=del?'current-password':'new-password';
+  field.placeholder=del?copy('Současné heslo','Current password'):copy('Nové heslo','New password');
+  repeat.placeholder=copy('Zopakuj heslo','Repeat password');
+  for(const el of [field,repeat])el.setAttribute('aria-label',el.placeholder);
+  repeat.disabled=del;repeat.classList.toggle('hidden',del);
+  $('account-submit').textContent=del?copy('Nevratně smazat','Delete permanently'):copy('Uložit heslo','Save password');
+  $('account-cancel').textContent=copy('Zrušit','Cancel');
+  $('app').inert=true;$('login').inert=true;$('account-layer').classList.remove('hidden');field.focus();
+}
+$('delete-account').onclick=()=>openAccount('delete',currentUserId);
+$('account-cancel').onclick=async()=>{
+  if(accountBusy)return;
+  const recovery=accountMode==='recover';closeAccount();
+  if(recovery){await db.auth.signOut({scope:'local'});location.reload()}
+};
+function purgeLocal(owner){
+  for(const key of Object.keys(localStorage)){
+    const [prefix,id]=key.split(':');
+    if(id===owner && ['elio-pref','elio-usage','elio-limit','elio-automation','elio-studio','elio-tasks'].includes(prefix))localStorage.removeItem(key);
+  }
+}
+$('account-form').onsubmit=async e=>{
+  e.preventDefault();
+  if(accountBusy||!accountOwner)return;
+  const owner=accountOwner,del=accountMode==='delete',password=$('account-secret').value;
+  const errorBox=$('account-error');
+  if(!del&&(password.length<12||password!==$('account-repeat').value)){
+    errorBox.textContent=copy('Zadej dvakrát stejné heslo o alespoň 12 znacích.','Enter matching passwords of at least 12 characters.');return;
+  }
+  accountBusy=true;$('account-submit').disabled=true;$('account-cancel').disabled=true;
+  let completed=false;
+  try{
+    const {data:{user}}=await db.auth.getUser();
+    if(user?.id!==owner||accountOwner!==owner)throw Error();
+    if(del){
+      const temp=createClient(SUPABASE_URL,KEY,{auth:{storageKey:'elio-confirm',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+      const {data,error}=await temp.auth.signInWithPassword({email:user.email,password});
+      if(error||data.user?.id!==owner||currentUserId!==owner)throw Error();
+      try{
+        const reply=await temp.functions.invoke('elio-chat',{body:{action:'delete-own-account',owner,confirm:'DELETE'}});
+        if(reply.error||!reply.data?.deleted)throw Error();
+        completed=true;
+      }finally{if(!completed)await temp.auth.signOut({scope:'local'})}
+      purgeLocal(owner);
+    }else{
+      const {error}=await db.auth.updateUser({password});
+      if(error)throw error;
+      completed=true;
+    }
+  }catch{
+    errorBox.textContent=del?copy('Smazání se nepodařilo potvrdit. Zkontroluj heslo a stav účtu.','Deletion could not be confirmed. Check your password and account.'):copy('Změna se nezdařila. Zkus nové heslo nebo nový odkaz.','Update failed. Try another password or a fresh link.');
+    $('account-form').reset();
+  }finally{
+    if(completed){
+      closeAccount();
+      try{await db.auth.signOut({scope:del?'local':'global'})}finally{
+        alert(del?copy('Účet byl smazán.','Account deleted.'):copy('Heslo bylo změněno.','Password changed.'));
+        location.reload();
+      }
+    }
+    accountBusy=false;$('account-submit').disabled=false;$('account-cancel').disabled=false;
+  }
+};
+
 db.auth.onAuthStateChange((_event,session)=>{
+  if(_event==='PASSWORD_RECOVERY' && session){
+    openAccount('recover',session.user.id);return;
+  }
+  if(accountOwner && accountOwner!==session?.user.id)closeAccount();
   setTimeout(()=>{
     showSession(session);
   },0);
 });
 
+
+const personalityKeys=["empathy","directness","humor","analysis","detail","formality","optimism"];
+let personalityProfile={mode:"balanced",traits:{}};
+[["Vyvážený","Balanced"],["Empatický","Empathetic"],["Rázný","Direct"],["Realista","Realist"],["Analytik","Analyst"],["Kamarád","Friend"],["Mentor","Mentor"],["Stratég","Strategist"],["Optimista","Optimist"],["Vlastní charakter","Custom"],["Empatie","Empathy"],["Přímost","Directness"],["Humor","Humor"],["Analytické uvažování","Analytical thinking"],["Detailnost","Detail"],["Formálnost","Formality"],["Optimismus","Optimism"],["Osobnost E.L.IO.","E.L.IO. personality"],["Pravdivost a bezpečnost mají vždy přednost.","Accuracy and safety always take priority."],["Uložit charakter","Save personality"],["Uloženo","Saved"],["Uložení selhalo","Save failed"]].forEach(([a,b])=>{translations.set(a,b);reverseTranslations.set(b,a)});
+function renderPersonality(){ $('personality-mode').value=personalityProfile.mode; $('personality-traits').classList.toggle('hidden',personalityProfile.mode!=='custom'); for(const k of personalityKeys){const v=personalityProfile.traits[k]??50;$('trait-'+k).value=v;$('trait-'+k+'-value').textContent=v+'%';}}
+function loadPersonality(user){const p=user?.user_metadata?.elio_personality;personalityProfile={mode:["balanced","empathetic","direct","realist","analyst","friend","mentor","strategist","optimist","custom"].includes(p?.mode)?p.mode:"balanced",traits:Object.fromEntries(personalityKeys.map(k=>[k,typeof p?.traits?.[k]==="number"?Math.max(0,Math.min(100,p.traits[k])):50]))};renderPersonality();$('personality-status').textContent='';}
+$('personality-mode').onchange=()=>{$('personality-traits').classList.toggle('hidden',$('personality-mode').value!=='custom')};
+for(const k of personalityKeys){$('trait-'+k).oninput=()=>{$('trait-'+k+'-value').textContent=$('trait-'+k).value+'%'}}
+$('save-personality').onclick=async()=>{if(!currentUserId)return;const b=$('save-personality');b.disabled=true;const p={mode:$('personality-mode').value,traits:Object.fromEntries(personalityKeys.map(k=>[k,Number($('trait-'+k).value)]))};try{const {error}=await db.auth.updateUser({data:{elio_personality:p}});if(error)throw error;personalityProfile=p;$('personality-status').textContent=tr('Uloženo');}catch{$('personality-status').textContent=tr('Uložení selhalo');}finally{b.disabled=false;}};
+
+
+[["Úkoly a projekty","Tasks and projects"],["Nový úkol","New task"],["Projekt","Project"],["Termín","Due date"],["Přidat úkol","Add task"],["Export rozhovoru","Export conversation"],["Export osobních dat","Export personal data"],["Hledat v paměti","Search memory"],["Upravit vzpomínku","Edit memory"],["Bez úkolů","No tasks"],["Dokončeno","Completed"],["Export selhal","Export failed"],["Úkoly jsou uložené v tomto prohlížeči.","Tasks are stored in this browser."]].forEach(([a,b])=>{translations.set(a,b);reverseTranslations.set(b,a)});
+translations.set("Hledat v názvech a zprávách...","Search titles and messages...");reverseTranslations.set("Search titles and messages...","Hledat v názvech a zprávách...");
+function taskKey(){return 'elio-tasks:'+currentUserId;}
+let taskCache=[],taskOwner=null,taskWriting=false;
+function readTasks(){return currentUserId&&taskOwner===currentUserId?taskCache.slice():[]}
+let taskRequest=0;
+async function refreshTasks(){const owner=currentUserId,request=++taskRequest;if(!owner)return;const {data,error}=await db.from('tasks').select('id,title,project,due,done').eq('user_id',owner).order('created_at');if(owner!==currentUserId||request!==taskRequest)return;if(error){setStatus(tr('Uložení selhalo'));return;}taskOwner=owner;taskCache=data||[];renderTasks();}
+async function writeTasks(next){const owner=currentUserId;if(!owner||taskOwner!==owner||taskWriting)return;taskWriting=true;const old=readTasks();try{for(const t of next){const prev=old.find(x=>x.id===t.id);if(!prev){const {error}=await db.from('tasks').insert({...t,due:t.due||null,user_id:owner});if(error)throw error;}else if(prev.done!==t.done||prev.title!==t.title||prev.project!==t.project||prev.due!==t.due){const {error}=await db.from('tasks').update({done:t.done,title:t.title,project:t.project||'',due:t.due||null}).eq('id',t.id).eq('user_id',owner);if(error)throw error;}}for(const t of old.filter(x=>!next.some(y=>y.id===x.id))){const {error}=await db.from('tasks').delete().eq('id',t.id).eq('user_id',owner);if(error)throw error;}}catch{setStatus(tr('Uložení selhalo'));}finally{taskWriting=false;if(currentUserId===owner)await refreshTasks();}}
+function renderTasks(){renderAutomations();renderProjects();renderCalendar();const list=$('task-list');list.replaceChildren();const all=readTasks();const today=new Date().toLocaleDateString('sv-SE');const open=all.filter(t=>!t.done);$('task-summary').textContent=(lang.value==='en'?'Open: ':'Otevřené: ')+open.length+' · '+(lang.value==='en'?'Due today or overdue: ':'Dnes a po termínu: ')+open.filter(t=>t.due&&t.due<=today).length;const filter=$('task-filter').value;const q=$('task-search').value.trim().toLocaleLowerCase();const tasks=all.filter(t=>!q||foldSearch([t.title,t.project].join(' ')).includes(foldSearch(q))).filter(t=>!$('project-filter').value||t.project===$('project-filter').value).filter(t=>filter==='all'||filter==='open'&&!t.done||filter==='done'&&t.done||filter==='today'&&!t.done&&t.due&&t.due<=today).sort((a,b)=>Number(a.done)-Number(b.done)||($('task-order').value==='title'?a.title.localeCompare(b.title):$('task-order').value==='project'?(a.project||'').localeCompare(b.project||''):(a.due||'9999').localeCompare(b.due||'9999')));if(!tasks.length)list.textContent=tr('Bez úkolů');$('task-visible').textContent=tasks.length+' / '+all.length;for(const t of tasks){const row=document.createElement('div');row.className='item';const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.checked=!!t.done;check.style.width='auto';check.onchange=()=>writeTasks(readTasks().map(x=>x.id===t.id?{...x,done:check.checked}:x));label.append(check,document.createTextNode(' '+t.title));if(t.done)label.style.textDecoration='line-through';const meta=document.createElement('small');meta.textContent=[t.project,t.due].filter(Boolean).join(' · ');if(!t.done&&t.due&&t.due<new Date().toLocaleDateString('sv-SE')){meta.style.color='#f87171';meta.textContent+=' · '+(lang.value==='en'?'Overdue':'Po termínu');}const del=document.createElement('button');del.className='danger';del.textContent=tr('Smazat');del.onclick=()=>{if(confirm(tr('Smazat úkol?')))writeTasks(readTasks().filter(x=>x.id!==t.id));};const edit=document.createElement('button');edit.className='secondary';edit.textContent=tr('Upravit');edit.onclick=()=>{const title=prompt(tr('Název úkolu'),t.title);if(!title?.trim())return;const project=prompt(tr('Projekt'),t.project||'');if(project===null)return;const due=prompt(tr('Termín (RRRR-MM-DD)'),t.due||'');if(due===null||due&&!/^\d{4}-\d{2}-\d{2}$/.test(due))return;writeTasks(readTasks().map(x=>x.id===t.id?{...x,title:title.trim().slice(0,250),project:project.trim().slice(0,100),due:due||null}:x));};row.append(label,meta,edit,del);list.append(row)}}
+$('task-add').onclick=()=>{if(!currentUserId)return;const title=$('task-title').value.trim();if(!title)return;writeTasks([...readTasks(),{id:crypto.randomUUID(),title,project:$('task-project').value.trim(),due:$('task-due').value,done:false}]);$('task-title').value='';};
+$('task-import').onclick=async()=>{const owner=currentUserId;if(!owner)return;const b=$('task-import');b.disabled=true;try{const raw=JSON.parse(localStorage.getItem(taskKey())||'[]');if(!Array.isArray(raw))return;const rows=raw.filter(t=>t&&typeof t.title==='string'&&t.title.trim()&&/^[0-9a-f-]{36}$/i.test(t.id)).map(t=>({id:t.id,user_id:owner,title:t.title.trim().slice(0,250),project:String(t.project||'').slice(0,100),due:t.due||null,done:!!t.done}));if(rows.length){const {error}=await db.from('tasks').upsert(rows,{onConflict:'id',ignoreDuplicates:true});if(error)throw error;}if(owner===currentUserId){await refreshTasks();setStatus(lang.value==='en'?'Local tasks imported':'Lokální úkoly převedeny');}}catch{setStatus(tr('Uložení selhalo'));}finally{b.disabled=false;}};
+translations.set('Převést lokální úkoly','Import local tasks');reverseTranslations.set('Import local tasks','Převést lokální úkoly');
+function exportFile(name,data){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+async function exportRows(table,conversation){const owner=currentUserId;if(!owner)throw Error('Not signed in');let rows=[];for(let i=0;;i+=500){let q=db.from(table).select('*').eq('user_id',owner).order('id').range(i,i+499);if(conversation)q=q.eq('conversation_id',conversation);const {data,error}=await q;if(error||currentUserId!==owner)throw error||Error('Account changed');rows.push(...data);if(data.length<500)return rows;}}
+$('export-chat').onclick=async()=>{try{if(!currentConversationId)return;exportFile('elio-conversation.json',await exportRows('messages',currentConversationId))}catch{setStatus(tr('Export selhal'))}};
+$('export-data').onclick=async()=>{try{const owner=currentUserId;if(!owner)return;const data={};for(const table of ['conversations','messages','memories','notes']){if(currentUserId!==owner)throw Error('Account changed');data[table]=await exportRows(table)}if(currentUserId!==owner)return;data.tasks=await exportRows('tasks');exportFile('elio-personal-data.json',data)}catch{setStatus(tr('Export selhal'))}};
+
+const preferenceIds=['work-mode','response-mode','privacy-memory','privacy-history','privacy-web','privacy-workspace','voice-choice','voice-pitch','voice-rate','voice-volume'];
+function loadLocalPreferences(){for(const id of preferenceIds){const e=$(id);let v=null;try{v=localStorage.getItem('elio-pref:'+currentUserId+':'+id)}catch{}if(e.type==='checkbox')e.checked=v!=='false';else e.value=v||(['voice-pitch','voice-rate','voice-volume'].includes(id)?'1':id==='response-mode'?'auto':id==='work-mode'?'chat':'');}voiceRate=Number($('voice-rate').value)||1;populateVoices();}
+function populateVoices(){if(!window.speechSynthesis)return;const e=$('voice-choice');let saved='';try{saved=currentUserId?(localStorage.getItem('elio-pref:'+currentUserId+':voice-choice')||''):''}catch{}e.replaceChildren(new Option(lang.value==='en'?'Automatic voice':'Automatický hlas',''));for(const v of speechSynthesis.getVoices())e.append(new Option(v.name+' ('+v.lang+')',v.voiceURI));e.value=saved;if(e.selectedIndex<0)e.selectedIndex=0;}
+for(const id of preferenceIds)$(id).addEventListener('change',()=>{if(!currentUserId)return;const e=$(id);try{localStorage.setItem('elio-pref:'+currentUserId+':'+id,e.type==='checkbox'?String(e.checked):e.value)}catch{}});
+$('task-filter').onchange=renderTasks;
+window.speechSynthesis?.addEventListener('voiceschanged',populateVoices);
+populateVoices();
+function studioKey(){return 'elio-studio:'+currentUserId;}
+function loadStudio(){let d={};try{d=JSON.parse(localStorage.getItem(studioKey())||'{}')}catch{}$('studio-title').value=typeof d?.title==='string'?d.title.slice(0,100):'';$('studio-text').value=typeof d?.text==='string'?d.text.slice(0,100000):'';updateStudioCount();}
+$('studio-save').onclick=()=>{if(!currentUserId)return;try{localStorage.setItem(studioKey(),JSON.stringify({title:$('studio-title').value,text:$('studio-text').value}));$('studio-status').textContent=lang.value==='en'?'Draft saved on this device':'Koncept uložen v tomto zařízení';}catch{$('studio-status').textContent=tr('Uložení selhalo');}};
+$('studio-file').onchange=async()=>{const owner=currentUserId;const f=$('studio-file').files[0];if(!owner||!f)return;if(f.size>100000){$('studio-status').textContent='Max. 100 kB';return;}try{const value=await f.text();if(owner!==currentUserId)return;$('studio-title').value=f.name.slice(0,100);$('studio-text').value=value.slice(0,100000);updateStudioCount();$('studio-file').value='';refreshFileLabels();}catch{$('studio-status').textContent='File error';}};
+$('studio-export').onclick=()=>{if(!currentUserId)return;const u=URL.createObjectURL(new Blob([$('studio-text').value],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download=($('studio-title').value||'elio-document').replace(/[^a-zA-Z0-9._-]/g,'_')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
+$('studio-print').onclick=()=>{if(!currentUserId)return;const w=window.open('','_blank');if(!w)return;const d=w.document;d.title=$('studio-title').value||'E.L.IO. Studio';const h=d.createElement('h1');h.textContent=d.title;const p=d.createElement('pre');p.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:14px sans-serif';p.textContent=$('studio-text').value;d.body.append(h,p);w.opener=null;w.print();};
+$('studio-ai').onclick=()=>{if(!currentUserId)return;const value=$('studio-text').value;if(value.length>7000){$('studio-status').textContent=lang.value==='en'?'Select a shorter excerpt (max 7000 characters)':'Použij kratší úryvek (max. 7000 znaků)';return;}showView('chat');$('chat-input').value=(lang.value==='en'?'Review this document:':'Zkontroluj tento dokument:')+'\n\n'+value;$('chat-input').focus();};
+for(const [a,b] of [['Název dokumentu','Document title'],['Text nebo kód...','Text or code...'],['Uložit koncept','Save draft'],['Stáhnout text','Download text'],['Tisk / PDF','Print / PDF'],['Předat AI','Send to AI']]){translations.set(a,b);reverseTranslations.set(b,a);}
+function usageKey(owner){return 'elio-usage:'+owner+':'+new Date().toLocaleDateString('sv-SE');}
+function getUsage(owner){try{return JSON.parse(localStorage.getItem(usageKey(owner))||'{}')}catch{return {}}}
+function loadUsage(){renderUsage();}
+function renderUsage(){if(!currentUserId)return;const u=getUsage(currentUserId);$('usage-summary').textContent=(lang.value==='en'?'Today: ':'Dnes: ')+(u.requests||0)+(lang.value==='en'?' requests · ':' požadavků · ')+(u.tokens||0)+' tokens · '+(u.lastMs?Math.round(u.lastMs/100)/10+' s':'—');}
+
+function recordUsage(result,owner){if(!owner||owner!==currentUserId)return;try{const u=getUsage(owner);if(result===null)u.requests=(u.requests||0)+1;else{if(result.available)u.tokens=(u.tokens||0)+(Number(result.total)||0);u.lastMs=Number(result.latency_ms)||0;}localStorage.setItem(usageKey(owner),JSON.stringify(u));renderUsage();}catch{}}
+
+$('brain-filter').onchange=renderBrain;$('brain-sort').onchange=renderBrain;$('memory-search').addEventListener('input',renderBrain);
+for(const [a,b] of [['Všechny kategorie','All categories'],['Nejnovější','Newest'],['Nejstarší','Oldest'],['Změnit kategorii','Change category']]){translations.set(a,b);reverseTranslations.set(b,a);}
+let calendarDate=new Date(),calendarSelected='';
+function calendarISO(y,m,d){return y+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');}
+function renderCalendar(){const grid=$('calendar-grid');grid.replaceChildren();$('calendar-detail').replaceChildren();if(!currentUserId)return;const y=calendarDate.getFullYear(),m=calendarDate.getMonth();$('calendar-month').textContent=calendarDate.toLocaleDateString(lang.value==='en'?'en-GB':'cs-CZ',{month:'long',year:'numeric'});const tasks=readTasks();for(const name of (lang.value==='en'?['M','T','W','T','F','S','S']:['Po','Út','St','Čt','Pá','So','Ne'])){const e=document.createElement('small');e.textContent=name;grid.append(e);}const offset=(new Date(y,m,1).getDay()+6)%7;for(let i=0;i<offset;i++)grid.append(document.createElement('span'));for(let d=1;d<=new Date(y,m+1,0).getDate();d++){const date=calendarISO(y,m,d);const count=tasks.filter(t=>t.due===date&&!t.done).length;const b=document.createElement('button');b.className=date===calendarSelected?'primary':'secondary';b.style.cssText='min-width:0;padding:6px 0;font-size:12px';b.textContent=String(d)+(count?' ·'+count:'');b.setAttribute('aria-label',date+' ('+count+')');b.setAttribute('aria-pressed',String(date===calendarSelected));if(date===new Date().toLocaleDateString('sv-SE'))b.setAttribute('aria-current','date');b.onclick=()=>{calendarSelected=date;$('task-due').value=date;renderCalendar();};grid.append(b);}if(calendarSelected){const h=document.createElement('strong');h.textContent=calendarSelected;$('calendar-detail').append(h);for(const t of tasks.filter(t=>t.due===calendarSelected)){const p=document.createElement('div');p.textContent=(t.done?'✓ ':'• ')+t.title;$('calendar-detail').append(p);}}}
+function shiftCalendar(n){calendarDate=new Date(calendarDate.getFullYear(),calendarDate.getMonth()+n,1);calendarSelected='';renderCalendar();}
+$('calendar-prev').onclick=()=>shiftCalendar(-1);$('calendar-next').onclick=()=>shiftCalendar(1);$('calendar-today').onclick=()=>{calendarDate=new Date();calendarSelected=calendarISO(calendarDate.getFullYear(),calendarDate.getMonth(),calendarDate.getDate());renderCalendar();};
+translations.set('Kalendář úkolů','Task calendar');reverseTranslations.set('Task calendar','Kalendář úkolů');
+translations.set('Dnes','Today');reverseTranslations.set('Today','Dnes');
+translations.set('Automaticky pokračovat v poslechu','Automatically resume listening');reverseTranslations.set('Automatically resume listening','Automaticky pokračovat v poslechu');translations.set('Přerušit odpověď','Interrupt response');reverseTranslations.set('Interrupt response','Přerušit odpověď');
+for(const [a,b] of [['Rozsah odpovědi','Response depth'],['Automaticky','Automatic'],['Stručně','Brief'],['Podrobně','Detailed']]){translations.set(a,b);reverseTranslations.set(b,a);}
+function renderProjects(){const select=$('project-filter'),selected=select.value,overview=$('project-overview');overview.replaceChildren();select.replaceChildren(new Option(tr('Všechny projekty'),''));const groups=new Map();for(const t of readTasks()){const key=t.project||'';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(t);}for(const [name,items] of [...groups].sort((a,b)=>a[0].localeCompare(b[0]))){if(name)select.append(new Option(name,name));const done=items.filter(t=>t.done).length;const panel=document.createElement('div');panel.className='item';const title=document.createElement('strong');title.textContent=name||tr('Bez projektu');const progress=document.createElement('progress');progress.max=items.length;progress.value=done;progress.style.width='100%';const detail=document.createElement('small');const due=items.filter(t=>!t.done&&t.due).map(t=>t.due).sort()[0];detail.textContent=done+'/'+items.length+' · '+Math.round(done/items.length*100)+'%'+(due?' · '+tr('Nejbližší termín')+': '+due:'');panel.append(title,progress,detail);if(name){const b=document.createElement('button');b.textContent=tr('Zobrazit úkoly');b.className='secondary';b.onclick=()=>{select.value=name;renderTasks();};panel.append(b);}overview.append(panel);}select.value=groups.has(selected)?selected:'';}
+$('project-filter').onchange=renderTasks;
+for(const [a,b] of [['Projektové centrum','Project center'],['Všechny projekty','All projects'],['Bez projektu','No project'],['Nejbližší termín','Next deadline']]){translations.set(a,b);reverseTranslations.set(b,a);}
+$('task-search').oninput=renderTasks;$('task-refresh').onclick=refreshTasks;
+$('task-export-ics').onclick=()=>{if(!currentUserId)return;const esc=v=>String(v||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/[,;]/g,m=>'\\'+m);const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//ELIO//Tasks//EN'];for(const t of readTasks().filter(t=>t.due&&!t.done)){lines.push('BEGIN:VEVENT','UID:'+t.id+'@elio','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+t.due.replace(/-/g,''),'SUMMARY:'+esc(t.title),'DESCRIPTION:'+esc(t.project),'END:VEVENT');}lines.push('END:VCALENDAR');const url=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/calendar;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='elio-tasks.ics';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+for(const [a,b] of [['Hledat úkoly','Search tasks'],['Obnovit úkoly','Refresh tasks'],['Export kalendáře (.ics)','Export calendar (.ics)'],['Název úkolu','Task title'],['Projekt','Project'],['Termín (RRRR-MM-DD)','Deadline (YYYY-MM-DD)'],['Smazat úkol?','Delete task?']]){translations.set(a,b);reverseTranslations.set(b,a);}
+function filterNotes(){const q=$('note-search').value.trim().toLocaleLowerCase();for(const e of $('notes-list').querySelectorAll('.item'))e.hidden=!foldSearch(e.textContent).includes(foldSearch(q));}
+$('note-search').oninput=filterNotes;$('note-refresh').onclick=loadNotes;
+function updateChatCount(){$('chat-count').textContent=$('chat-input').value.length+' / 8000';}
+$('chat-input').addEventListener('input',updateChatCount);$('chat-clear-draft').onclick=()=>{$('chat-input').value='';updateChatCount();};
+function updateStudioCount(){const v=$('studio-text').value;$('studio-lines').textContent=(v?v.split(/\r\n|\r|\n/).length:0)+' '+tr('řádků');$('studio-count').textContent=v.length+' / 100000 · '+(v.trim()?v.trim().split(/\s+/).length:0)+' '+tr('slov');}
+$('studio-text').addEventListener('input',updateStudioCount);$('studio-copy').onclick=async()=>{try{await navigator.clipboard.writeText($('studio-text').value);$('studio-status').textContent=tr('Zkopírováno');}catch{$('studio-status').textContent=tr('Kopírování selhalo');}};
+$('studio-clear').onclick=()=>{if(confirm(tr('Vymazat editor?'))){$('studio-title').value='';$('studio-text').value='';updateStudioCount();}};
+$('brain-refresh').onclick=loadMemories;$('brain-export').onclick=async()=>{try{exportFile('elio-memory.json',await exportRows('memories'));}catch{setStatus(tr('Export selhal'));}};
+for(const [a,b] of [['Vymazat koncept','Clear draft'],['Hledat poznámky','Search notes'],['Obnovit poznámky','Refresh notes'],['Kopírovat dokument','Copy document'],['Vymazat editor','Clear editor'],['Vymazat editor?','Clear editor?'],['Obnovit paměť','Refresh memory'],['Export paměti','Export memory'],['slov','words'],['Zkopírováno','Copied'],['Kopírování selhalo','Copy failed'],['Export selhal','Export failed']]){translations.set(a,b);reverseTranslations.set(b,a);}
+const promptGroups=[["Práce","Work",[["Plán zakázky","Job plan","Navrhni plán zakázky, etapy, závislosti a kontrolní body.","Create a job plan with phases, dependencies and checkpoints."],["Rozpočet","Budget","Sestav orientační rozpočet, odděl materiál, práci a rezervu.","Draft a budget separating materials, labor and contingency."],["Poptávka","Inquiry","Připrav profesionální poptávku dodavateli.","Draft a professional supplier inquiry."],["Nabídka","Quote","Připrav strukturu cenové nabídky bez vymyšlených cen.","Draft a quote structure without inventing prices."],["Předání díla","Handover","Vytvoř kontrolní seznam pro předání díla.","Create a handover checklist."],["Rizika zakázky","Job risks","Identifikuj rizika zakázky a možnosti jejich omezení.","Identify job risks and mitigations."],["Zápis z jednání","Meeting minutes","Zpracuj zápis z jednání, rozhodnutí a odpovědnosti.","Organize meeting minutes, decisions and responsibilities."],["Reklamace","Complaint","Navrhni věcnou odpověď na reklamaci.","Draft a factual response to a complaint."],["Harmonogram","Schedule","Navrhni harmonogram prací s rezervami.","Draft a work schedule with buffers."],["Kontrola kvality","Quality check","Vytvoř kontrolní seznam kvality a dokumentace.","Create a quality and documentation checklist."]]],["Projekty","Projects",[["Cíl projektu","Project goal","Pomoz definovat měřitelný cíl projektu.","Help define a measurable project goal."],["Rozpad práce","Work breakdown","Rozděl projekt na zvládnutelné úkoly.","Break the project into manageable tasks."],["Milníky","Milestones","Navrhni milníky a kritéria jejich splnění.","Suggest milestones and acceptance criteria."],["Priority","Priorities","Seřaď úkoly podle dopadu, naléhavosti a závislostí.","Prioritize tasks by impact, urgency and dependencies."],["Kapacity","Capacity","Odhadni potřebné kapacity a označ předpoklady.","Estimate capacity and label assumptions."],["Stav projektu","Project status","Zpracuj stručný stav projektu, rizika a další kroky.","Summarize project status, risks and next steps."],["Rozhodnutí","Decision","Porovnej možnosti rozhodnutí podle jasných kritérií.","Compare decision options using clear criteria."],["Změna rozsahu","Scope change","Posuď dopad změny rozsahu na termín a náklady.","Assess scope change impacts on schedule and cost."],["Retrospektiva","Retrospective","Navrhni retrospektivu a konkrétní zlepšení.","Draft a retrospective and concrete improvements."],["Záložní plán","Contingency","Navrhni záložní plán pro selhání hlavní varianty.","Create a contingency plan."]]],["Vývoj","Development",[["Revize kódu","Code review","Zkontroluj kód, chyby, bezpečnost a čitelnost.","Review code for bugs, security and readability."],["Ladění chyby","Debugging","Analyzuj chybu a navrhni ověřitelné kroky diagnostiky.","Analyze the error and suggest verifiable debugging steps."],["Architektura","Architecture","Navrhni architekturu a vysvětli kompromisy.","Propose architecture and explain tradeoffs."],["Testy","Tests","Navrhni jednotkové, integrační a hraniční testy.","Suggest unit, integration and edge-case tests."],["Refaktoring","Refactoring","Navrhni bezpečný refaktoring bez změny chování.","Suggest safe refactoring without behavior changes."],["API návrh","API design","Navrhni rozhraní API, validaci a chybové stavy.","Design API endpoints, validation and error states."],["Databáze","Database","Navrhni schéma, vztahy a přístupová pravidla.","Design schema, relationships and access rules."],["Výkon","Performance","Identifikuj možné výkonnostní problémy a měření.","Identify performance risks and measurements."],["Release plán","Release plan","Připrav plán vydání, testy a rollback.","Prepare release, testing and rollback plans."],["Dokumentace kódu","Code documentation","Vytvoř dokumentaci podle dodaného kódu.","Create documentation from supplied code."]]],["Psaní","Writing",[["E-mail","Email","Napiš profesionální e-mail podle mého zadání.","Draft a professional email from my instructions."],["Zkrácení","Shorten","Zkrať text bez ztráty podstatných informací.","Shorten the text without losing key information."],["Korektura","Proofread","Oprav pravopis a gramatiku, zachovej význam.","Correct grammar and spelling while preserving meaning."],["Překlad EN","Translate EN","Přelož text do přirozené angličtiny.","Translate the text into natural English."],["Překlad CZ","Translate CZ","Přelož text do přirozené češtiny.","Translate the text into natural Czech."],["Formální tón","Formal tone","Přeformuluj text do profesionálního tónu.","Rewrite the text in a professional tone."],["Přátelský tón","Friendly tone","Přeformuluj text přirozeně a přátelsky.","Rewrite the text in a natural, friendly tone."],["Shrnutí","Summary","Shrň text a odděl fakta od závěrů.","Summarize the text and separate facts from conclusions."],["Osnova","Outline","Vytvoř logickou osnovu dokumentu.","Create a logical document outline."],["Prezentace","Presentation","Navrhni strukturu prezentace a hlavní sdělení.","Outline a presentation and key messages."]]],["Analýza","Analysis",[["Pro a proti","Pros and cons","Porovnej výhody, nevýhody a nejistoty.","Compare advantages, disadvantages and uncertainties."],["Scénáře","Scenarios","Navrhni realistický, optimistický a pesimistický scénář.","Create realistic, optimistic and pessimistic scenarios."],["Příčina problému","Root cause","Navrhni hypotézy příčin a způsoby jejich ověření.","Suggest root-cause hypotheses and ways to verify them."],["Kontrola faktů","Fact check","Označ tvrzení vyžadující ověření a navrhni zdroje.","Flag claims requiring verification and suggest sources."],["Kritický pohled","Critical review","Zpochybni předpoklady a najdi slabiny argumentu.","Challenge assumptions and identify weak arguments."],["Srovnání variant","Compare options","Vytvoř srovnání variant podle kritérií.","Compare alternatives against criteria."],["SWOT","SWOT","Vytvoř SWOT analýzu a označ nejisté předpoklady.","Create a SWOT analysis and flag uncertain assumptions."],["Citlivost","Sensitivity","Popiš, jak změny předpokladů ovlivní výsledek.","Describe how changing assumptions affects the outcome."],["Data","Data analysis","Analyzuj dodaná data a upozorni na jejich omezení.","Analyze supplied data and explain limitations."],["Kontrola výpočtu","Calculation check","Zkontroluj výpočet a ukaž ověřitelné mezivýsledky.","Check the calculation and show verifiable intermediate results."]]],["Organizace","Organization",[["Denní plán","Daily plan","Navrhni realistický denní plán s rezervami.","Create a realistic daily plan with buffers."],["Týdenní plán","Weekly plan","Rozvrhni priority na týden.","Organize priorities for the week."],["Checklist","Checklist","Převeď zadání na praktický kontrolní seznam.","Turn the request into a practical checklist."],["Delegování","Delegation","Navrhni, které úkoly delegovat a jak je zadat.","Suggest which tasks to delegate and how."],["Příprava schůzky","Meeting prep","Připrav agendu, otázky a požadované výstupy.","Prepare an agenda, questions and desired outcomes."],["Úklid úkolů","Task triage","Rozděl úkoly na udělat, odložit, delegovat a odstranit.","Triage tasks into do, defer, delegate and remove."],["Rutina","Routine","Navrhni udržitelnou rutinu podle omezení.","Suggest a sustainable routine given constraints."],["Nákupní seznam","Shopping list","Uspořádej dodané položky do nákupního seznamu.","Organize supplied items into a shopping list."],["Příprava cesty","Trip prep","Vytvoř seznam věcí k přípravě cesty.","Create a trip preparation checklist."],["Osobní cíle","Personal goals","Rozděl cíl na konkrétní měřitelné kroky.","Break a goal into measurable steps."]]],["Podnikání","Business",[["Cash flow","Cash flow","Sestav přehled cash flow z dodaných údajů.","Build a cash-flow overview from supplied figures."],["Fixní náklady","Fixed costs","Rozděl náklady na fixní a variabilní.","Separate fixed and variable costs."],["Bod zvratu","Break-even","Vypočti bod zvratu z dodaných předpokladů.","Calculate break-even using supplied assumptions."],["Cenotvorba","Pricing","Navrhni cenotvorbu s ohledem na náklady a marži.","Suggest pricing based on costs and margin."],["Zákaznické potřeby","Customer needs","Navrhni otázky pro zjištění potřeb zákazníka.","Suggest customer discovery questions."],["Marketing","Marketing","Navrhni nízkonákladový marketingový plán.","Draft a low-cost marketing plan."],["Konkurence","Competition","Připrav rámec pro srovnání konkurence bez vymyšlených dat.","Prepare a competitor comparison framework without invented data."],["Obchodní model","Business model","Popiš možné obchodní modely a jejich rizika.","Describe business models and risks."],["Procesy","Processes","Navrhni zjednodušení pracovního procesu.","Suggest ways to simplify a workflow."],["Metriky","Metrics","Navrhni měřitelné ukazatele výkonnosti.","Suggest measurable performance indicators."]]],["Učení","Learning",[["Jednoduché vysvětlení","Simple explanation","Vysvětli téma začátečníkovi s příkladem.","Explain the topic to a beginner with an example."],["Pokročilé vysvětlení","Advanced explanation","Vysvětli téma do hloubky včetně omezení.","Explain the topic in depth including limitations."],["Kvíz","Quiz","Připrav otázky k tématu, odpovědi až na konci.","Create quiz questions with answers at the end."],["Kartičky","Flashcards","Vytvoř studijní kartičky z dodaného textu.","Create flashcards from supplied text."],["Studijní plán","Study plan","Navrhni studijní plán s opakováním.","Create a study plan with review sessions."],["Slovníček","Glossary","Vysvětli klíčové pojmy a jejich vztahy.","Explain key terms and their relationships."],["Příklady","Examples","Uveď praktické příklady a protipříklady.","Give practical examples and counterexamples."],["Sokratovské otázky","Socratic questions","Pokládej otázky, které pomohou pochopit téma.","Ask questions that help understand the topic."],["Procvičování","Practice","Navrhni cvičení od jednoduchých po složitá.","Suggest exercises from simple to complex."],["Zpětná vazba","Feedback","Zhodnoť mou odpověď a vysvětli chyby.","Evaluate my answer and explain mistakes."]]],["Kreativita","Creativity",[["Brainstorming","Brainstorming","Navrhni různorodé nápady a jejich výhody.","Generate diverse ideas and their benefits."],["Název produktu","Product naming","Navrhni názvy produktu bez tvrzení o dostupnosti.","Suggest product names without claiming availability."],["Slogan","Slogan","Navrhni krátké slogany pro popsaný produkt.","Suggest short slogans for the described product."],["Vizuální koncept","Visual concept","Popiš vizuální koncept, barvy a typografii.","Describe a visual concept, colors and typography."],["Scénář videa","Video script","Napiš osnovu krátkého videa.","Outline a short video script."],["Příběh","Story","Navrhni zápletku, postavy a vývoj příběhu.","Suggest plot, characters and story development."],["Obsahový plán","Content plan","Navrhni tematický plán obsahu.","Create a thematic content plan."],["Produktové funkce","Product features","Navrhni funkce produktu podle potřeb uživatelů.","Suggest product features based on user needs."],["UX kritika","UX critique","Posuď použitelnost popsaného rozhraní.","Evaluate usability of the described interface."],["Prototyp","Prototype","Navrhni minimální prototyp a způsob testování.","Suggest a minimal prototype and testing approach."]]],["Dokumenty","Documents",[["Technická zpráva","Technical report","Připrav strukturu technické zprávy z dodaných faktů.","Draft a technical report structure from supplied facts."],["Návod","Instructions","Vytvoř postup s předpoklady a bezpečnostními upozorněními.","Create instructions with prerequisites and safety notes."],["Specifikace","Specification","Sepiš požadavky a akceptační kritéria.","Write requirements and acceptance criteria."],["Záznam incidentu","Incident record","Uspořádej fakta, časovou osu a následná opatření.","Organize facts, timeline and follow-up actions."],["Zápis rozhodnutí","Decision record","Zaznamenej rozhodnutí, důvody a alternativy.","Record a decision, rationale and alternatives."],["FAQ","FAQ","Vytvoř otázky a odpovědi z dodaných informací.","Create questions and answers from supplied information."],["Tabulka","Table","Převeď dodané údaje do přehledné tabulky.","Convert supplied information into a clear table."],["Kontrolní protokol","Inspection record","Navrhni šablonu kontrolního protokolu bez fiktivních výsledků.","Draft an inspection record template without invented results."],["Výkonný souhrn","Executive summary","Vytvoř stručný souhrn pro vedení.","Create a concise executive summary."],["Revize dokumentu","Document review","Najdi nejasnosti, rozpory a chybějící údaje v dokumentu.","Identify ambiguities, contradictions and missing information in a document."]]]];
+function renderPromptLibrary(){const en=lang.value==='en',select=$('prompt-category'),selected=select.value,q=$('prompt-search').value.trim().toLocaleLowerCase();select.replaceChildren(new Option(en?'All categories':'Všechny kategorie',''));promptGroups.forEach((g,i)=>select.append(new Option(g[en?1:0],String(i))));select.value=selected;const results=$('prompt-results');results.replaceChildren();promptGroups.forEach((g,i)=>{if(selected!==''&&selected!==String(i))return;for(const p of g[2]){if(q&&!foldSearch(p.join(' ')).includes(foldSearch(q)))continue;const b=document.createElement('button');b.type='button';b.className='secondary';b.style.cssText='display:block;width:100%;text-align:left;margin:4px 0';b.textContent=g[en?1:0]+' · '+p[en?1:0];b.title=p[en?3:2];b.onclick=()=>{const field=$('chat-input');const prompt=p[en?3:2];const next=field.value?field.value+'\n\n'+prompt:prompt;if(next.length>8000){$('chat-status').textContent=en?'Draft is too long.':'Koncept je příliš dlouhý.';return;}field.value=next;updateChatCount();$('prompt-library').open=false;field.focus();};results.append(b);}});$('prompt-count').textContent=results.childElementCount+' / 100';}
+$('prompt-search').oninput=renderPromptLibrary;$('prompt-category').onchange=renderPromptLibrary;$('prompt-library').addEventListener('toggle',()=>{if($('prompt-library').open)renderPromptLibrary();});$('elio-lang').addEventListener('change',renderPromptLibrary);
+translations.set('Hledat šablonu','Search templates');reverseTranslations.set('Search templates','Hledat šablonu');
+function updateConnection(){const e=$('connection-state');e.textContent=navigator.onLine?'':(lang.value==='en'?'Offline – network actions may fail.':'Offline – síťové akce mohou selhat.');}
+window.addEventListener('online',updateConnection);window.addEventListener('offline',updateConnection);updateConnection();
+$('elio-lang').addEventListener('change',updateConnection);
+$('project-reset').onclick=()=>{$('project-filter').value='';renderTasks();};
+$('calendar-clear').onclick=()=>{calendarSelected='';$('task-due').value='';renderCalendar();};
+$('studio-copy-selection').onclick=async()=>{const e=$('studio-text'),v=e.value.slice(e.selectionStart,e.selectionEnd);if(!v)return;try{await navigator.clipboard.writeText(v);$('studio-status').textContent=tr('Zkopírováno');}catch{$('studio-status').textContent=tr('Kopírování selhalo');}};
+$('studio-trim').onclick=()=>{const e=$('studio-text');e.value=e.value.replace(/[ \t]+$/gm,'');updateStudioCount();};
+for(const [a,b] of [['Zrušit filtr projektu','Clear project filter'],['Zobrazit úkoly','Show tasks'],['Zrušit výběr dne','Clear selected date'],['Kopírovat výběr','Copy selection'],['Odstranit mezery na koncích řádků','Trim trailing whitespace']]){translations.set(a,b);reverseTranslations.set(b,a);}
+function foldSearch(v){return String(v??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase();}
+$('task-order').onchange=renderTasks;
+$('task-reset').onclick=()=>{$('task-search').value='';$('project-filter').value='';$('task-filter').value='all';$('task-order').value='due';renderTasks();};
+$('brain-reset').onclick=()=>{$('memory-search').value='';$('brain-filter').value='';$('brain-sort').value='new';renderBrain();};
+$('studio-select-all').onclick=()=>{$('studio-text').focus();$('studio-text').select();};
+$('studio-normalize').onclick=()=>{$('studio-text').value=$('studio-text').value.replace(/\r\n?/g,'\n');updateStudioCount();};
+for(const [a,b] of [['Podle termínu','By due date'],['Podle názvu','By title'],['Podle projektu','By project'],['Reset filtrů úkolů','Reset task filters'],['Reset filtrů paměti','Reset memory filters'],['Vybrat celý dokument','Select entire document'],['Sjednotit konce řádků','Normalize line endings'],['řádků','lines']]){translations.set(a,b);reverseTranslations.set(b,a);}
+$('voice-test').onclick=()=>speakText(lang.value==='en'?'Hello, I am E.L.IO. This is a voice test.':'Ahoj, jsem E.L.IO. Toto je zkouška hlasu.',true);
+$('voice-reset').onclick=()=>{for(const [id,v] of [['voice-choice',''],['voice-rate','1'],['voice-pitch','1'],['voice-volume','1']]){$(id).value=v;$(id).dispatchEvent(new Event('change'));}};
+function updateVoiceSupport(){const supported='speechSynthesis' in window;const input=!!(window.SpeechRecognition||window.webkitSpeechRecognition);$('voice-test').disabled=!supported;$('voice-support').textContent=lang.value==='en'?'Speech output: '+(supported?'available':'unavailable')+' · Recognition: '+(input?'available':'unavailable'):'Hlasový výstup: '+(supported?'dostupný':'nedostupný')+' · Rozpoznávání: '+(input?'dostupné':'nedostupné');}
+updateVoiceSupport();$('elio-lang').addEventListener('change',updateVoiceSupport);
+for(const [a,b] of [['Hlasitost','Volume'],['Vyzkoušet hlas','Test voice'],['Obnovit nastavení hlasu','Reset voice settings']]){translations.set(a,b);reverseTranslations.set(b,a);}
+$('archive-refresh').onclick=loadArchive;
+$('archive-clear').onclick=()=>{$('archive-search').value='';loadArchive();};
+function updateAttachmentInfo(){if($('chat-attachment-filename'))refreshFileLabels();const e=$('chat-attachment'),f=e.files[0];$('attachment-clear').disabled=!f;$('attachment-info').textContent=f?f.name+' · '+Math.ceil(f.size/1024)+' kB':'';}
+$('attachment-clear').onclick=()=>{$('chat-attachment').value='';updateAttachmentInfo();};
+$('chat-attachment').addEventListener('change',()=>{const f=$('chat-attachment').files[0];if(f&&(f.size>2097152||!['image/jpeg','image/png','image/webp','application/pdf'].includes(f.type))){$('chat-attachment').value='';$('chat-status').textContent=lang.value==='en'?'Unsupported attachment or over 2 MB.':'Nepodporovaná příloha nebo více než 2 MB.';}updateAttachmentInfo();});
+updateAttachmentInfo();
+for(const [a,b] of [['Obnovit archiv','Refresh archive'],['Vymazat hledání','Clear search'],['Odebrat přílohu','Remove attachment']]){translations.set(a,b);reverseTranslations.set(b,a);}
+for(const [a,b] of [['Režim práce','Work mode'],['Plánování','Planning'],['Kontrola výsledku','Review result']]){translations.set(a,b);reverseTranslations.set(b,a);}
+function knowledgeTerms(value){const stop=new Set('jsem jsme jsou bude bylo byla moje muj moje take jako nebo ktere ktery that this with from have your about there their what when'.split(' '));return new Set((foldSearch(value).match(/[a-z0-9]{4,}/g)||[]).filter(x=>!stop.has(x)));}
+function renderKnowledge(){const select=$('knowledge-source'),out=$('knowledge-links');const selected=select.value;select.replaceChildren();out.replaceChildren();if(!currentUserId||brainOwner!==currentUserId||!$('privacy-memory').checked)return;const rows=brainRows.slice(0,200);for(const row of rows){const o=document.createElement('option');o.value=row.id;o.textContent=row.content.slice(0,100);select.append(o);}if(rows.some(x=>x.id===selected))select.value=selected;const root=rows.find(x=>x.id===select.value);if(!root)return;const terms=knowledgeTerms(root.content);const related=rows.filter(x=>x.id!==root.id).map(x=>({x,shared:[...knowledgeTerms(x.content)].filter(t=>terms.has(t))})).filter(x=>x.shared.length).sort((a,b)=>b.shared.length-a.shared.length).slice(0,8);const head=document.createElement('p');head.textContent=(lang.value==='en'?'Related memories: ':'Související vzpomínky: ')+related.length;out.append(head);for(const {x,shared} of related){const b=document.createElement('button');b.className='secondary';b.style.cssText='display:block;width:100%;text-align:left;margin:6px 0';b.textContent=x.content.slice(0,160)+' · '+shared.slice(0,5).join(', ');b.onclick=()=>{select.value=x.id;renderKnowledge();};out.append(b);}}
+$('knowledge-source').onchange=renderKnowledge;$('knowledge-panel').addEventListener('toggle',()=>{if($('knowledge-panel').open)renderKnowledge();});$('privacy-memory').addEventListener('change',renderKnowledge);$('elio-lang').addEventListener('change',renderKnowledge);
+for(const [a,b] of [['Mapa souvislostí','Knowledge connections'],['Podobnost slov, nikoli potvrzené vztahy.','Word similarity, not confirmed relationships.']]){translations.set(a,b);reverseTranslations.set(b,a);}
+function automationRules(){if(!currentUserId)return [];try{const rows=JSON.parse(localStorage.getItem('elio-automation:'+currentUserId)||'[]');return Array.isArray(rows)?rows.filter(x=>x&&['due','open'].includes(x.type)).slice(0,2):[];}catch{return [];}}
+function saveAutomationRules(rows){if(!currentUserId)return;try{localStorage.setItem('elio-automation:'+currentUserId,JSON.stringify(rows));renderAutomations();}catch{setStatus(tr('Uložení selhalo'));}}
+function renderAutomations(){const out=$('automation-list');out.replaceChildren();if(!currentUserId)return;const owner=currentUserId;for(const rule of automationRules()){const row=document.createElement('div');row.className='item';const title=document.createElement('strong');title.textContent=rule.type==='due'?tr('Úkoly dnes a po termínu'):tr('Všechny otevřené úkoly');const toggle=document.createElement('input');toggle.type='checkbox';toggle.style.width='auto';toggle.checked=rule.enabled===true;toggle.onchange=()=>{if(owner===currentUserId)saveAutomationRules(automationRules().map(x=>x.type===rule.type?{...x,enabled:toggle.checked}:x));};const result=document.createElement('div');result.className='muted';if(rule.enabled&&$('privacy-workspace').checked&&taskOwner===owner){const today=new Date().toLocaleDateString('sv-SE');const count=readTasks().filter(t=>!t.done&&(rule.type==='open'||t.due&&t.due<=today)).length;result.textContent=(lang.value==='en'?'Matching tasks: ':'Odpovídající úkoly: ')+count;}else result.textContent=lang.value==='en'?'Paused or data unavailable':'Pozastaveno nebo data nedostupná';const del=document.createElement('button');del.className='secondary';del.textContent=lang.value==='en'?'Remove':'Odstranit';del.onclick=()=>{if(owner===currentUserId)saveAutomationRules(automationRules().filter(x=>x.type!==rule.type));};row.append(toggle,title,result,del);out.append(row);}}
+$('automation-add').onclick=()=>{const type=$('automation-type').value;const rows=automationRules();if(!rows.some(x=>x.type===type))saveAutomationRules([...rows,{type,enabled:true}]);};
+$('automation-run').onclick=async()=>{if(currentUserId&&$('privacy-workspace').checked)await refreshTasks();renderAutomations();};
+$('privacy-workspace').addEventListener('change',renderAutomations);$('elio-lang').addEventListener('change',renderAutomations);
+for(const [a,b] of [['Automatizace','Automations'],['Lokální pravidla – kontrola pouze při otevřené aplikaci nebo ručně.','Local rules – checked only while the app is open or manually.'],['Úkoly dnes a po termínu','Tasks due today or overdue'],['Všechny otevřené úkoly','All open tasks'],['Přidat pravidlo','Add rule'],['Zkontrolovat nyní','Check now']]){translations.set(a,b);reverseTranslations.set(b,a);}
+translations.set('Týmová analýza','Team analysis');reverseTranslations.set('Team analysis','Týmová analýza');
+for(const [a,b] of [["Šablony požadavků / Prompt library (100)","Prompt library (100)"],["Příloha pro AI (obrázek / PDF, max. 2 MB)","AI attachment (image / PDF, max. 2 MB)"],["Soubor bude odeslán poskytovateli AI, originál se neukládá do archivu.","The file is sent to the AI provider; the original is not archived."],["Úkoly se synchronizují s účtem. Původní lokální úkoly zůstávají v prohlížeči.","Tasks sync with your account. Original local tasks remain in the browser."],["Převést lokální úkoly","Import local tasks"],["Kalendář úkolů","Task calendar"],["Všechny úkoly","All tasks"],["Nedokončené","Incomplete"],["Dnes a po termínu","Due today or overdue"],["Dokončené","Completed"],["Automaticky pokračovat v poslechu","Automatically resume listening"],["Přerušit odpověď","Interrupt response"],["Statistiky tohoto zařízení, nikoli fakturace poskytovatele.","Device statistics, not provider billing."],["Soukromí a kontext","Privacy and context"],["Používat uloženou paměť","Use saved memory"],["Používat jiné rozhovory","Use other conversations"],["Povolit internetové vyhledávání","Allow web search"],["Používat kontext úkolů","Use task context"],["Aktuální rozhovor se nadále ukládá. Nastavení platí pro tento prohlížeč.","The current conversation is still saved. Settings apply to this browser."],["Výběr hlasu","Voice selection"],["Automatický hlas","Automatic voice"],["Výška hlasu","Voice pitch"],["Hledat v názvech a zprávách...","Search titles and messages..."],["Konverzace","Conversations"],["Automaticky","Automatic"],["Dnes","Today"],["Změnit kategorii","Change category"],["Chyba načítání paměti.","Failed to load memory."],["Chyba načítání archivu.","Failed to load archive."],["Chyba načítání poznámek.","Failed to load notes."],["Bez úkolů","No tasks"],["Zkopírováno","Copied"],["Kopírování selhalo","Copy failed"]]){translations.set(a,b);reverseTranslations.set(b,a);}
+for(const [a,b] of [['Vybrat soubor','Choose file'],['Není vybrán žádný soubor','No file selected']]){translations.set(a,b);reverseTranslations.set(b,a);}
+function refreshFileLabels(){for(const id of ['chat-attachment','studio-file']){const f=$(id).files[0];$(id+'-filename').textContent=f?f.name:tr('Není vybrán žádný soubor');}}
+for(const id of ['chat-attachment','studio-file']){$(id+'-choose').onclick=()=>$(id).click();$(id).addEventListener('change',()=>queueMicrotask(refreshFileLabels));}
+$('elio-lang').addEventListener('change',refreshFileLabels);$('authLang').addEventListener('change',refreshFileLabels);
+refreshFileLabels();
+translations.set('E.L.IO. přemýšlí…','E.L.IO. is thinking…');reverseTranslations.set('E.L.IO. is thinking…','E.L.IO. přemýšlí…');
 // INICIALIZACE
 
 const {data,error} = await db.auth.getSession();

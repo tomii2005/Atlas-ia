@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const html=readFileSync('index.html','utf8');
+const parts=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
+const fields={},mics=[],sent=[];
+let timer;
+const field=id=>fields[id]??={classList:{add(){},remove(){},contains(){return true}},addEventListener(k,f){this[k]=f}};
+const document={hidden:false,addEventListener(k,f){this[k]=f}};
+class Mic{start(){mics.push(this)}abort(){this.aborted=true}}
+const env={window:{webkitSpeechRecognition:Mic},document,navigator:{onLine:true},$:field,
+  currentUserId:'first',isListening:false,recognition:null,lang:{value:'cs'},isSending:false,
+  setTimeout:f=>timer=f,clearTimeout:()=>timer=null,sendChatMessage:x=>sent.push(x)};
+runInNewContext(parts('let voiceLoop=', 'function speakText(')+parts('const SpeechRecognition =','// ODESLÁNÍ Z HLASOVÉHO REŽIMU'),env);
+field('voice-handsfree').checked=true;
+const start=field('voice-start').click;
+const result={results:[[{transcript:'Ahoj'}]]};
+start();field('voice-stop').click();
+mics[0].onstart();mics[0].onresult(result);
+assert.ok(mics[0].aborted);assert.deepEqual(sent,[]);
+start();mics[1].onerror({error:'no-speech'});timer();
+assert.equal(mics[2].lang,'cs-CZ');
+mics[1].onresult(result);assert.deepEqual(sent,[]);
+mics[2].onresult(result);mics[2].onresult(result);
+assert.deepEqual(sent,['Ahoj']);
+mics[2].onend();timer();
+document.hidden=true;document.visibilitychange();mics[3].onresult(result);
+assert.ok(mics[3].aborted);assert.equal(sent.length,1);
+document.hidden=false;env.lang.value='en';start();
+assert.equal(mics[4].lang,'en-GB');
+mics[4].onerror({error:'not-allowed'});assert.equal(timer,null);
+assert.match(field('voice-status').textContent,/Allow microphone/);
+assert.ok(!html.includes('usage-limit'));
+const events={},writes=[];
+let offline=false;
+const cache={put:async r=>{writes.push(r.url);throw Error('full')},match:async r=>r==='/Atlas-ia/index.html'?'shell':undefined};
+runInNewContext(readFileSync('service-worker.js','utf8'),{
+ self:{location:{origin:'https://example.org'},addEventListener:(k,f)=>events[k]=f},
+ URL,Response,caches:{open:async()=>cache},fetch:async()=>{if(offline)throw Error();return new Response('fresh')}
+});
+function visit(path,mode='navigate'){
+ let response;
+ events.fetch({request:{method:'GET',mode,url:'https://example.org/Atlas-ia/'+path},respondWith(p){response=p}});
+ return response;
+}
+assert.equal(await (await visit('?code=dummy')).text(),'fresh');
+assert.equal(writes.length,0);
+assert.equal(await (await visit('')).text(),'fresh');
+assert.equal(writes.length,1);
+offline=true;
+assert.equal(await visit(''),'shell');
+assert.equal(visit('private.json','cors'),undefined);
+console.log('Voice and offline mocks passed');

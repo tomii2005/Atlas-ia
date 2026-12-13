@@ -1,10 +1,10 @@
 
-const CACHE_NAME = "elio-v7";
+const CACHE_NAME = "elio-v16.1";
 
 const FILES_TO_CACHE = [
   "/Atlas-ia/",
   "/Atlas-ia/index.html",
-  "/Atlas-ia/css/style.css?v=integration-v7",
+  "/Atlas-ia/css/style.css?v=cosmic-glass-v16",
   "/Atlas-ia/js/pwa.js",
   "/Atlas-ia/manifest.json",
   "/Atlas-ia/assets/elio-background.png",
@@ -43,6 +43,10 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (!url.pathname.startsWith("/Atlas-ia/")) return;
 
+  // Never persist sign-in redirects, recovery codes or arbitrary query strings.
+  const allowed = FILES_TO_CACHE.includes(url.pathname + url.search);
+  if (!allowed && request.mode !== "navigate") return;
+
   event.respondWith(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
@@ -52,14 +56,14 @@ self.addEventListener("fetch", (event) => {
           cache: "no-cache"
         });
 
-        if (response.ok) {
-          await cache.put(request, response.clone());
+        if (allowed && response.ok && !response.redirected) {
+          try { await cache.put(request, response.clone()); } catch { /* Storage full. Return live response. */ }
         }
 
         return response;
 
       } catch (error) {
-        const cached = await cache.match(request);
+        const cached = allowed && await cache.match(request);
 
         if (cached) return cached;
 
