@@ -18,17 +18,17 @@ async function probeFreeModels(){
  const key=Deno.env.get('GEMINI_API_KEY');
  if(!key)return 'missing key';
  const outcomes=[];
- for(const model of ['gemma-4-26b-a4b-it','gemma-4-31b-it']){
+ for(const model of ['gemma-4-31b-it','gemma-4-26b-a4b-it']){
   try{
    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{
-    method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:AbortSignal.timeout(14000),
+    method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:AbortSignal.timeout(model.includes('31b')?30000:18000),
     body:JSON.stringify({system_instruction:{parts:[{text:'Answer with only the requested word.'}]},
       contents:[{role:'user',parts:[{text:'Reply with the word OK'}]}],
       generationConfig:{temperature:0.2,topP:0.9,maxOutputTokens:256}})});
    const data=await r.json();
    const answer=data.candidates?.[0]?.content?.parts?.filter((p:any)=>!p.thought).map((p:any)=>p.text).join('').trim();
    outcomes.push(model.slice(8,11)+' '+(r.ok?(/^OK[.!]?$/i.test(answer||'')?'OK':'unexpected'):r.status));
-  }catch{outcomes.push(model.slice(8,11)+' unavailable')}
+  }catch(error){outcomes.push(model.slice(8,11)+(error instanceof Error&&error.name==='TimeoutError'?' timeout':' unavailable'))}
  }
  return outcomes.join(', ');
 }

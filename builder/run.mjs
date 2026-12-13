@@ -121,7 +121,7 @@ async function monitor(){
   detail=healthDetail({web,matching,revision,sandbox,...coverage});
   const confirmed=ok&&matching?
     await confirmDelayed(revision,git('log','-1','--format=%s'),io):undefined;
-  const checkModels=process.env.GITHUB_EVENT_NAME==='push'&&
+  const checkModels=process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&
     git('diff','--name-only','HEAD^','HEAD').split('\n').includes('supabase/functions/elio-builder/index.ts');
   const stats=await invoke({op:'monitor',sample:{ok,detail,ms,confirmed},checkModels});
   return {healthy:ok&&matching,plan:stats?.plan};
