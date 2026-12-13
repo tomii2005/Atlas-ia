@@ -10,7 +10,7 @@ const document={hidden:false,addEventListener(k,f){this[k]=f}};
 class Mic{start(){mics.push(this)}abort(){this.aborted=true}}
 const env={voiceRules:{resumeMs:500,silenceRetries:1,networkRetries:1},window:{webkitSpeechRecognition:Mic},document,navigator:{onLine:true},$:field,
   currentUserId:'first',isListening:false,recognition:null,lang:{value:'cs'},isSending:false,
-  setTimeout:f=>timer=f,clearTimeout:()=>timer=null,sendChatMessage:x=>sent.push(x)};
+  setTimeout:f=>timer=f,clearTimeout:()=>timer=null,naturalInput:x=>sent.push(x)};
 runInNewContext(parts('let voiceLoop=', 'function speakText(')+parts('const SpeechRecognition =','// ODESLÁNÍ Z HLASOVÉHO REŽIMU'),env);
 field('voice-handsfree').checked=true;
 const start=field('voice-start').click;
