@@ -1,3 +1,4 @@
+import {voiceScenarios} from './support/voice.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
@@ -91,6 +92,7 @@ for(const locale of ['cs','en'])for(const newline of ['\r','\n','\r\n']){
   });
  }
 }
+await voiceScenarios(html,scenario);
 const total=[...counts.values()].reduce((a,b)=>a+b,0);
 assert.ok(total>=1000);
 console.log('Scenarios passed:',total,Object.fromEntries(counts));

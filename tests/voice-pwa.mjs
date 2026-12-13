@@ -9,7 +9,7 @@ const field=id=>fields[id]??={classList:{add(){},remove(){},contains(){return tr
 const document={hidden:false,addEventListener(k,f){this[k]=f}};
 class Mic{start(){mics.push(this)}abort(){this.aborted=true}}
 const env={voiceRules:{resumeMs:500,silenceRetries:1,networkRetries:1},window:{webkitSpeechRecognition:Mic},document,navigator:{onLine:true},$:field,
-  currentUserId:'first',isListening:false,recognition:null,lang:{value:'cs'},isSending:false,
+  currentUserId:'first',currentConversationId:'thread',editBusy:false,isListening:false,recognition:null,lang:{value:'cs'},isSending:false,
   setTimeout:f=>timer=f,clearTimeout:()=>timer=null,naturalInput:x=>sent.push(x)};
 runInNewContext(parts('let voiceLoop=', 'function speakText(')+parts('const SpeechRecognition =','// ODESLÁNÍ Z HLASOVÉHO REŽIMU'),env);
 field('voice-handsfree').checked=true;
@@ -84,3 +84,29 @@ speechEnv.speakText('Test');
 assert.equal(speechEnv.voiceSpeaking,false);
 assert.ok(speechEnv.stopped);
 assert.match(field('voice-status').textContent,/Playback unavailable/);
+
+// Exercise the actual request builder, including the attachment and draft lifecycle.
+const requestFields={'chat-attachment':{files:[{type:'image/png',size:10}],value:'draft.png'},
+ 'chat-input':{value:'Unsent message'}};
+const requests=[];
+const requestEnv={currentUserId:'owner',currentConversationId:'thread',editBusy:false,
+ isSending:false,voiceEpoch:1,lang:{value:'cs'},navigator:{onLine:true},document:{hidden:false},
+ $:id=>requestFields[id]??={},personalityProfile:{},recentIntent:null,
+ recordUsage(){},addChatMessage(){},showThinking:()=>({remove(){}}),updateChatCount(){},
+ dispatchActionProposals(){},speakText(){},updateAttachmentInfo(){},loadConversation(){},
+ db:{functions:{invoke:async(_,payload)=>{requests.push(payload.body);return {data:{answer:'ok'}}}},
+ from:()=>({select(){return this},eq(){return this},maybeSingle(){return {data:null}}})}};
+runInNewContext(parts('async function sendChatMessage(', "$('chat-send').addEventListener"),requestEnv);
+await requestEnv.sendChatMessage('Hlasová zpráva',true);
+assert.equal(requests.length,1);
+assert.equal(requests[0].attachment,null);
+assert.equal(requests[0].message,'Hlasová zpráva');
+assert.equal(requestFields['chat-input'].value,'Unsent message');
+assert.equal(requestFields['chat-attachment'].value,'draft.png');
+assert.equal(requestFields['chat-status'].textContent,'');
+assert.equal(requestEnv.isSending,false);
+requestEnv.FileReader=class{readAsDataURL(){this.result='data:image/png;base64,QQ==';this.onload()}};
+await requestEnv.sendChatMessage('Unsent message');
+assert.equal(requests[1].attachment.data,'QQ==');
+assert.equal(requestFields['chat-input'].value,'');
+assert.equal(requestFields['chat-attachment'].value,'');

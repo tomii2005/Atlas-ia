@@ -1135,7 +1135,21 @@ function stopVoiceLoop(){
   quietCount=networkCount=0;voiceLoop=false;voiceSpeaking=false;voiceEpoch++;
   clearTimeout(voiceTimer);resetMic();window.speechSynthesis?.cancel();
 }
-function resumeVoice(delay=voiceRules.resumeMs){clearTimeout(voiceTimer);const epoch=voiceEpoch;voiceTimer=setTimeout(()=>{if(epoch!==voiceEpoch||!voiceLoop||!currentUserId||document.hidden||!$('view-voice').classList.contains('active'))return;if(isSending||voiceSpeaking||isListening){resumeVoice();return;}startListening();},delay);}
+function resumeVoice(delay=voiceRules.resumeMs){
+  clearTimeout(voiceTimer);
+  const epoch=voiceEpoch,owner=currentUserId,thread=currentConversationId;
+  voiceTimer=setTimeout(()=>{
+    if(epoch!==voiceEpoch||!voiceLoop)return;
+    voiceTimer=null;
+    if(!owner||owner!==currentUserId||thread!==currentConversationId||document.hidden||
+       !$('voice-handsfree').checked||!$('view-voice').classList.contains('active')){
+      stopVoiceLoop();return;
+    }
+    if(isListening)return;
+    if(isSending||voiceSpeaking){resumeVoice();return}
+    startListening();
+  },delay);
+}
 function speakText(text,force=false){
   if((!voiceEnabled&&!force) || !('speechSynthesis' in window)) return;
 
@@ -1344,7 +1358,7 @@ async function sendComposer(command,voiceReport=false){
   const cmd=raw.match(/^\/(uprav|navrh|návrh|vrat|vrať|nasad|stav|diag|hlas|kod|kód|analyza|analýza|historie|kodhistorie|kodstav|kodvrat|kodzrus)(?:\s+([\s\S]*))?$/i);
   if(!cmd)return naturalInput(raw);
   if(editBusy||isSending||!currentUserId)return;
-  if($('chat-attachment').files.length){setStatus('Nejdřív odeber přílohu.');return}
+  if(!voiceReport&&$('chat-attachment').files.length){setStatus('Nejdřív odeber přílohu.');return}
   const owner=currentUserId,conversation=currentConversationId;
   const mode=cmd[1].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   const report=msg=>{
@@ -1355,7 +1369,8 @@ async function sendComposer(command,voiceReport=false){
     $('chat-messages').append(line);$('chat-messages').scrollTop=$('chat-messages').scrollHeight;
   };
   stopVoiceLoop();editBusy=true;
-  $('chat-input').value='';updateChatCount();$('chat-send').disabled=true;
+  if(!voiceReport){$('chat-input').value='';updateChatCount()}
+  $('chat-send').disabled=true;
   document.querySelector('.chat-panel').classList.remove('command-home');
   $('chat-status').textContent='Ověřuji oprávnění a zadání…';
   let publishing=false;
@@ -1469,7 +1484,7 @@ async function sendChatMessage(message,voice=false){
 
   addChatMessage('user',message);
 
-  $('chat-input').value = '';updateChatCount();
+  if(!voice){$('chat-input').value = '';updateChatCount()}
   $('chat-status').textContent = lang.value==='en'?'E.L.IO. is thinking...':'E.L.IO. přemýšlí...';
 
   const thinking=showThinking();
@@ -1478,7 +1493,7 @@ async function sendChatMessage(message,voice=false){
   const prior=recentIntent?.owner===usageOwner&&recentIntent.thread===thread&&Date.now()-recentIntent.time<300000&&$('privacy-history').checked?recentIntent:null;
   try{
     const conversationId = currentConversationId;
-    const file=$('chat-attachment').files[0];
+    const file=voice?null:$('chat-attachment').files[0];
     let attachment=null;
     if(file){if(file.size>2097152||!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw new Error('Unsupported file or max 2 MB exceeded');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});if(currentUserId!==usageOwner||currentConversationId!==conversationId)throw new Error('Session changed');attachment={mime_type:file.type,data};}
     const {data,error} = await db.functions.invoke('elio-chat',{
@@ -1508,7 +1523,7 @@ async function sendChatMessage(message,voice=false){
       return;
     }
     if(!data?.answer) throw new Error('Server nevrátil odpověď.');
-    if(currentUserId===usageOwner){recordUsage(data.usage||{},usageOwner);$('chat-attachment').value='';updateAttachmentInfo();}
+    if(currentUserId===usageOwner){recordUsage(data.usage||{},usageOwner);if(file&&$('chat-attachment').files[0]===file){$('chat-attachment').value='';updateAttachmentInfo()}}
 
     if(currentUserId!==usageOwner||currentConversationId!==conversationId)return;
     if(currentConversationId===conversationId){addChatMessage('assistant',data.answer);dispatchActionProposals(data);}
@@ -1575,10 +1590,17 @@ function startListening(){
     return;
   }
   if(voiceSpeaking){voiceEpoch++;voiceSpeaking=false;window.speechSynthesis?.cancel()}
-  const owner=currentUserId;
+  clearTimeout(voiceTimer);voiceTimer=null;
+  const owner=currentUserId,thread=currentConversationId;
   try{
     const mic=recognition=new SpeechRecognition();
-    const active=()=>recognition===mic && currentUserId===owner && !document.hidden;
+    const active=()=>{
+      if(recognition!==mic)return false;
+      if(currentUserId!==owner||currentConversationId!==thread||document.hidden){
+        stopVoiceLoop();return false;
+      }
+      return true;
+    };
     mic.lang=en?'en-GB':'cs-CZ';
     mic.continuous=false;mic.interimResults=false;mic.maxAlternatives=1;
     let sent=false;
@@ -1591,11 +1613,19 @@ function startListening(){
       status(en?'Listening…':'Poslouchám…');
     };
     mic.onresult=event=>{
-      if(!active() || sent || voiceSpeaking || isSending || event.results?.[0]?.isFinal===false)return;
-      const transcript=event.results?.[0]?.[0]?.transcript?.trim();
+      if(!active()||sent||voiceSpeaking||isSending||editBusy)return;
+      const result=event.results?.[event.resultIndex??0];
+      if(result?.isFinal===false||typeof result?.[0]?.transcript!=='string')return;
+      const transcript=result[0].transcript.trim();
       if(!transcript)return;
       sent=true;quietCount=networkCount=0;
-      $('chat-input').value=transcript;$('voice-input').value=transcript;
+      if(navigator.onLine===false||!thread||transcript.length>8000){
+        stopVoiceLoop();
+        status(navigator.onLine===false?(en?'Offline.':'Bez připojení.'):!thread?
+          (en?'Conversation not ready.':'Rozhovor ještě není připraven.'):
+          (en?'Voice message too long.':'Hlasová zpráva je příliš dlouhá.'));
+        return;
+      }
       $('voice-status').textContent=(en?'Recognized: ':'Rozpoznáno: ')+transcript;
       naturalInput(transcript,true);
     };
@@ -1619,7 +1649,7 @@ function startListening(){
       status(errors[event.error] || (en?'Listening stopped.':'Poslech zastaven.'));
     };
     mic.onend=()=>{
-      if(recognition!==mic)return;
+      if(!active())return;
       recognition=null;resetMic();
       if(voiceLoop&&!sent&&quietCount++>=voiceRules.silenceRetries){stopVoiceLoop();status(en?"No speech detected.":"Neslyšel jsem žádnou řeč.");return}
       if(voiceLoop)resumeVoice();
@@ -1646,7 +1676,7 @@ $('voice-stop').addEventListener('click',()=>{
 $('voice-send').addEventListener('click',()=>{
   const message = $('voice-input').value.trim();
 
-  if(!message) return;
+  if(!message||isSending||editBusy||!currentUserId||!currentConversationId||navigator.onLine===false||message.length>8000)return;
 
   $('voice-input').value = '';
   showView('chat');
