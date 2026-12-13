@@ -20,3 +20,5 @@ jobs:
       - run: node tests/voice-pwa.mjs
       - run: node tests/editor.mjs
       - run: node tests/builder.mjs
+      - run: node tests/release.mjs
+      - run: node --check builder/run.mjs
