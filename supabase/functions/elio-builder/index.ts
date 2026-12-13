@@ -13,6 +13,25 @@ async function rpc(name:string,args:unknown){
   if(!res.ok)throw Error('Database');
   return res.json();
 }
+// A fixed capability check, only for authenticated release jobs. No chat data.
+async function probeFreeModels(){
+ const key=Deno.env.get('GEMINI_API_KEY');
+ if(!key)return 'missing key';
+ const outcomes=[];
+ for(const model of ['gemma-4-26b-a4b-it','gemma-4-31b-it']){
+  try{
+   const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{
+    method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:AbortSignal.timeout(14000),
+    body:JSON.stringify({system_instruction:{parts:[{text:'Answer with only the requested word.'}]},
+      contents:[{role:'user',parts:[{text:'Reply with the word OK'}]}],
+      generationConfig:{temperature:0.2,topP:0.9,maxOutputTokens:256}})});
+   const data=await r.json();
+   const answer=data.candidates?.[0]?.content?.parts?.filter((p:any)=>!p.thought).map((p:any)=>p.text).join('').trim();
+   outcomes.push(model.slice(8,11)+' '+(r.ok?(/^OK[.!]?$/i.test(answer||'')?'OK':'unexpected'):r.status));
+  }catch{outcomes.push(model.slice(8,11)+' unavailable')}
+ }
+ return outcomes.join(', ');
+}
 Deno.serve(async req=>{
   if(req.method!=='POST')return send({},405);
   let runner:string;
@@ -27,7 +46,13 @@ Deno.serve(async req=>{
   }catch{return send({},401)}
   try{
     const body=await req.json();
-    if(body.op==='monitor')return send(await rpc('elio_health',{sample:body.sample}));
+    if(body.op==='monitor'){
+      if(body.checkModels===true&&body.sample?.ok){
+        const result=await probeFreeModels();
+        body.sample.detail='Gemma 4 · '+result+'\n'+body.sample.detail;
+      }
+      return send(await rpc('elio_health',{sample:body.sample}));
+    }
     if(body.op==='finish'){
       if(!['proposed','analyzed','unchanged','failed','published','committed','reverted','blocked','revert_pending'].includes(body.status))return send({},400);
       return send(await rpc('elio_build',{op:'finish',payload:{id:body.id,runner,status:body.status,report:body.report,commit:body.commit,diagnostic:body.diagnostic}}));
