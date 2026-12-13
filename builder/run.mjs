@@ -74,10 +74,11 @@ async function monitor(){
   let web=false;
   try{
     const response=await fetch(root+'?status='+process.env.GITHUB_RUN_ID,{signal:AbortSignal.timeout(10000)});
-    web=response.ok&&(await response.text()).includes('id="login"');
+    const html=await response.text();
+    web=response.ok&&['id="login"','data-delete-conversation=','function naturalInput(','id="view-buttons"','E.L.IO. V20'].every(marker=>html.includes(marker));
   }catch{}
   const ms=Date.now()-start;
-  let ok=web,detail=web?'Web dostupný, testy prošly.':'Web nebylo možné načíst. Prověř GitHub Pages.';
+  let ok=web,detail=web?'Web V20 včetně archivu je dostupný, testy prošly.':'Web není dostupný nebo neobsahuje aktuální archiv. Prověř GitHub Pages.';
   try{verify()}catch{
     ok=false;detail='Testy neprošly. Zkontroluj poslední změnu v historii.';
     try{
