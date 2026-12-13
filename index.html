@@ -22,6 +22,17 @@
 <!-- LOGIN -->
 
 
+<div id="account-layer" class="hidden" style="position:fixed;inset:0;background:#080a12ee;z-index:99999;overflow:auto;padding:12vh 18px">
+<form id="account-form" style="max-width:390px;margin:auto;background:#15192b;border:1px solid #444866;padding:24px;border-radius:22px;display:grid;gap:14px">
+<h2 id="account-heading"></h2>
+<p id="account-info"></p>
+<input required type="password" id="account-secret">
+<input type="password" autocomplete="new-password" id="account-repeat">
+<p id="account-error" role="alert"></p>
+<button id="account-submit" type="submit"></button>
+<button class="secondary" id="account-cancel" type="button"></button>
+</form>
+</div>
 <section id="login" class="hidden">
 <header><strong>E.L.IO.</strong><span>Intelligence Ecosystem</span>
 <label><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12H22M12 2Q3 12 12 22Q21 12 12 2M4 7H20M4 17H20"/></svg><select id="authLang" aria-label="Jazyk / Language"><option value="cs">CZ</option><option value="en">EN</option></select></label></header>
@@ -35,7 +46,7 @@
 <button id="loginBtn"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12H21M13 4L21 12L13 20"/></svg><span data-en="Sign in">Přihlásit se</span></button>
 <div class="or"><span data-en="or">nebo</span></div>
 <div class="choices"><button id="showRegisterBtn"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 21a9 7 0 0 1 18 0ZM20 6V12M17 9H23"/></svg><span data-en="Sign up">Registrovat se</span></button>
-<button id="forgotPasswordBtn" disabled title="Obnova hesla zatím není dostupná"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12A10 10 0 1 1 5 19M2 6V12H8"/></svg><span data-en="Forgot password">Zapomenuté heslo</span></button></div>
+<button id="forgotPasswordBtn" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12A10 10 0 1 1 5 19M2 6V12H8"/></svg><span data-en="Forgot password">Zapomenuté heslo</span></button></div>
 </div>
 <div id="register-form" class="hidden">
 <div class="entry"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 21a9 7 0 0 1 18 0Z"/></svg><input id="registerEmail" type="email" autocomplete="email" placeholder="E-mailová adresa" aria-label="E-mailová adresa" data-en="Email address"></div>
@@ -314,6 +325,7 @@
             <strong>Účet</strong>
             <div class="muted">Odhlášení z aplikace</div>
           </div>
+          <button class="secondary" id="delete-account" style="color:#ffabb2">Smazat účet / Delete account</button>
           <button class="secondary" id="logout-settings">
             Odhlásit
           </button>
@@ -416,7 +428,7 @@ const lang = $('authLang');
 function localizeLogin(){
   const en = lang.value === 'en';
   $('login').lang = lang.value;
-  $('forgotPasswordBtn').title = en ? 'Password recovery is not available yet' : 'Obnova hesla zatím není dostupná';
+
   document.querySelectorAll('#login [data-en]').forEach(el=>{
     const key = el.tagName === 'INPUT' ? 'placeholder' : 'textContent';
     el.dataset.cs ||= el[key];
@@ -1275,6 +1287,7 @@ $('voice-send').addEventListener('click',()=>{
 // AUTH
 
 function showLoggedOut(){
+  for(const id of ['password','registerPassword','registerPasswordConfirm'])$(id).value='';
   stopVoiceLoop();voiceSpeaking=false;window.speechSynthesis?.cancel();$('voice-handsfree').checked=false;
   currentUserId = null;$('automation-list').replaceChildren();$('automation-panel').open=false;
   voiceEpoch++;voiceRate=1;voiceEnabled=true;updateVoiceButtons();$('voice-choice').value='';$('voice-volume').value='1';$('voice-pitch').value='1';$('voice-rate').value='1';
@@ -1307,6 +1320,7 @@ function showLoggedOut(){
 }
 
 async function showSession(session){
+  if(accountMode==='recover')return;
   if(!session){
     showLoggedOut();
     return;
@@ -1475,7 +1489,104 @@ $('logout-settings').addEventListener('click',logout);
 
 // SLEDOVÁNÍ AUTH STAVU
 
+let accountMode='', accountOwner='', accountBusy=false;
+const copy=(cs,en)=>($('elio-lang').value==='en' && currentUserId || !currentUserId && lang.value==='en')?en:cs;
+$('forgotPasswordBtn').onclick=async()=>{
+  if(authBusy)return;
+  const email=$('email').value.trim();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){
+    setStatus(copy('Vyplň platný e-mail.','Enter a valid email address.'));
+    $('email').focus();return;
+  }
+  authBusy=true;$('forgotPasswordBtn').disabled=true;
+  try{
+    const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:new URL('./',location.href).href});
+    if(error)throw error;
+    setStatus(copy('Pokud účet existuje, zkontroluj e-mail i spam.','If the account exists, check your inbox and spam.'));
+  }catch{setStatus(copy('Odkaz se nepodařilo odeslat. Zkus to později.','Could not send link. Try later.'))}
+  finally{authBusy=false;$('forgotPasswordBtn').disabled=false}
+};
+function closeAccount(){
+  $('account-form').reset();$('account-layer').classList.add('hidden');
+  $('app').inert=false;$('login').inert=false;accountMode='';accountOwner='';
+}
+function openAccount(mode,owner){
+  if(!owner||accountBusy)return;
+  const del=mode==='delete';
+  accountMode=mode;accountOwner=owner;
+  $('account-form').reset();$('account-error').textContent='';
+  $('account-heading').textContent=del?copy('Trvale smazat účet','Delete account permanently'):copy('Nové heslo','New password');
+  $('account-info').textContent=del?copy('Smažou se konverzace, paměť, poznámky, úkoly i místní data tohoto účtu v tomto prohlížeči. Akci nelze vrátit.','Chats, memories, notes, tasks and this account’s local data in this browser will be deleted. This cannot be undone.'):copy('Použij alespoň 12 znaků.','Use at least 12 characters.');
+  const field=$('account-secret'),repeat=$('account-repeat');
+  field.autocomplete=del?'current-password':'new-password';
+  field.placeholder=del?copy('Současné heslo','Current password'):copy('Nové heslo','New password');
+  repeat.placeholder=copy('Zopakuj heslo','Repeat password');
+  for(const el of [field,repeat])el.setAttribute('aria-label',el.placeholder);
+  repeat.disabled=del;repeat.classList.toggle('hidden',del);
+  $('account-submit').textContent=del?copy('Nevratně smazat','Delete permanently'):copy('Uložit heslo','Save password');
+  $('account-cancel').textContent=copy('Zrušit','Cancel');
+  $('app').inert=true;$('login').inert=true;$('account-layer').classList.remove('hidden');field.focus();
+}
+$('delete-account').onclick=()=>openAccount('delete',currentUserId);
+$('account-cancel').onclick=async()=>{
+  if(accountBusy)return;
+  const recovery=accountMode==='recover';closeAccount();
+  if(recovery){await db.auth.signOut({scope:'local'});location.reload()}
+};
+function purgeLocal(owner){
+  for(const key of Object.keys(localStorage)){
+    const [prefix,id]=key.split(':');
+    if(id===owner && ['elio-pref','elio-usage','elio-limit','elio-automation','elio-studio','elio-tasks'].includes(prefix))localStorage.removeItem(key);
+  }
+}
+$('account-form').onsubmit=async e=>{
+  e.preventDefault();
+  if(accountBusy||!accountOwner)return;
+  const owner=accountOwner,del=accountMode==='delete',password=$('account-secret').value;
+  const errorBox=$('account-error');
+  if(!del&&(password.length<12||password!==$('account-repeat').value)){
+    errorBox.textContent=copy('Zadej dvakrát stejné heslo o alespoň 12 znacích.','Enter matching passwords of at least 12 characters.');return;
+  }
+  accountBusy=true;$('account-submit').disabled=true;$('account-cancel').disabled=true;
+  let completed=false;
+  try{
+    const {data:{user}}=await db.auth.getUser();
+    if(user?.id!==owner||accountOwner!==owner)throw Error();
+    if(del){
+      const temp=createClient(SUPABASE_URL,KEY,{auth:{storageKey:'elio-confirm',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+      const {data,error}=await temp.auth.signInWithPassword({email:user.email,password});
+      if(error||data.user?.id!==owner||currentUserId!==owner)throw Error();
+      try{
+        const reply=await temp.functions.invoke('elio-chat',{body:{action:'delete-own-account',owner,confirm:'DELETE'}});
+        if(reply.error||!reply.data?.deleted)throw Error();
+        completed=true;
+      }finally{if(!completed)await temp.auth.signOut({scope:'local'})}
+      purgeLocal(owner);
+    }else{
+      const {error}=await db.auth.updateUser({password});
+      if(error)throw error;
+      completed=true;
+    }
+  }catch{
+    errorBox.textContent=del?copy('Smazání se nepodařilo potvrdit. Zkontroluj heslo a stav účtu.','Deletion could not be confirmed. Check your password and account.'):copy('Změna se nezdařila. Zkus nové heslo nebo nový odkaz.','Update failed. Try another password or a fresh link.');
+    $('account-form').reset();
+  }finally{
+    if(completed){
+      closeAccount();
+      try{await db.auth.signOut({scope:del?'local':'global'})}finally{
+        alert(del?copy('Účet byl smazán.','Account deleted.'):copy('Heslo bylo změněno.','Password changed.'));
+        location.reload();
+      }
+    }
+    accountBusy=false;$('account-submit').disabled=false;$('account-cancel').disabled=false;
+  }
+};
+
 db.auth.onAuthStateChange((_event,session)=>{
+  if(_event==='PASSWORD_RECOVERY' && session){
+    openAccount('recover',session.user.id);return;
+  }
+  if(accountOwner && accountOwner!==session?.user.id)closeAccount();
   setTimeout(()=>{
     showSession(session);
   },0);
