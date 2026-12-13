@@ -123,7 +123,7 @@
 
           <textarea id="chat-input"
             placeholder="Napiš zprávu..."
-            maxlength="8000"></textarea><details id="prompt-library" class="panel"><summary>Šablony požadavků / Prompt library (100)</summary><input id="prompt-search" placeholder="Hledat šablonu"><select id="prompt-category"></select><div id="prompt-count" class="muted" role="status"></div><div id="prompt-results" style="max-height:240px;overflow:auto"></div></details><div id="connection-state" role="status" class="muted"></div><label>Režim práce<select id="work-mode"><option value="chat">Konverzace</option><option value="plan">Plánování</option><option value="review">Kontrola výsledku</option></select></label><div id="chat-count" class="muted" aria-live="polite"></div><button id="chat-clear-draft" class="secondary">Vymazat koncept</button>
+            maxlength="8000"></textarea><details id="prompt-library" class="panel"><summary>Šablony požadavků / Prompt library (100)</summary><input id="prompt-search" placeholder="Hledat šablonu"><select id="prompt-category"></select><div id="prompt-count" class="muted" role="status"></div><div id="prompt-results" style="max-height:240px;overflow:auto"></div></details><div id="connection-state" role="status" class="muted"></div><label>Režim práce<select id="work-mode"><option value="chat">Konverzace</option><option value="plan">Plánování</option><option value="review">Kontrola výsledku</option><option value="team">Týmová analýza</option></select></label><div id="chat-count" class="muted" aria-live="polite"></div><button id="chat-clear-draft" class="secondary">Vymazat koncept</button>
 
           <div class="controls">
             <button class="primary" id="chat-send">
@@ -1591,6 +1591,7 @@ $('automation-add').onclick=()=>{const type=$('automation-type').value;const row
 $('automation-run').onclick=async()=>{if(currentUserId&&$('privacy-workspace').checked)await refreshTasks();renderAutomations();};
 $('privacy-workspace').addEventListener('change',renderAutomations);$('elio-lang').addEventListener('change',renderAutomations);
 for(const [a,b] of [['Automatizace','Automations'],['Lokální pravidla – kontrola pouze při otevřené aplikaci nebo ručně.','Local rules – checked only while the app is open or manually.'],['Úkoly dnes a po termínu','Tasks due today or overdue'],['Všechny otevřené úkoly','All open tasks'],['Přidat pravidlo','Add rule'],['Zkontrolovat nyní','Check now']]){translations.set(a,b);reverseTranslations.set(b,a);}
+translations.set('Týmová analýza','Team analysis');reverseTranslations.set('Team analysis','Týmová analýza');
 // INICIALIZACE
 
 const {data,error} = await db.auth.getSession();
