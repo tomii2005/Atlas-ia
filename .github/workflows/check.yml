@@ -1,7 +1,7 @@
 name: E.L.IO. checks
 on:
   push:
-    branches: [develop]
+    branches: [develop, main]
   pull_request:
     branches: [main]
   workflow_dispatch:
