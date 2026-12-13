@@ -1,0 +1,62 @@
+import {stripTypeScriptTypes} from 'node:module';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import assert from 'node:assert/strict';
+const html=readFileSync('index.html','utf8');
+const source=readFileSync('supabase/functions/elio-chat/index.ts','utf8');
+const id='772aab7a-60f5-4db4-b353-52e25b900f0b';
+let handler,editor=true,current={},previous=null,rev=1,ai={theme:'forest',textSize:'large'};
+const Deno={serve:fn=>handler=fn,env:{get:k=>k==='SUPABASE_URL'?'https://example.test':'fake'}};
+async function fetch(url,options){
+  if(url.endsWith('/auth/v1/user'))return Response.json({id:editor?'owner':'other'});
+  if(url.endsWith('/rpc/elio_revision')){
+    const {actor,expected,replacement}=JSON.parse(options.body);
+    assert.equal(actor,editor?'owner':'other');
+    if(replacement){
+      assert.ok(editor);assert.equal(expected,rev);previous=current;current=replacement;rev++;
+    }
+    return Response.json({revision:rev,settings:current,previous:editor?previous:null,editor});
+  }
+  if(url.includes('/conversations?'))return Response.json([{id}]);
+  if(url.endsWith('/rpc/elio_reserve_quota'))return Response.json(true);
+  if(url.includes('generateContent'))return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(ai)}]}}]});
+  throw Error('Unexpected request');
+}
+runInNewContext(stripTypeScriptTypes(source,{mode:'transform'}),{Deno,fetch,URL,URLSearchParams,Request,Headers,Response,AbortController,atob,TextDecoder,setTimeout,clearTimeout,console});
+async function call(body){
+  return handler(new Request('https://example.test',{method:'POST',headers:{Authorization:'Bearer fake'},body:JSON.stringify(body)}));
+}
+const publish=settings=>call({action:'publish',confirm:'PUBLISH',expected:rev,settings});
+editor=false;
+assert.equal((await publish({})).status,403);
+assert.equal((await call({action:'draft'})).status,403);
+editor=true;
+for(const bad of [{theme:'bad'},{script:'abc'},{heading:'<b>'},{shortcuts:[{label:'x',prompt:'/vrat'}]},null])
+  assert.equal((await publish(bad)).status,409);
+assert.equal((await call({action:'publish',confirm:'PUBLISH',expected:0,settings:{}})).status,409);
+const fields={},items=[];
+function element(){return {textContent:'',classList:{remove(){},contains(){return true}},style:{},files:[],append(x){items.push(x.textContent)},replaceChildren(){}}}
+const $=key=>fields[key]??=element();
+const env={$,tr:v=>v,document:{querySelector:$,createElement:element,addEventListener(){}},window:{addEventListener(){}},
+  db:{functions:{invoke:async(_,opts)=>{const r=await call(opts.body);return {data:await r.json(),error:!r.ok}}}},
+  isSending:false,currentUserId:'owner',currentConversationId:id,stopVoiceLoop(){},updateChatCount(){}};
+runInNewContext(html.slice(html.indexOf('// Owner commands'),html.indexOf('async function sendChatMessage(')),env);
+async function send(input){$('chat-input').value=input;await env.sendComposer()}
+await send('/navrh zelený motiv');assert.equal(rev,1);assert.match(items.at(-1),/Návrh/);
+await send('/nasad');assert.equal(rev,2);assert.deepEqual(current,ai);
+await send('/vrat');assert.equal(rev,3);assert.deepEqual(current,{});
+await send('/uprav zelený motiv');assert.equal(rev,4);assert.deepEqual(current,ai);
+ai={theme:'invalid'};await send('/uprav neplatný motiv');assert.equal(rev,4);
+await send('/stav');assert.match(items.at(-1),/verze 4/);
+console.log('Owner edit, preview, publication, rollback and error handling passed (mock services)');
+
+const tool={title:'Rozpočet',unit:'Kč',inputs:['Hodiny','Sazba','Materiál'],program:['x0','x1','*','x2','+'],tests:[{values:[2,300,50],result:650},{values:[3,100,10],result:310}]};
+assert.equal(env.calculateTool(tool,[8,650,800]),6000);
+assert.throws(()=>env.calculateTool({program:['x0',0,'/']},[10]));
+assert.equal((await publish({tools:[{...tool,program:['x0','x1','+','x2','+']}]})).status,409);
+assert.equal((await publish({tools:[{...tool,tests:[tool.tests[0],tool.tests[0]]}]})).status,409);
+ai={tools:[tool]};
+await send('/uprav přidej kalkulačku rozpočtu');
+assert.equal(rev,5);assert.deepEqual(current,ai);
+assert.match(items.at(-1),/Zveřejněno/);
+console.log('Calculator creation, arithmetic, malformed tests and division by zero passed');

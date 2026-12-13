@@ -15,7 +15,8 @@
 #app .thinking-orb{width:26px;height:26px;flex:none;border-radius:50%;background:radial-gradient(circle at 30% 25%,#e0ffff,#00baff 25%,#16459a 55%,#7d38c8);box-shadow:0 0 12px #00cfff88;animation:elio-think-pulse 1.8s ease-in-out infinite}
 #app .thinking-dots{display:flex;gap:4px}#app .thinking-dots i{width:5px;height:5px;border-radius:50%;background:#a6eaff;animation:elio-think-pulse 1.2s ease-in-out infinite}#app .thinking-dots i:nth-child(2){animation-delay:.2s}#app .thinking-dots i:nth-child(3){animation-delay:.4s}
 @keyframes elio-think-pulse{0%,100%{opacity:.5;transform:scale(.85)}50%{opacity:1;transform:scale(1.12)}}@media(prefers-reduced-motion:reduce){#app .thinking-orb,#app .thinking-dots i{animation:none}}
-</style></head>
+</style><style id="release-style"></style>
+</head>
 
 <body>
 
@@ -137,7 +138,7 @@
 
         <div class="chat-input-area">
 
-          <textarea id="chat-input"
+          <div id="custom-tools" style="display:none;max-height:35vh;overflow:auto;padding:6px"></div><div id="release-shortcuts" style="display:none;gap:6px;max-width:100%;overflow-x:auto;padding:3px"></div><textarea id="chat-input"
             placeholder="Napiš zprávu..."
             maxlength="8000"></textarea><details id="prompt-library" class="panel"><summary>Šablony požadavků / Prompt library (100)</summary><input id="prompt-search" placeholder="Hledat šablonu"><select id="prompt-category"></select><div id="prompt-count" class="muted" role="status"></div><div id="prompt-results" style="max-height:240px;overflow:auto"></div></details><div id="connection-state" role="status" class="muted"></div><label>Režim práce<select id="work-mode"><option value="chat">Konverzace</option><option value="plan">Plánování</option><option value="review">Kontrola výsledku</option><option value="team">Týmová analýza</option></select></label><div id="chat-count" class="muted" aria-live="polite"></div><button id="chat-clear-draft" class="secondary">Vymazat koncept</button>
 
@@ -1105,7 +1106,171 @@ $('voice-rate').addEventListener('change',()=>{
 // ODESÍLÁNÍ CHATU
 
 function showThinking(){const el=document.createElement('div');el.className='elio-thinking';el.setAttribute('role','status');el.innerHTML='<span class="thinking-orb" aria-hidden="true"></span><span class="thinking-label"></span><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>';el.querySelector('.thinking-label').textContent=lang.value==='en'?'E.L.IO. is thinking…':'E.L.IO. přemýšlí…';$('chat-messages').append(el);$('chat-messages').scrollTop=$('chat-messages').scrollHeight;return el;}
+// Owner commands are accepted only from the typed chat composer.
+let activeRevision=0,editBusy=false,editPreview=null;
+const homeTitle=document.querySelector('.command-welcome h2');
+const homeSub=document.querySelector('.command-welcome p');
+const originalHome=[homeTitle.textContent,homeSub.textContent];
+const palette={ocean:'#006c97',forest:'#00644b',violet:'#6742ad',black:'#090a0d',amber:'#92520b'};
+function calculateTool(tool,values){
+  const number=v=>{if(typeof v!=='number'||!Number.isFinite(v)||Math.abs(v)>1e15)throw Error();return v};
+  const stack=[];
+  for(const step of tool.program){
+    if(typeof step==='number')stack.push(number(step));
+    else if(/^x[0-5]$/.test(step))stack.push(number(values[Number(step[1])]));
+    else{
+      const b=number(stack.pop()),a=number(stack.pop());
+      if(!['+','-','*','/'].includes(step))throw Error();
+      stack.push(number(step==='+'?a+b:step==='-'?a-b:step==='*'?a*b:a/b));
+    }
+  }
+  if(stack.length!==1)throw Error();
+  return stack[0];
+}
+function renderCustomTools(tools){
+  const root=$('custom-tools');root.replaceChildren();
+  root.style.display=tools.length?'block':'none';
+  for(const tool of tools){
+    const panel=document.createElement('details'),title=document.createElement('summary');
+    title.textContent=tool.title;title.style.cursor='pointer';panel.append(title);
+    const fields=tool.inputs.map((label,i)=>{
+      const row=document.createElement('label'),input=document.createElement('input');
+      row.textContent=label;input.inputMode='decimal';input.maxLength=20;
+      input.placeholder='x'+i;row.append(input);panel.append(row);return input;
+    });
+    const output=document.createElement('output');
+    output.style.cssText='display:block;padding:10px;font-size:18px;color:#b1eefc';
+    panel.append(output);
+    panel.oninput=()=>{
+      try{
+        const values=fields.map(f=>{
+          const v=f.value.trim().replace(',','.');
+          if(!/^-?(?:\d+\.?\d*|\.\d+)$/.test(v))throw Error();
+          return Number(v);
+        });
+        const result=calculateTool(tool,values);
+        output.textContent=result.toLocaleString(lang.value==='en'?'en-GB':'cs-CZ',{maximumFractionDigits:6})+' '+tool.unit;
+      }catch{output.textContent=lang.value==='en'?'Check the numbers.':'Zkontroluj zadané hodnoty.'}
+    };
+    root.append(panel);
+  }
+}
+function paintRelease(s){
+  renderCustomTools(s.tools||[]);
+  const color=palette[s.theme],size={large:18,extraLarge:21}[s.textSize];
+  const corner={round:26,square:4}[s.corners],pad={compact:8,airy:22}[s.spacing];
+  const bubble='#app #chat-messages .chat-message';
+  $('release-style').textContent=[
+    color?'#app{background:radial-gradient(ellipse at 10% 0%,'+color+',#060b15 70%)!important}#app #chat-send,#app .chat-user{background:'+color+'!important;color:white!important}':'',
+    size?bubble+',#app #chat-input{font-size:'+size+'px!important;line-height:1.55!important}':'',
+    corner?bubble+',#app .panel,#app button.secondary{border-radius:'+corner+'px!important}':'',
+    pad?bubble+'{padding:'+pad+'px!important;margin-block:'+Math.round(pad/2)+'px!important}':''
+  ].join('\n');
+  homeTitle.textContent=s.heading||tr(originalHome[0]);homeSub.textContent=s.subtitle||tr(originalHome[1]);
+  const list=$('release-shortcuts');list.replaceChildren();
+  for(const item of s.shortcuts||[]){
+    const btn=document.createElement('button');btn.className='secondary';btn.textContent=item.label;
+    btn.onclick=()=>{$('chat-input').value=item.prompt;updateChatCount();$('chat-input').focus()};
+    list.append(btn);
+  }
+  list.style.display=list.childElementCount?'flex':'none';
+}
+async function releaseCall(body,owner){
+  if(!owner||owner!==currentUserId)throw Error();
+  const {data,error}=await db.functions.invoke('elio-chat',{body});
+  if(owner!==currentUserId||error||!data||data.error||data.conflict)throw Error();
+  return data;
+}
+async function syncRelease(initial=false){
+  const owner=currentUserId;
+  if(!owner||editBusy)return;
+  try{
+    const r=await releaseCall({action:'settings'},owner);
+    if(editBusy||r.revision<=activeRevision)return;
+    paintRelease(r.settings);activeRevision=r.revision;
+    if(initial && ['notes','archive','memory','voice'].includes(r.settings.starter) &&
+       $('view-chat').classList.contains('active') && !$('chat-input').value)showView(r.settings.starter);
+  }catch{ /* Keep last working appearance. */ }
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncRelease()});
+window.addEventListener('online',()=>syncRelease());
+function changes(before,after){
+  const labels={tools:'Kalkulačky',theme:'Motiv',textSize:'Písmo',corners:'Rohy',spacing:'Mezery',replies:'Odpovědi',starter:'Úvodní sekce',heading:'Nadpis',subtitle:'Podnadpis',shortcuts:'Zkratky'};
+  const values={default:'výchozí',ocean:'modrý',forest:'zelený',violet:'fialový',black:'černý',amber:'jantarový',large:'velké',extraLarge:'extra velké',square:'hranaté',round:'kulaté',compact:'úsporné',airy:'vzdušné',short:'stručné',detailed:'podrobné',steps:'po krocích',direct:'rovnou k věci',notes:'poznámky',memory:'paměť',voice:'hlas',archive:'archiv',chat:'chat'};
+  const format=(k,v)=>v==null?'výchozí':Array.isArray(v)?v.map(i=>i.program?i.title+' · '+i.inputs.join(', ')+' · '+i.program.join(' ')+' · '+i.unit:i.label+' → '+i.prompt).join(' | ')||'žádné':['heading','subtitle'].includes(k)?v:values[v]||v;
+  return Object.keys(labels).filter(k=>JSON.stringify(before[k])!==JSON.stringify(after[k])).map(k=>labels[k]+' · '+format(k,before[k])+' → '+format(k,after[k])).join('\n');
+}
+async function sendComposer(){
+  const raw=$('chat-input').value.trim();
+  const cmd=raw.match(/^\/(uprav|navrh|návrh|vrat|vrať|nasad|stav)(?:\s+([\s\S]*))?$/i);
+  if(!cmd)return sendChatMessage(raw);
+  if(editBusy||isSending||!currentUserId)return;
+  if($('chat-attachment').files.length){setStatus('Nejdřív odeber přílohu.');return}
+  const owner=currentUserId,conversation=currentConversationId;
+  const mode=cmd[1].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const report=msg=>{
+    if(currentUserId!==owner||currentConversationId!==conversation)return;
+    const line=document.createElement('div');line.className='chat-message chat-assistant';
+    line.style.whiteSpace='pre-wrap';line.textContent=msg;
+    $('chat-messages').append(line);$('chat-messages').scrollTop=$('chat-messages').scrollHeight;
+  };
+  stopVoiceLoop();editBusy=true;
+  $('chat-input').value='';updateChatCount();$('chat-send').disabled=true;
+  document.querySelector('.chat-panel').classList.remove('command-home');
+  $('chat-status').textContent='Ověřuji oprávnění a zadání…';
+  let publishing=false;
+  try{
+    const state=await releaseCall({action:'settings'},owner);
+    if(!state.editor)return report('Úpravy smí spouštět pouze správce.');
+    if(mode==='stav')return report('Aktivní verze '+state.revision+'\n'+(changes({},state.settings)||'Výchozí nastavení')+'\n/uprav zadání · /navrh zadání · /nasad · /vrat');
+    let next;
+    if(['vrat','nasad'].includes(mode)&&cmd[2])return report('Tento příkaz použij samostatně.');
+    if(mode==='vrat')next=state.previous;
+    else if(mode==='nasad')next=editPreview?.revision===state.revision?editPreview.draft:null;
+    else{
+      editPreview=null;
+      if(!cmd[2]||!conversation)return report('Napiš třeba /uprav nastav zelený motiv a větší písmo.');
+      $('chat-status').textContent='Připravuji změny a kontroluji návrh…';
+      const proposal=await releaseCall({action:'draft',message:cmd[2],conversation_id:conversation},owner);
+      if(proposal.revision!==state.revision)throw Error();
+      next=proposal.draft;
+      if(!next)return report('Tuto změnu zatím neumím bezpečně provést. Podporuji vzhled chatu, úvodní texty, zkratky, úvodní sekci a styl odpovědí.');
+    }
+    if(!next)return report('Chybí aktuální návrh nebo předchozí verze.');
+    const diff=changes(state.settings,next);
+    for(const tool of next.tools||[]){
+      for(const test of tool.tests){
+        if(Math.abs(calculateTool(tool,test.values)-test.result)>1e-7*Math.max(1,Math.abs(test.result)))throw Error();
+      }
+    }
+    const probe=document.createElement('div');
+    for(const shortcut of next.shortcuts||[]){
+      const button=document.createElement('button');button.textContent=shortcut.label;probe.append(button);
+      if(button.textContent!==shortcut.label||shortcut.prompt.trim().startsWith('/'))throw Error();
+    }
+    if(next.starter && next.starter!=='default' && !$('view-'+next.starter))throw Error();
+    if(next.theme && next.theme!=='default' && !palette[next.theme])throw Error();
+    if(!diff)return report('Žádná změna oproti současné verzi.');
+    if(mode==='navrh'){
+      editPreview={revision:state.revision,draft:next};
+      return report('Návrh pro všechny uživatele\n'+diff+'\nPro zveřejnění napiš /nasad.');
+    }
+    if(currentConversationId!==conversation||currentUserId!==owner)return;
+    publishing=true;
+    const saved=await releaseCall({action:'publish',confirm:'PUBLISH',expected:state.revision,settings:next},owner);
+    if(!saved.revision||changes(next,saved.settings))throw Error();
+    activeRevision=saved.revision;paintRelease(saved.settings);editPreview=null;
+    report('Kontrola nastavení prošla. Zveřejněno pro všechny · verze '+saved.revision+'\n'+diff+'\nPro návrat napiš /vrat.');
+  }catch{
+    report(publishing?'Výsledek zveřejnění ověř příkazem /stav.':'Návrh se nepodařilo připravit. Zkus to znovu.');
+  }finally{
+    editBusy=false;$('chat-send').disabled=isSending;
+    if(currentUserId===owner)$('chat-status').textContent='';
+  }
+}
+
 async function sendChatMessage(message){
+  if(editBusy)return;
   message = message.trim();
 
   if(!message || isSending) return;
@@ -1196,13 +1361,13 @@ async function sendChatMessage(message){
 }
 
 $('chat-send').addEventListener('click',()=>{
-  sendChatMessage($('chat-input').value);
+  sendComposer();
 });
 
 $('chat-input').addEventListener('keydown',event=>{
   if(event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode!==229){
     event.preventDefault();
-    sendChatMessage($('chat-input').value);
+    sendComposer();
   }
 });
 
@@ -1297,6 +1462,7 @@ $('voice-send').addEventListener('click',()=>{
 // AUTH
 
 function showLoggedOut(){
+  activeRevision=0;editPreview=null;paintRelease({});
   for(const id of ['password','registerPassword','registerPasswordConfirm'])$(id).value='';
   stopVoiceLoop();voiceSpeaking=false;window.speechSynthesis?.cancel();$('voice-handsfree').checked=false;
   currentUserId = null;$('automation-list').replaceChildren();$('automation-panel').open=false;
@@ -1369,6 +1535,7 @@ async function showSession(session){
     if(currentUserId!==userId)return;
 
     initializedUserId = userId;
+    syncRelease(true);
 
     setStatus('E.L.IO. je připraveno.');
 
