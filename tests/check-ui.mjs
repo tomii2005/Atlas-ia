@@ -18,3 +18,13 @@ try {
  }
  console.log('UI static checks passed');
 } finally {rmSync(dir,{recursive:true,force:true});}
+
+const requiredIds=["chat-messages","chat-input","prompt-library","prompt-search","prompt-category","prompt-results","chat-count","chat-clear-draft","chat-send","chat-mic","voice-toggle","chat-attachment","chat-status","task-title","task-project","task-due","task-add","task-import","task-summary","task-search","task-refresh","task-export-ics","project-filter","project-overview","calendar-prev","calendar-month","calendar-next","calendar-today","calendar-grid","calendar-detail","task-filter","task-list","studio-title","studio-text","studio-count","studio-copy","studio-clear","studio-file","studio-save","studio-export","studio-print","studio-ai","studio-status","note-title","note-content","note-search","note-refresh","notes-list","brain-summary","brain-refresh","brain-export","brain-filter","brain-sort","voice-orb","voice-status","voice-handsfree","voice-interrupt","voice-start","voice-stop","voice-input","voice-send","response-mode","voice-rate","privacy-memory","privacy-history","privacy-web","privacy-workspace","voice-choice","voice-pitch","export-chat","export-data"];
+for(const id of requiredIds)assert.ok(ids.includes(id),'Required UI control missing: '+id);
+const requiredFunctions=["function renderProjects","function renderCalendar","function renderBrain","function renderPromptLibrary","function renderAnswer","function showTaskProposal","function showMemoryProposal","function loadLocalPreferences","function loadPersonality","function refreshTasks","function writeTasks","function exportRows","function loadNotes","function loadMemories","function loadArchive","function showLoggedOut","function showSession","function stopVoiceLoop","function resumeVoice","function speakText","function filterNotes","function updateChatCount","function updateStudioCount","function loadStudio","function loadUsage","function populateVoices","function escapeHTML","function formatDate","function localizeApp","function showView"];
+for(const signature of requiredFunctions)assert.ok(html.includes(signature),'Required function missing: '+signature);
+const library=JSON.parse(html.match(/const promptGroups=(\[[^\n]+\]);/)[1]);
+assert.equal(library.length,10,'Prompt categories');
+assert.equal(library.flatMap(g=>g[2]).length,100,'Prompt count');
+for(const group of library){assert.equal(group[2].length,10);for(const p of group[2])assert.ok(p.length===4&&p.every(v=>typeof v==='string'&&v.trim()),'Incomplete bilingual prompt');}
+console.log('Feature contract checks passed: '+(requiredIds.length+requiredFunctions.length+2)+' primary assertions, plus template validation');
