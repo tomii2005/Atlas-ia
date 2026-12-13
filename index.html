@@ -169,7 +169,7 @@
 
     <section class="view" id="view-notes"><div class="section-hero"><div><div class="section-kicker">02 / WORKSPACE</div><h2>Osobní pracovní prostor</h2><p>Nápady, úkoly a myšlenky.</p></div><div class="section-art"><svg viewBox="0 0 180 130" fill="none" stroke="#62dfff" stroke-width="1.5" aria-hidden="true"><path d="M48 12h58l25 25v79H48zM106 12v25h25M64 54h50M64 68h50M64 82h35M64 96h25"/><path d="m120 92 32-32 8 8-32 32-12 4z"/></svg></div></div>
 
-      <div class="panel"><h2>Úkoly a projekty</h2><p class="muted">Úkoly jsou uložené v tomto prohlížeči.</p><input id="task-title" placeholder="Nový úkol" maxlength="250"><input id="task-project" placeholder="Projekt" maxlength="100"><label>Termín<input id="task-due" type="date"></label><button class="primary" id="task-add">Přidat úkol</button><div id="task-list"></div></div><div class="panel">
+      <div class="panel"><h2>Úkoly a projekty</h2><p class="muted">Úkoly se synchronizují s účtem. Původní lokální úkoly zůstávají v prohlížeči.</p><input id="task-title" placeholder="Nový úkol" maxlength="250"><input id="task-project" placeholder="Projekt" maxlength="100"><label>Termín<input id="task-due" type="date"></label><button class="primary" id="task-add">Přidat úkol</button><div id="task-list"></div></div><div class="panel">
         <h2>Moje poznámky</h2>
         <p class="muted">
           Samostatný prostor pro nápady, úkoly a informace.
@@ -751,6 +751,7 @@ function clearChat(){
   $('chat-messages').innerHTML = '';
 }
 
+function showTaskProposal(title){const owner=currentUserId;const panel=document.createElement('div');panel.className='item';const label=document.createElement('div');label.textContent=(lang.value==='en'?'Create task? ':'Vytvořit úkol? ')+title;const yes=document.createElement('button');yes.textContent=lang.value==='en'?'Add task':'Přidat úkol';const no=document.createElement('button');no.textContent=lang.value==='en'?'Dismiss':'Odmítnout';no.onclick=()=>panel.remove();yes.onclick=async()=>{if(!owner||owner!==currentUserId)return;yes.disabled=true;const {error}=await db.from('tasks').insert({title,user_id:owner});if(error){label.textContent=tr('Uložení selhalo');yes.disabled=false;return;}panel.remove();await refreshTasks();};panel.append(label,yes,no);$('chat-messages').append(panel);}
 function showMemoryProposal(content){
   const owner=currentUserId, conversation=currentConversationId;
   const panel=document.createElement('div');panel.className='item';
@@ -1060,7 +1061,7 @@ async function sendChatMessage(message){
     if(data?.error) throw new Error(data.error);
     if(!data?.answer) throw new Error('Server nevrátil odpověď.');
 
-    if(currentConversationId===conversationId){addChatMessage('assistant',data.answer);if(data.memory_proposal) showMemoryProposal(data.memory_proposal);}
+    if(currentConversationId===conversationId){addChatMessage('assistant',data.answer);if(data.memory_proposal) showMemoryProposal(data.memory_proposal);if(data.task_proposal)showTaskProposal(data.task_proposal);}
 
     $('chat-status').textContent = '';
 
@@ -1254,7 +1255,7 @@ async function showSession(session){
   loadingUserId = userId;
   currentUserId = userId;
   loadPersonality(session.user);
-  renderTasks();
+  await refreshTasks();
   currentConversationId = null;
 
   setStatus('Načítám osobní prostředí E.L.IO...');
@@ -1418,8 +1419,10 @@ $('save-personality').onclick=async()=>{if(!currentUserId)return;const b=$('save
 [["Úkoly a projekty","Tasks and projects"],["Nový úkol","New task"],["Projekt","Project"],["Termín","Due date"],["Přidat úkol","Add task"],["Export rozhovoru","Export conversation"],["Export osobních dat","Export personal data"],["Hledat v paměti","Search memory"],["Upravit vzpomínku","Edit memory"],["Bez úkolů","No tasks"],["Dokončeno","Completed"],["Export selhal","Export failed"],["Úkoly jsou uložené v tomto prohlížeči.","Tasks are stored in this browser."]].forEach(([a,b])=>{translations.set(a,b);reverseTranslations.set(b,a)});
 translations.set("Hledat v názvech a zprávách...","Search titles and messages...");reverseTranslations.set("Search titles and messages...","Hledat v názvech a zprávách...");
 function taskKey(){return 'elio-tasks:'+currentUserId;}
-function readTasks(){if(!currentUserId)return [];try{const a=JSON.parse(localStorage.getItem(taskKey())||'[]');return Array.isArray(a)?a:[]}catch{return []}}
-function writeTasks(a){if(!currentUserId)return;try{localStorage.setItem(taskKey(),JSON.stringify(a));renderTasks()}catch{setStatus(tr('Uložení selhalo'))}}
+let taskCache=[],taskOwner=null;
+function readTasks(){return currentUserId&&taskOwner===currentUserId?taskCache.slice():[]}
+async function refreshTasks(){const owner=currentUserId;if(!owner)return;const {data,error}=await db.from('tasks').select('id,title,project,due,done').eq('user_id',owner).order('created_at');if(owner!==currentUserId)return;if(error){setStatus(tr('Uložení selhalo'));return;}taskOwner=owner;taskCache=data;renderTasks();}
+async function writeTasks(next){const owner=currentUserId;if(!owner||taskOwner!==owner)return;const old=readTasks();try{for(const t of next){const prev=old.find(x=>x.id===t.id);if(!prev){const {error}=await db.from('tasks').insert({...t,due:t.due||null,user_id:owner});if(error)throw error;}else if(prev.done!==t.done){const {error}=await db.from('tasks').update({done:t.done}).eq('id',t.id).eq('user_id',owner);if(error)throw error;}}for(const t of old.filter(x=>!next.some(y=>y.id===x.id))){const {error}=await db.from('tasks').delete().eq('id',t.id).eq('user_id',owner);if(error)throw error;}}catch{setStatus(tr('Uložení selhalo'));}finally{if(currentUserId===owner)await refreshTasks();}}
 function renderTasks(){const list=$('task-list');list.replaceChildren();const tasks=readTasks().sort((a,b)=>Number(a.done)-Number(b.done)||(a.due||'9999').localeCompare(b.due||'9999'));if(!tasks.length)list.textContent=tr('Bez úkolů');for(const t of tasks){const row=document.createElement('div');row.className='item';const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.checked=!!t.done;check.style.width='auto';check.onchange=()=>writeTasks(readTasks().map(x=>x.id===t.id?{...x,done:check.checked}:x));label.append(check,document.createTextNode(' '+t.title));if(t.done)label.style.textDecoration='line-through';const meta=document.createElement('small');meta.textContent=[t.project,t.due].filter(Boolean).join(' · ');if(!t.done&&t.due&&t.due<new Date().toLocaleDateString('sv-SE')){meta.style.color='#f87171';meta.textContent+=' · '+(lang.value==='en'?'Overdue':'Po termínu');}const del=document.createElement('button');del.className='danger';del.textContent=tr('Smazat');del.onclick=()=>writeTasks(readTasks().filter(x=>x.id!==t.id));row.append(label,meta,del);list.append(row)}}
 $('task-add').onclick=()=>{if(!currentUserId)return;const title=$('task-title').value.trim();if(!title)return;writeTasks([...readTasks(),{id:crypto.randomUUID(),title,project:$('task-project').value.trim(),due:$('task-due').value,done:false}]);$('task-title').value='';};
 function exportFile(name,data){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
