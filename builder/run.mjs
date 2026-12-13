@@ -1,5 +1,7 @@
-import {audit} from './audit.mjs';
-import {deepStrictEqual} from 'node:assert';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {stripTypeScriptTypes} from 'node:module';
+import {snapshot,prepare,publishable} from './project.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,writeFileSync,lstatSync} from 'node:fs';
 import {finalize,inspect} from './release.mjs';
@@ -20,7 +22,7 @@ async function invoke(data){
   return response.json();
 }
 function verify(){
-  for(const name of ['check-ui','account','voice-pwa','editor','builder','release','autonomy','provider-cost'])run(process.execPath,'tests/'+name+'.mjs');
+  for(const name of ['check-ui','account','voice-pwa','editor','builder','release','autonomy','provider-cost','project'])run(process.execPath,'tests/'+name+'.mjs');
 }
 function rollback(){
   const commit=git('log','-1','--format=%H','--grep=^ELIO auto ','--',...files);
@@ -103,19 +105,56 @@ async function monitor(){
   await invoke({op:'monitor',sample:{ok,detail,ms}});
   return ok;
 }
+function isolatedChecks(stage){
+  const dir=mkdtempSync(tmpdir()+'/elio-check-');
+  let checks='neověřeno';
+  try{
+    stage(['checkout-index','--all','--prefix='+dir+'/']);
+    chmodSync(dir,0o755);
+    execFileSync('docker',['run','--rm','--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--user=65534:65534','--memory=768m','--pids-limit=64','--cpus=1','--tmpfs','/tmp:rw,nosuid,nodev,size=64m','-v',dir+':/app:ro','-w','/app','node:24-bookworm-slim','sh','-ec','for t in tests/*.mjs; do node "$t"; done'],{stdio:'ignore',timeout:90000,env:{PATH:process.env.PATH,HOME:process.env.HOME}});
+    checks='testy v izolovaném prostředí prošly';
+  }catch{checks='testy neprošly nebo je nebylo možné spustit'}
+  finally{rmSync(dir,{recursive:true,force:true})}
+  return checks;
+}
+async function reviewBranch(id,edits){
+  // Build a separate tree. Never import or execute a generated program in the privileged job.
+  const index=git('rev-parse','--absolute-git-dir')+'/review-'+id;
+  const env={PATH:process.env.PATH,GIT_INDEX_FILE:index,HOME:process.env.HOME};
+  const stage=(args,input)=>execFileSync('git',args,{env,input,encoding:'utf8'}).trim();
+  stage(['read-tree','HEAD']);
+  for(const {file,code} of edits){
+    if(/\.(?:mjs|js|ts)$/.test(file)){
+      const mode='module';
+      const source=file.endsWith('.ts')?stripTypeScriptTypes(code,{mode:'transform'}):code;
+      execFileSync(process.execPath,['--input-type='+mode,'--check'],{input:source,stdio:['pipe','ignore','pipe'],env,timeout:10000});
+    }
+    const blob=stage(['hash-object','-w','--stdin'],code);
+    stage(['update-index','--add','--cacheinfo','100644',blob,file]);
+  }
+  const tree=stage(['write-tree']);
+  const checks=isolatedChecks(stage);
+  const sha=git('-c','user.name=github-actions[bot]','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit-tree',tree,'-p','HEAD','-m','E.L.IO. review '+id);
+  if(git('rev-parse','HEAD')!==await io.head())throw Error('Stale');
+  git('push','origin',sha+':refs/heads/elio-review/'+id);
+  return {commit:sha,checks};
+}
 async function main(){
   if(process.env.GITHUB_REPOSITORY!==repo||process.env.GITHUB_REF!=='refs/heads/main')throw Error('Wrong origin');
   for(const p of files)if(!lstatSync(p).isFile())throw Error('Invalid target');
   const healthy=await monitor();
+  if(process.env.GITHUB_EVENT_NAME==='push'){
+    console.log('Sandbox: '+isolatedChecks(args=>git(...args)));
+  }
   const source=sourceContext();
   let job=await invoke({op:'claim',source,selectors:targets});
-  let autonomous=false;
+  let autonomous=false,context;
   if(job.empty){
     if(!healthy)return;
-    const ids=audit(read,p=>lstatSync(p).size).map(f=>f.id).filter(id=>id==='studio-unique'||id.startsWith('modularity-'));
-    if(!ids.length)return;
+    const day=Math.floor(Date.parse(new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date()))/86400000);
+    context=snapshot(git('ls-files').split('\n').filter(p=>lstatSync(p).isFile()&&lstatSync(p).size<500000),read,day);
     autonomous=true;
-    job=await invoke({op:'claim',source,selectors:targets,diagnostic:'audit:'+ids.join(',')});
+    job=await invoke({op:'claim',source:JSON.stringify(context),diagnostic:'audit:project-v1'});
     if(job.empty){console.log('No eligible finding');return}
   }
   if(!/^[a-f0-9-]{36}$/.test(job.id))throw Error('Invalid job');
@@ -126,14 +165,21 @@ async function main(){
     else{
       for(let attempt=0;attempt<2;attempt++){
         try{
-          const edits=job.kind==='undo'?rollback():job.changes;
-          validate(edits);
+          let edits=job.kind==='undo'?rollback():job.changes;
           if(autonomous){
-            if(job.kind!=='code'||edits.length!==1||edits[0].file!=='js/experience.json')throw Error('Unexpected audit edit');
-            const expected=JSON.parse(read('js/experience.json'));
-            expected.tools.push({cs:'Odstranit duplicity',en:'Remove duplicates',steps:['trim','nonempty','unique']});
-            deepStrictEqual(JSON.parse(edits[0].code),expected);
+            if(!job.project||job.kind!=='code')throw Error('Unexpected job');
+            const proposal=prepare(edits,context,read);
+            if(!proposal.length){result.status='unchanged';break}
+            if(!publishable(proposal,read)){
+              phase='větev pro kontrolu';
+              const {commit,checks}=await reviewBranch(id,proposal);
+              result={status:'proposed',commit};
+              job.report='Návrh elio-review/'+id+' (bez nasazení, '+checks+'). '+job.report;
+              break;
+            }
+            edits=proposal;
           }
+          validate(edits);
           for(const {file,code} of edits)writeFileSync(file,code);
           if(!git('diff','--name-only','--',...files)){result.status='unchanged';break}
           phase='testy';verify();result.status='ready';break;
@@ -156,6 +202,6 @@ async function main(){
   }catch{result.status='failed';diagnostic=diagnostic||'Nedokončený krok – '+phase}
   await invoke({op:'finish',id,report:job.report||'',diagnostic,...result});
   console.log('Build status: '+result.status);
-  if(!['analyzed','unchanged','published'].includes(result.status))process.exitCode=1;
+  if(!['proposed','analyzed','unchanged','published'].includes(result.status))process.exitCode=1;
 }
 main().catch(e=>{console.error(/^Runner HTTP \d+$/.test(e.message)?e.message:'Builder unavailable');process.exitCode=1});
