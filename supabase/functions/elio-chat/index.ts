@@ -38,6 +38,15 @@ Deno.serve(async (req) => {
   if(origin&&!allowedOrigins.has(origin))return new Response("Forbidden origin",{status:403});
   const corsHeadersForRequest={...corsHeaders,"Access-Control-Allow-Origin":origin||"https://tomii2005.github.io","Vary":"Origin"};
   let usage={input:0,output:0,total:0,available:false};
+  // Log provider usage only; never include prompts, responses, keys or user identifiers.
+  const recordModelUsage=(result:any,operation:string)=>{
+    const u=result?.usageMetadata;
+    const count=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0?v:0;
+    const available=typeof u?.totalTokenCount==='number'&&Number.isSafeInteger(u.totalTokenCount)&&u.totalTokenCount>=0;
+    const input=count(u?.promptTokenCount),output=count(u?.candidatesTokenCount),total=count(u?.totalTokenCount);
+    console.info(JSON.stringify({event:'elio_model_usage',model:modelName,operation,available,input,output,total,thoughts:count(u?.thoughtsTokenCount),cached:count(u?.cachedContentTokenCount)}));
+    if(available)usage={input:usage.input+input,output:usage.output+output,total:usage.total+total,available:true};
+  };
   if (req.method === "OPTIONS") {
     const headers = new Headers(corsHeadersForRequest);
 
@@ -512,6 +521,7 @@ function asksHealth(text:string){
             generationConfig:{temperature:0,maxOutputTokens:512,responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{intent:{type:'STRING',enum:intents},subject:{type:'STRING'}},required:['intent']}}})},9000);
         if(!response.ok)throw Error();
         const result=await safeJson(response);
+        recordModelUsage(result,'semantic');
         const choice=JSON.parse(result.candidates[0].content.parts.filter((p:any)=>!p.thought).map((p:any)=>p.text).join(''));
         if(!intents.includes(choice.intent))throw Error();
         route=choice.intent;classified=true;
@@ -548,6 +558,7 @@ function asksHealth(text:string){
           generationConfig:{temperature:0.1,responseMimeType:"application/json",maxOutputTokens:3000}})},40000);
       if(!res.ok)return respond({error:"Generation failed"},502);
       const response=await safeJson(res);
+      recordModelUsage(response,'settings');
       let draft=null;
       try{draft=JSON.parse(response.candidates[0].content.parts.filter((p:any)=>!p.thought).map((p:any)=>p.text).join(""))}catch{}
       return respond({revision:state.revision,settings:state.settings,draft:validSettings(draft)?draft:null});
@@ -700,7 +711,7 @@ odpověz přímo těmito hodnotami.
       }
 
       const result = await safeJson(response);
-      const u=result.usageMetadata;if(u&&typeof u.totalTokenCount==='number'){usage={input:Number(u.promptTokenCount)||0,output:Number(u.candidatesTokenCount)||0,total:u.totalTokenCount,available:true};}
+      recordModelUsage(result,'chat');
       const candidate = result.candidates?.[0];
       if(candidate?.finishReason==='MAX_TOKENS')console.info('Model output reached token limit');
 
