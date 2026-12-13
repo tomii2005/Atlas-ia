@@ -170,7 +170,7 @@
     <section class="view" id="view-notes"><div class="section-hero"><div><div class="section-kicker">02 / WORKSPACE</div><h2>Osobní pracovní prostor</h2><p>Nápady, úkoly a myšlenky.</p></div><div class="section-art"><svg viewBox="0 0 180 130" fill="none" stroke="#62dfff" stroke-width="1.5" aria-hidden="true"><path d="M48 12h58l25 25v79H48zM106 12v25h25M64 54h50M64 68h50M64 82h35M64 96h25"/><path d="m120 92 32-32 8 8-32 32-12 4z"/></svg></div></div>
 
       <div class="panel"><h2>Úkoly a projekty</h2><p class="muted">Úkoly se synchronizují s účtem. Původní lokální úkoly zůstávají v prohlížeči.</p><input id="task-title" placeholder="Nový úkol" maxlength="250"><input id="task-project" placeholder="Projekt" maxlength="100"><label>Termín<input id="task-due" type="date"></label><button class="primary" id="task-add">Přidat úkol</button><button class="secondary" id="task-import">Převést lokální úkoly</button><div id="task-summary" class="muted"></div><select id="task-filter"><option value="all">Všechny úkoly</option><option value="open">Nedokončené</option><option value="today">Dnes a po termínu</option><option value="done">Dokončené</option></select><div id="task-list"></div></div><div class="panel">
-        <h2>Moje poznámky</h2>
+        <h2>Moje poznámky</h2><div class="panel"><h3>E.L.IO. Studio</h3><input id="studio-title" maxlength="100" placeholder="Název dokumentu"><textarea id="studio-text" rows="12" maxlength="100000" placeholder="Text nebo kód..."></textarea><input id="studio-file" type="file" accept=".txt,.md,.csv,.json,.js,.ts,.html,.css,.xml,.log"><div class="controls"><button id="studio-save" class="secondary">Uložit koncept</button><button id="studio-export" class="secondary">Stáhnout text</button><button id="studio-print" class="secondary">Tisk / PDF</button><button id="studio-ai" class="primary">Předat AI</button></div><div id="studio-status" class="muted"></div></div>
         <p class="muted">
           Samostatný prostor pro nápady, úkoly a informace.
           Poznámky nejsou totéž co dlouhodobá paměť.
@@ -1218,6 +1218,7 @@ $('voice-send').addEventListener('click',()=>{
 
 function showLoggedOut(){
   currentUserId = null;
+  $('studio-title').value='';$('studio-text').value='';$('studio-file').value='';$('studio-status').textContent='';
   taskCache=[];taskOwner=null;$('task-list').replaceChildren();$('notes-list').replaceChildren();$('memories').replaceChildren();$('archive-list').replaceChildren();$('note-title').value='';$('note-content').value='';$('memoryText').value='';$('task-title').value='';$('task-project').value='';$('task-due').value='';
   initializedUserId = null;
   loadingUserId = null;
@@ -1258,6 +1259,7 @@ async function showSession(session){
   currentUserId = userId;
   loadPersonality(session.user);
   loadLocalPreferences();
+  loadStudio();
   await refreshTasks();
   currentConversationId = null;
 
@@ -1443,6 +1445,14 @@ for(const id of preferenceIds)$(id).addEventListener('change',()=>{if(!currentUs
 $('task-filter').onchange=renderTasks;
 window.speechSynthesis?.addEventListener('voiceschanged',populateVoices);
 populateVoices();
+function studioKey(){return 'elio-studio:'+currentUserId;}
+function loadStudio(){let d={};try{d=JSON.parse(localStorage.getItem(studioKey())||'{}')}catch{}$('studio-title').value=d.title||'';$('studio-text').value=d.text||'';}
+$('studio-save').onclick=()=>{if(!currentUserId)return;try{localStorage.setItem(studioKey(),JSON.stringify({title:$('studio-title').value,text:$('studio-text').value}));$('studio-status').textContent=lang.value==='en'?'Draft saved on this device':'Koncept uložen v tomto zařízení';}catch{$('studio-status').textContent=tr('Uložení selhalo');}};
+$('studio-file').onchange=async()=>{const owner=currentUserId;const f=$('studio-file').files[0];if(!owner||!f)return;if(f.size>100000){$('studio-status').textContent='Max. 100 kB';return;}try{const value=await f.text();if(owner!==currentUserId)return;$('studio-title').value=f.name;$('studio-text').value=value.slice(0,100000);}catch{$('studio-status').textContent='File error';}};
+$('studio-export').onclick=()=>{if(!currentUserId)return;const u=URL.createObjectURL(new Blob([$('studio-text').value],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download=($('studio-title').value||'elio-document').replace(/[^a-zA-Z0-9._-]/g,'_')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
+$('studio-print').onclick=()=>{if(!currentUserId)return;const w=window.open('','_blank');if(!w)return;const d=w.document;d.title=$('studio-title').value||'E.L.IO. Studio';const h=d.createElement('h1');h.textContent=d.title;const p=d.createElement('pre');p.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:14px sans-serif';p.textContent=$('studio-text').value;d.body.append(h,p);w.opener=null;w.print();};
+$('studio-ai').onclick=()=>{if(!currentUserId)return;const value=$('studio-text').value;if(value.length>7000){$('studio-status').textContent=lang.value==='en'?'Select a shorter excerpt (max 7000 characters)':'Použij kratší úryvek (max. 7000 znaků)';return;}showView('chat');$('chat-input').value=(lang.value==='en'?'Review this document:':'Zkontroluj tento dokument:')+'\n\n'+value;$('chat-input').focus();};
+for(const [a,b] of [['Název dokumentu','Document title'],['Text nebo kód...','Text or code...'],['Uložit koncept','Save draft'],['Stáhnout text','Download text'],['Tisk / PDF','Print / PDF'],['Předat AI','Send to AI']]){translations.set(a,b);reverseTranslations.set(b,a);}
 // INICIALIZACE
 
 const {data,error} = await db.auth.getSession();
