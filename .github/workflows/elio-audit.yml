@@ -1,0 +1,31 @@
+name: E.L.IO. autonomous improvement audit
+on:
+  schedule:
+    - cron: '41 2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency: elio-audit
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Audit and record one new finding
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node builder/audit.mjs > /tmp/elio-findings.json
+          while IFS= read -r finding; do
+            title="E.L.IO. audit: $(jq -r .title <<< "$finding")"
+            existing=$(gh issue list --state all --search "$title in:title" --json title --jq '.[].title')
+            if printf '%s\n' "$existing" | grep -Fxq "$title"; then continue; fi
+            gh issue create --title "$title" --body "$(jq -r .body <<< "$finding")"
+            break
+          done < <(jq -c '.[]' /tmp/elio-findings.json)
