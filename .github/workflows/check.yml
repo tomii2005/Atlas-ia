@@ -19,3 +19,4 @@ jobs:
       - run: node tests/account.mjs
       - run: node tests/voice-pwa.mjs
       - run: node tests/editor.mjs
+      - run: node tests/builder.mjs

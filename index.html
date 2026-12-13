@@ -16,6 +16,7 @@
 #app .thinking-dots{display:flex;gap:4px}#app .thinking-dots i{width:5px;height:5px;border-radius:50%;background:#a6eaff;animation:elio-think-pulse 1.2s ease-in-out infinite}#app .thinking-dots i:nth-child(2){animation-delay:.2s}#app .thinking-dots i:nth-child(3){animation-delay:.4s}
 @keyframes elio-think-pulse{0%,100%{opacity:.5;transform:scale(.85)}50%{opacity:1;transform:scale(1.12)}}@media(prefers-reduced-motion:reduce){#app .thinking-orb,#app .thinking-dots i{animation:none}}
 </style><style id="release-style"></style>
+<link rel="stylesheet" href="/Atlas-ia/css/owner.css">
 </head>
 
 <body>
@@ -1202,7 +1203,7 @@ function changes(before,after){
 }
 async function sendComposer(){
   const raw=$('chat-input').value.trim();
-  const cmd=raw.match(/^\/(uprav|navrh|návrh|vrat|vrať|nasad|stav)(?:\s+([\s\S]*))?$/i);
+  const cmd=raw.match(/^\/(uprav|navrh|návrh|vrat|vrať|nasad|stav|kod|kód|analyza|analýza|kodstav|kodvrat|kodzrus)(?:\s+([\s\S]*))?$/i);
   if(!cmd)return sendChatMessage(raw);
   if(editBusy||isSending||!currentUserId)return;
   if($('chat-attachment').files.length){setStatus('Nejdřív odeber přílohu.');return}
@@ -1222,7 +1223,24 @@ async function sendComposer(){
   try{
     const state=await releaseCall({action:'settings'},owner);
     if(!state.editor)return report('Úpravy smí spouštět pouze správce.');
-    if(mode==='stav')return report('E.L.IO. V17 · Správce ověřen\nAktivní verze '+state.revision+'\n'+(changes({},state.settings)||'Výchozí nastavení')+'\n/uprav zadání · /navrh zadání · /nasad · /vrat');
+    const operation={kod:'code',analyza:'analysis',kodstav:'status',kodvrat:'undo',kodzrus:'cancel'}[mode];
+    if(operation){
+      const request=(cmd[2]||'').trim();
+      if(['code','analysis'].includes(operation)?(!request||request.length>1500):request.length>0)
+        return report('Použij /kod nebo /analyza se zadáním do 1500 znaků. /kodstav, /kodvrat a /kodzrus se píší samostatně.');
+      const job=await releaseCall({action:'builder',op:operation,request},owner);
+      if(job.busy)return report('Už se řeší jiná změna. Stav zjistíš přes /kodstav.');
+      const statuses={
+        queued:'Čeká na GitHub. Kontrola fronty je naplánovaná každých 15 minut. Stav zjistíš přes /kodstav.',
+        running:'Probíhá zpracování na GitHubu.',analyzed:'Analýza dokončena bez změny kódu.',
+        cancelled:'Požadavek zrušen.',expired:'Vypršel čas. Před opakováním zkontroluj GitHub.',
+        unchanged:'Kód zůstal beze změny.',committed:'Testy prošly a kód je na GitHubu. Zveřejnění webu zatím není ověřené.',
+        published:'Testy prošly a změna je ověřená na webu. Obnov stránku.',
+        failed:'Zpracování se nezdařilo. Zkontroluj poslední verzi na GitHubu.'
+      };
+      return report([statuses[job.status]||(operation==='cancel'?'Ve frontě už nic nečeká.':'Zatím žádný požadavek.'),job.report?'Návrh E.L.IO. · '+job.report:'',job.commit?'GitHub · '+job.commit.slice(0,10):''].filter(Boolean).join('\n'));
+    }
+    if(mode==='stav')return report('E.L.IO. V18 · Správce ověřen\nAktivní verze '+state.revision+'\n'+(changes({},state.settings)||'Výchozí nastavení')+'\n/uprav zadání · /navrh zadání · /nasad · /vrat\n/analyza zadání · /kod zadání · /kodstav · /kodvrat · /kodzrus');
     let next;
     if(['vrat','nasad'].includes(mode)&&cmd[2])return report('Tento příkaz použij samostatně.');
     if(mode==='vrat')next=state.previous;
@@ -1838,9 +1856,16 @@ $('task-export-ics').onclick=()=>{if(!currentUserId)return;const esc=v=>String(v
 for(const [a,b] of [['Hledat úkoly','Search tasks'],['Obnovit úkoly','Refresh tasks'],['Export kalendáře (.ics)','Export calendar (.ics)'],['Název úkolu','Task title'],['Projekt','Project'],['Termín (RRRR-MM-DD)','Deadline (YYYY-MM-DD)'],['Smazat úkol?','Delete task?']]){translations.set(a,b);reverseTranslations.set(b,a);}
 function filterNotes(){const q=$('note-search').value.trim().toLocaleLowerCase();for(const e of $('notes-list').querySelectorAll('.item'))e.hidden=!foldSearch(e.textContent).includes(foldSearch(q));}
 $('note-search').oninput=filterNotes;$('note-refresh').onclick=loadNotes;
-function updateChatCount(){$('chat-count').textContent=$('chat-input').value.length+' / 8000';}
+let metricsModule;
+function countLabel(value,limit,mode){
+  const words=value.trim()?value.trim().split(/\s+/).length:0;
+  const lines=value?value.split(/\r?\n/).length:0;
+  return metricsModule?.[mode](value.length,words,lines,limit,lang.value==='en')??(value.length+' / '+limit);
+}
+function updateChatCount(){$('chat-count').textContent=countLabel($('chat-input').value,8000,'chatCount');}
+import('./js/metrics.mjs').then(mod=>{metricsModule=mod;if(currentUserId){updateChatCount();updateStudioCount()}}).catch(()=>{});
 $('chat-input').addEventListener('input',updateChatCount);$('chat-clear-draft').onclick=()=>{$('chat-input').value='';updateChatCount();};
-function updateStudioCount(){const v=$('studio-text').value;$('studio-lines').textContent=(v?v.split(/\r\n|\r|\n/).length:0)+' '+tr('řádků');$('studio-count').textContent=v.length+' / 100000 · '+(v.trim()?v.trim().split(/\s+/).length:0)+' '+tr('slov');}
+function updateStudioCount(){const v=$('studio-text').value;$('studio-lines').textContent=(v?v.split(/\r\n|\r|\n/).length:0)+' '+tr('řádků');$('studio-count').textContent=countLabel(v,100000,'studioCount');}
 $('studio-text').addEventListener('input',updateStudioCount);$('studio-copy').onclick=async()=>{try{await navigator.clipboard.writeText($('studio-text').value);$('studio-status').textContent=tr('Zkopírováno');}catch{$('studio-status').textContent=tr('Kopírování selhalo');}};
 $('studio-clear').onclick=()=>{if(confirm(tr('Vymazat editor?'))){$('studio-title').value='';$('studio-text').value='';updateStudioCount();}};
 $('brain-refresh').onclick=loadMemories;$('brain-export').onclick=async()=>{try{exportFile('elio-memory.json',await exportRows('memories'));}catch{setStatus(tr('Export selhal'));}};
