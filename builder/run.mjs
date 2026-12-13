@@ -1,4 +1,4 @@
-import {mkdtempSync,rmSync} from 'node:fs';
+import {chmodSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {stripTypeScriptTypes} from 'node:module';
 import {snapshot,prepare,publishable} from './project.mjs';
@@ -113,7 +113,7 @@ function isolatedChecks(stage){
     chmodSync(dir,0o755);
     execFileSync('docker',['run','--rm','--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--user=65534:65534','--memory=768m','--pids-limit=64','--cpus=1','--tmpfs','/tmp:rw,nosuid,nodev,size=64m','-v',dir+':/app:ro','-w','/app','node:24-bookworm-slim','sh','-ec','for t in tests/*.mjs; do node "$t"; done'],{stdio:'ignore',timeout:90000,env:{PATH:process.env.PATH,HOME:process.env.HOME}});
     checks='testy v izolovaném prostředí prošly';
-  }catch{checks='testy neprošly nebo je nebylo možné spustit'}
+  }catch(e){checks='testy neprošly nebo je nebylo možné spustit ('+(Number.isInteger(e.status)?e.status:e.name)+')'}
   finally{rmSync(dir,{recursive:true,force:true})}
   return checks;
 }
