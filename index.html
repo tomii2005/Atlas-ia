@@ -363,11 +363,11 @@
 import { createClient } from
 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
-const URL = 'https://lucnbhknfonebrawwwrq.supabase.co';
+const SUPABASE_URL = 'https://lucnbhknfonebrawwwrq.supabase.co';
 
 const KEY = 'sb_publishable_OYD_zCo40omTZAnt_8wTRw_A4gWzbYy';
 
-const db = createClient(URL, KEY);
+const db = createClient(SUPABASE_URL, KEY);
 
 const $ = id => document.getElementById(id);
 
