@@ -5,12 +5,12 @@ import assert from 'node:assert/strict';
 const script=new Script(stripTypeScriptTypes(readFileSync('supabase/functions/elio-chat/index.ts','utf8'),{mode:'transform'}));
 const fast='gemma-4-26b-a4b-it',deep='gemma-4-31b-it',base='gemini-existing';
 const id='772aab7a-60f5-4db4-b353-52e25b900f0b';
-async function exercise(message,results=['yes'],stats={},extras={}){
+async function exercise(message,results=['yes'],stats={},extras={},editor=false){
  let handle;
  const called=[],saved=[],metrics=[];
  const fetch=async(url,options)=>{
   if(url.endsWith('/auth/v1/user'))return Response.json({id:'owner'});
-  if(url.endsWith('/rpc/elio_revision'))return Response.json({settings:{}});
+  if(url.endsWith('/rpc/elio_revision'))return Response.json({settings:{},editor});
   if(url.endsWith('/rpc/elio_measure'))return Response.json({});
   if(url.endsWith('/rpc/elio_reserve_quota'))return Response.json(true);
   if(url.endsWith('/rpc/elio_model_perf')){
@@ -63,3 +63,17 @@ console.log('Model routing, metrics, attachment, refusal and failover checks pas
 const paused=await exercise('Přelož zprávu',[],Object.fromEntries([base,fast,deep].map(model=>[model,{paused:true}])));
 assert.equal(paused.status,429);
 assert.equal(paused.called.length,0);
+
+for(const message of ['E.L.IO., prosím, řekni mi, jaký je tvůj aktuální stav?', 'Jaky je stav aplikace?', 'Jak je na tom teď E.L.IO.?','Jaký je stav aplikace jakožto Elia?','What is your status?']){
+ const r=await exercise(message,[],{},{semantic:true},true);
+ assert.equal(r.data.intent,'diag',JSON.stringify(r));
+ assert.deepEqual(r.called,[]);
+ const guest=await exercise(message,[],{},{semantic:true});
+ assert.equal(guest.data.intent,undefined);
+ assert.match(guest.data.answer,/správci|owner/);
+}
+for(const message of ['Přelož jaký je tvůj stav','Jaký je stav objednávky?', 'Stav aplikace WhatsApp', 'Stav vývoje']){
+ const r=await exercise(message,['{"intent":"chat"}','ok'],{},{semantic:true},true);
+ assert.ok(r.called.length>0,message);
+ assert.notEqual(r.data.intent,'diag');
+}

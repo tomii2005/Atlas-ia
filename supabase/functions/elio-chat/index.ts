@@ -508,6 +508,18 @@ function asksHealth(text:string){
     }
 
     const conversation = conversations[0];
+    // Exact read-only requests need no classifier. Keep ambiguous questions in chat.
+    if(body.semantic===true&&!body.action&&!attachment&&userMessage.length<=160){
+      const question=userMessage.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+        .replace(/e\.l\.io\.?/g,'elio').replace(/[,?!.]+/g,' ').trim().replace(/\s+/g,' ')
+        .replace(/^(?:elio |prosim |please )+/,'');
+      const health=/^(?:rekni mi |ukaz mi |zkontroluj )?(?:jaky je )?(?:tvuj (?:aktualni )?stav|(?:aktualni )?stav (?:aplikace(?: jakozto elia)?|apky|elia|elio))$/.test(question)
+        || /^(?:jak (?:jsi|si) na tom technicky|jak je na tom (?:ted )?(?:elio|aplikace)|(?:what is |show me |check )?(?:your|app|application|elio) status|system health)$/.test(question);
+      if(health){
+        if(!(await revision()).editor)return respond({answer:language==='en'?'Only the owner can use this operation.':'Tato funkce je dostupná jen správci.'});
+        return respond({intent:'diag'});
+      }
+    }
     measure=!body.action;
     // Reserve a shared daily quota before any paid provider calls.
     const quotaKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
