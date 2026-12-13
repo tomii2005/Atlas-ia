@@ -39,8 +39,8 @@
 </div>
 <div id="register-form" class="hidden">
 <div class="entry"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 21a9 7 0 0 1 18 0Z"/></svg><input id="registerEmail" type="email" autocomplete="email" placeholder="E-mailová adresa" aria-label="E-mailová adresa" data-en="Email address"></div>
-<div class="entry"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v12H4ZM7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg><input id="registerPassword" type="password" autocomplete="new-password" placeholder="Heslo" aria-label="Heslo" data-en="Password"><button type="button" aria-label="Zobrazit heslo" aria-pressed="false" aria-controls="registerPassword"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg></button></div>
-<div class="entry"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v12H4ZM7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg><input id="registerPasswordConfirm" type="password" autocomplete="new-password" placeholder="Potvrzení hesla" aria-label="Potvrzení hesla" data-en="Confirm password"><button type="button" aria-label="Zobrazit heslo" aria-pressed="false" aria-controls="registerPasswordConfirm"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg></button></div>
+<div class="entry"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v12H4ZM7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg><input id="registerPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="Heslo" aria-label="Heslo" data-en="Password"><button type="button" aria-label="Zobrazit heslo" aria-pressed="false" aria-controls="registerPassword"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg></button></div>
+<div class="entry"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v12H4ZM7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg><input id="registerPasswordConfirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="Potvrzení hesla" aria-label="Potvrzení hesla" data-en="Confirm password"><button type="button" aria-label="Zobrazit heslo" aria-pressed="false" aria-controls="registerPasswordConfirm"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg></button></div>
 
 <button id="registerBtn"><span data-en="Create account">Vytvořit účet</span></button>
 </div>
@@ -1413,8 +1413,8 @@ $('registerBtn').addEventListener('click',async()=>{
     return;
   }
 
-  if(password.length < 6){
-    setStatus((lang.value==='en'?'Use at least 6 characters.':'Heslo musí mít alespoň 6 znaků.'));
+  if(password.length < 12){
+    setStatus((lang.value==='en'?'Use at least 12 characters.':'Heslo musí mít alespoň 12 znaků.'));
     return;
   }
 
