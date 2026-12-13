@@ -6,7 +6,7 @@ import {stripTypeScriptTypes} from 'node:module';
 import {snapshot,prepare,publishable,eligibleRepair,requireTestedTree} from './project.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,writeFileSync,lstatSync} from 'node:fs';
-import {finalize,inspect} from './release.mjs';
+import {finalize,inspect,probeFiles} from './release.mjs';
 import {validate,files,targets} from './guard.mjs';
 const read=p=>readFileSync(p,'utf8');
 const run=(bin,...args)=>execFileSync(bin,args,{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:45000});
@@ -50,16 +50,8 @@ const io={
     const r=await fetch(url+'/latest',{headers,signal:AbortSignal.timeout(8000)});
     return r.ok?await r.json():null;
   },
-  probe:async sha=>{
-    const checks=await Promise.all([...files,'index.html','js/studio-tools.mjs'].map(async path=>{
-      const r=await fetch(root+path+'?verify='+sha,{cache:'no-store',signal:AbortSignal.timeout(9000)});
-      if(!r.ok)return r.status===404?false:null;
-      const data=await r.text();
-      if(path==='index.html')return data.includes('id="login"')&&data.includes('id="studio-tools"')&&data.includes('kodhistorie')&&data.includes('./js/metrics.mjs');
-      return data===read(path);
-    }));
-    return checks.includes(false)?false:checks.includes(null)?null:true;
-  },
+  probe:sha=>probeFiles([...files,'index.html','js/studio-tools.mjs','service-worker.js','css/style.css'],
+    read,path=>fetch(root+path+'?verify='+sha,{cache:'no-store',signal:AbortSignal.timeout(9000)})),
   head:()=>git('ls-remote','origin','refs/heads/main').split(/\s/)[0],
   restore:sha=>{
     git('restore','--source='+sha+'^','--',...files);
@@ -125,32 +117,33 @@ function isolatedChecks(stage){
   finally{rmSync(dir,{recursive:true,force:true})}
   return checks;
 }
-async function checkProposal(id,edits,first,original){
+async function checkProposal(id,edits,first,allowed){
   // Build a separate tree. Never import or execute a generated program in the privileged job.
-  const index=git('rev-parse','--absolute-git-dir')+'/review-'+id;
-  const env={PATH:process.env.PATH,GIT_INDEX_FILE:index,HOME:process.env.HOME};
-  const stage=(args,input)=>execFileSync('git',args,{env,input,encoding:'utf8'}).trim();
-  stage(['read-tree','HEAD']);
-  for(const {file,code} of edits){
-    if(/\.(?:mjs|js|ts)$/.test(file)){
-      const mode='module';
-      const source=file.endsWith('.ts')?stripTypeScriptTypes(code,{mode:'transform'}):code;
-      execFileSync(process.execPath,['--input-type='+mode,'--check'],{input:source,stdio:['pipe','ignore','pipe'],env,timeout:10000});
+  const index=git('rev-parse','--absolute-git-dir')+'/review-'+id+(first?'-initial':'-retry');
+  try{
+    const env={PATH:process.env.PATH,GIT_INDEX_FILE:index,HOME:process.env.HOME};
+    const stage=(args,input)=>execFileSync('git',args,{env,input,encoding:'utf8'}).trim();
+    stage(['read-tree','HEAD']);
+    for(const {file,code} of edits){
+      if(/\.(?:mjs|js|ts)$/.test(file)){
+        const mode='module';
+        const source=file.endsWith('.ts')?stripTypeScriptTypes(code,{mode:'transform'}):code;
+        execFileSync(process.execPath,['--input-type='+mode,'--check'],{input:source,stdio:['pipe','ignore','pipe'],env,timeout:10000});
+      }
+      const blob=stage(['hash-object','-w','--stdin'],code);
+      stage(['update-index','--add','--cacheinfo','100644',blob,file]);
     }
-    const blob=stage(['hash-object','-w','--stdin'],code);
-    stage(['update-index','--add','--cacheinfo','100644',blob,file]);
-  }
-  const tree=stage(['write-tree']);
-  const checks=isolatedChecks(stage);
-  if(first&&repairable(checks))throw Error(checks);
-  if(git('rev-parse','HEAD')!==await io.head())throw Error('Stale');
-  if(!first&&checks===passedChecks&&eligibleRepair(original,edits,read)){
-    return {testedTree:tree,checks};
-  }
-  const sha=git('-c','user.name=github-actions[bot]','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit-tree',tree,'-p','HEAD','-m','E.L.IO. review '+id);
-  if(git('rev-parse','HEAD')!==await io.head())throw Error('Stale');
-  git('push','origin',sha+':refs/heads/elio-review/'+id);
-  return {commit:sha,checks};
+    const tree=stage(['write-tree']);
+    const checks=isolatedChecks(stage);
+    if(first&&repairable(checks))throw Error(checks);
+    if(git('rev-parse','HEAD')!==await io.head())throw Error('Stale');
+    if(allowed&&checks===passedChecks){
+      return {testedTree:tree,checks};
+    }
+    const sha=git('-c','user.name=github-actions[bot]','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit-tree',tree,'-p','HEAD','-m','E.L.IO. review '+id);
+    git('push','origin',sha+':refs/heads/elio-review/'+id);
+    return {commit:sha,checks};
+  }finally{rmSync(index,{force:true})}
 }
 async function main(){
   if(process.env.GITHUB_REPOSITORY!==repo||process.env.GITHUB_REF!=='refs/heads/main')throw Error('Wrong origin');
@@ -187,9 +180,10 @@ async function main(){
               if(attempt)job.report='Oprava nevytvořila použitelnou změnu. '+job.report;
               result.status='unchanged';break;
             }
-            if(attempt||!publishable(proposal,read)){
+            {
+              const allowed=attempt?eligibleRepair(original,proposal,read):publishable(proposal,read);
               phase='větev pro kontrolu';
-              const checked=await checkProposal(id,proposal,!attempt,original);
+              const checked=await checkProposal(id,proposal,!attempt,allowed);
               if(checked.testedTree===undefined){
                 const {commit,checks}=checked;
                 result={status:'proposed',commit};
@@ -199,8 +193,8 @@ async function main(){
                 break;
               }
               testedTree=checked.testedTree;
-              diagnostic='Oprava prošla izolovanými testy.';
-              job.report='Automatická oprava po izolované kontrole. '+job.report;
+              diagnostic='Izolované testy prošly. Počet souborů ke zveřejnění: '+proposal.length+'.';
+              if(attempt)job.report='Automatická oprava po izolované kontrole. '+job.report;
             }
             edits=proposal;
           }

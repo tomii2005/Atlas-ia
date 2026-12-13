@@ -41,3 +41,20 @@ export async function finalize(sha,io){
     return {status:checked==='ok'&&await io.head()===commit?'reverted':'revert_pending',commit,diagnostic};
   }catch{return {status:'blocked',commit,diagnostic}}
 }
+
+// A timeout, rate limit or redirect cannot establish that the release is broken.
+export async function probeFiles(paths,read,fetchFile){
+ if(!paths.length)return null;
+ const checks=await Promise.all(paths.map(async path=>{
+  try{
+   const response=await fetchFile(path);
+   if(response.redirected)return null;
+   if(response.status===404)return false;
+   if(response.status!==200)return null;
+   const body=await response.text();
+   return body===read(path);
+  }catch{return null}
+ }));
+ if(checks.includes(null))return null;
+ return !checks.includes(false);
+}

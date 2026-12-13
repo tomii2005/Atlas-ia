@@ -1357,7 +1357,9 @@ async function sendComposer(command,voiceReport=false){
     if(!state.editor)return report('Úpravy smí spouštět pouze správce.');
     if(mode==='diag'){
       const d=await releaseCall({action:'health'},owner);
-      return report(d.checked?'Kontrola · '+new Date(d.checked).toLocaleString('cs-CZ')+'\n'+d.detail+'\nOdezva webu '+d.ms+' ms · posledních 24 h · '+d.samples+' kontrol, '+d.failures+' problémů.'+(healthPlan(d)?'\nÚkoly · '+healthPlan(d):'')+(d.requests?'\nChat · '+d.requests+' požadavků, '+d.errors+' chyb, průměr '+d.latency+' ms.':''):'První kontrola ještě neproběhla.');
+      const age=Math.floor((Date.now()-Date.parse(d.checked))/60000);
+      const freshness=Number.isFinite(age)&&age>=0?' · před '+age+' min'+(age>45?' · údaje mohou být zastaralé':''):'';
+      return report(d.checked?'Kontrola · '+new Date(d.checked).toLocaleString('cs-CZ')+freshness+'\n'+d.detail+'\nOdezva webu '+d.ms+' ms · posledních 24 h · '+d.samples+' kontrol, '+d.failures+' problémů.'+(healthPlan(d)?'\nÚkoly · '+healthPlan(d):'')+(d.requests?'\nChat · '+d.requests+' požadavků, '+d.errors+' chyb, průměr '+d.latency+' ms.':''):'První kontrola ještě neproběhla.');
     }
     const operation={historie:'history',kodhistorie:'history',kod:'code',analyza:'analysis',kodstav:'status',kodvrat:'undo',kodzrus:'cancel'}[mode];
     if(operation){
@@ -1376,11 +1378,12 @@ async function sendComposer(command,voiceReport=false){
         published:'Testy prošly a změna je ověřená na webu. Obnov stránku.',
         failed:'Zpracování se nezdařilo. Zkontroluj poslední verzi na GitHubu.'
       };
+      const commitInfo=sha=>typeof sha==='string'&&/^[a-f0-9]{40}$/.test(sha)?'GitHub · https://github.com/tomii2005/Atlas-ia/commit/'+sha:'';
       if(operation==='history')return report(job.items?.map(item=>[
         new Date(item.created).toLocaleString('cs-CZ'),item.task,
-        statuses[item.status]||item.status,item.retried?'Proběhl opravný pokus.':'',item.diagnostic,item.commit_id?.slice(0,10)
+        statuses[item.status]||item.status,item.retried?'Proběhl opravný pokus.':'',item.diagnostic,commitInfo(item.commit_id)
       ].filter(Boolean).join(' · ')).join('\n\n')||'Historie je prázdná.');
-      return report([statuses[job.status]||(operation==='cancel'?'Ve frontě už nic nečeká.':'Zatím žádný požadavek.'),job.report?'Návrh E.L.IO. · '+job.report:'',job.commit?'GitHub · '+job.commit.slice(0,10):''].filter(Boolean).join('\n'));
+      return report([statuses[job.status]||(operation==='cancel'?'Ve frontě už nic nečeká.':'Zatím žádný požadavek.'),job.report?'Návrh E.L.IO. · '+job.report:'',commitInfo(job.commit),['failed','proposed','blocked','revert_pending','committed'].includes(job.status)?'Podrobnosti najdeš přes /kodhistorie.':''].filter(Boolean).join('\n'));
     }
     if(mode==='stav')return report('E.L.IO. V20 · Správce ověřen\nAktivní verze '+state.revision+'\n'+(changes({},state.settings)||'Výchozí nastavení')+'\n/uprav zadání · /navrh zadání · /nasad · /vrat\n/analyza zadání · /kod zadání · /kodstav · /kodvrat · /kodzrus · /kodhistorie · /diag');
     let next;
@@ -1581,7 +1584,7 @@ function startListening(){
       status(en?'Listening…':'Poslouchám…');
     };
     mic.onresult=event=>{
-      if(!active() || sent || voiceSpeaking || isSending)return;
+      if(!active() || sent || voiceSpeaking || isSending || event.results?.[0]?.isFinal===false)return;
       const transcript=event.results?.[0]?.[0]?.transcript?.trim();
       if(!transcript)return;
       sent=true;quietCount=networkCount=0;
@@ -1590,7 +1593,7 @@ function startListening(){
       naturalInput(transcript,true);
     };
     mic.onerror=event=>{
-      if(!active())return;
+      if(!active()||sent)return;
       if(event.error==='network' && !sent && voiceLoop && navigator.onLine!==false && networkCount++<voiceRules.networkRetries){
         resetMic();status(en?'Reconnecting…':'Obnovuji připojení…');resumeVoice(1500*networkCount);return;
       }
@@ -1599,6 +1602,8 @@ function startListening(){
       }
       stopVoiceLoop();
       const errors={
+        'service-not-allowed':en?'Speech recognition is disabled.':'Služba rozpoznávání řeči je zakázaná.',
+        'language-not-supported':en?'Speech language unavailable.':'Rozpoznávání zvoleného jazyka není dostupné.',
         'not-allowed':en?'Allow microphone access.':'Povol přístup k mikrofonu.',
         'no-speech':en?'No speech detected.':'Neslyšel jsem žádnou řeč.',
         'network':en?'Speech network error.':'Problém se sítí při rozpoznávání.',

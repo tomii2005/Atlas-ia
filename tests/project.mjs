@@ -66,3 +66,17 @@ const tree='a'.repeat(40);
 requireTestedTree(tree,tree);
 assert.throws(()=>requireTestedTree(tree,'b'.repeat(40)));
 assert.throws(()=>requireTestedTree('',''));
+
+const styles={file:cssFile,code:'#app .chat-message{line-height:1.6;}'};
+const both=p=>p===cssFile?'':read(p);
+const pair=[styles,...approved];
+assert.ok(publishable(pair,both));
+assert.ok(publishable(pair.toReversed(),both));
+assert.ok(eligibleRepair([patch,{file:cssFile}],pair,both));
+assert.ok(!eligibleRepair([patch,{file:'index.html'}],pair,both));
+assert.ok(!eligibleRepair([patch,{file:cssFile}],approved,both));
+assert.ok(!publishable([styles,styles],both));
+assert.ok(!publishable([...pair,styles],both));
+assert.ok(!publishable([styles,{file:'index.html',code:'new'}],both));
+assert.ok(!publishable([styles,...prepare([{file,before:'500',after:'700'}],ctx,read)],both));
+assert.ok(!publishable([{...styles,code:'#app .chat-message{padding:1px;}'},...approved],both));

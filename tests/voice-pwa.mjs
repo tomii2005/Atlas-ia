@@ -21,7 +21,11 @@ assert.ok(mics[0].aborted);assert.deepEqual(sent,[]);
 start();mics[1].onerror({error:'no-speech'});timer();
 assert.equal(mics[2].lang,'cs-CZ');
 mics[1].onresult(result);assert.deepEqual(sent,[]);
+mics[2].onresult({results:[Object.assign([{transcript:'draft'}],{isFinal:false})]});
+assert.deepEqual(sent,[]);
 mics[2].onresult(result);mics[2].onresult(result);
+mics[2].onerror({error:'network'});
+assert.ok(!mics[2].aborted);
 assert.deepEqual(sent,['Ahoj']);
 mics[2].onend();timer();
 document.hidden=true;document.visibilitychange();mics[3].onresult(result);
@@ -54,3 +58,20 @@ offline=true;
 assert.equal(await visit(''),'shell');
 assert.equal(visit('private.json','cors'),undefined);
 console.log('Voice and offline mocks passed');
+
+async function requestWith(open,response,path=''){
+ const e={};
+ runInNewContext(readFileSync('service-worker.js','utf8'),{
+  self:{location:{origin:'https://example.org'},addEventListener:(k,f)=>e[k]=f},
+  URL,Response,caches:{open},fetch:async()=>response
+ });
+ let result;
+ e.fetch({request:{method:'GET',mode:'navigate',url:'https://example.org/Atlas-ia/'+path},respondWith(p){result=p}});
+ return result;
+}
+const unavailable=async()=>{throw Error('Storage disabled')};
+assert.equal(await (await requestWith(unavailable,new Response('live'))).text(),'live');
+for(const status of [502,503,504])assert.equal(await requestWith(async()=>cache,new Response('',{status})),'shell');
+for(const status of [401,403,404])assert.equal((await requestWith(async()=>cache,new Response('',{status}))).status,status);
+assert.equal((await requestWith(async()=>cache,new Response('',{status:503}),'?code=test')).status,503);
+assert.equal((await requestWith(async()=>({match:unavailable}),new Response('',{status:503}))).status,503);

@@ -73,6 +73,11 @@ export function prepare(changes,context,read){
  return edits;
 }
 export function publishable(edits,read){
+ if(edits.length===2){
+  const paths=new Set(edits.map(e=>e.file));
+  if(!paths.has('css/owner.css')||!paths.has('js/experience.json'))return false;
+  return edits.every(edit=>publishable([edit],read));
+ }
  if(edits.length!==1)return false;
  if(edits[0].file==='css/owner.css'){
   const base=read('css/owner.css'),css=edits[0].code;
@@ -90,7 +95,9 @@ export function publishable(edits,read){
   const prev=old[key]||[],entry=next[key]?.at(-1);
   if(!entry||!same(next,{...old,[key]:[...prev,entry]}))continue;
   if(![entry.cs,entry.en].every(s=>/^[\p{L}0-9 ,–-]+$/u.test(s)))return false;
-  if(prev.some(t=>t.cs===entry.cs||t.en===entry.en))return false;
+  const label=value=>value.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+  if([entry.cs,entry.en].some(v=>!/[\p{L}]/u.test(v)||v!==v.trim()))return false;
+  if(prev.some(t=>label(t.cs)===label(entry.cs)||label(t.en)===label(entry.en)))return false;
   if(key==='buttons')return !prev.some(t=>t.view===entry.view);
   if(prev.some(t=>same(t.steps,entry.steps)))return false;
   for(const input of ['','A\nB\nA',' čau \n\n A  B ','1. abc\n- def']){
@@ -106,8 +113,9 @@ export function publishable(edits,read){
 
 // A retry must not turn a wider project proposal into an automatic release.
 export function eligibleRepair(original,edits,read){
- if(!Array.isArray(original)||original.length!==1||edits.length!==1||
-    original[0]?.file!==edits[0].file)return false;
+ if(!Array.isArray(original)||original.length!==edits.length||edits.length<1||edits.length>2)return false;
+ const targets=new Set(original.map(change=>change?.file));
+ if(targets.size!==edits.length||!edits.every(edit=>targets.has(edit.file)))return false;
  try{return publishable(edits,read)}catch{return false}
 }
 

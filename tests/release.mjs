@@ -20,3 +20,15 @@ assert.equal(reverts,1);
 assert.equal(await inspect('new',io),'unknown');
 assert.equal((await finalize('restored',{...io,probe:async()=>false})).status,'revert_pending');
 console.log('V19 studio tools, voice settings and guarded automatic rollback passed');
+
+import {probeFiles} from '../builder/release.mjs';
+const assets=['a','b'];
+const probe=(second,first=new Response('a'))=>probeFiles(assets,p=>p,p=>p==='a'?first:second);
+assert.equal(await probe(new Response('b')),true);
+assert.equal(await probe(new Response('stale')),false);
+assert.equal(await probe(new Response('',{status:404})),false);
+assert.equal(await probe(new Response('',{status:503}),new Response('bad')),null);
+assert.equal(await probe({redirected:true,status:200}),null);
+assert.equal(await probe(new Response('',{status:429})),null);
+assert.equal(await probeFiles([],()=>'',()=>null),null);
+assert.equal(await probeFiles(assets,p=>p,()=>{throw Error('offline')}),null);

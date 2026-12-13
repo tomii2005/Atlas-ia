@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "elio-v20";
+const CACHE_NAME = "elio-v21";
 
 const FILES_TO_CACHE = [
   "/Atlas-ia/",
@@ -53,33 +53,29 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith(
     (async () => {
-      const cache = await caches.open(CACHE_NAME);
-
+      // Safari can refuse storage. Keep the network usable in that case.
+      let cache;
+      try { cache = await caches.open(CACHE_NAME); } catch {}
+      const fallback = async () => {
+        if (!cache) return;
+        try {
+          const stored = allowed && await cache.match(request);
+          if (stored) return stored;
+          if (request.mode === "navigate") return await cache.match("/Atlas-ia/index.html");
+        } catch {}
+      };
       try {
-        const response = await fetch(request, {
-          cache: "no-cache"
-        });
-
-        if (allowed && response.ok && !response.redirected) {
-          try { await cache.put(request, response.clone()); } catch { /* Storage full. Return live response. */ }
+        const response = await fetch(request, {cache: "no-cache"});
+        if (allowed && !response.redirected) {
+          if (response.status === 200 && cache) {
+            try { await cache.put(request, response.clone()); } catch {}
+          } else if ([502, 503, 504].includes(response.status)) {
+            return (await fallback()) || response;
+          }
         }
-
         return response;
-
-      } catch (error) {
-        const cached = allowed && await cache.match(request);
-
-        if (cached) return cached;
-
-        if (request.mode === "navigate") {
-          const fallback = await cache.match(
-            "/Atlas-ia/index.html"
-          );
-
-          if (fallback) return fallback;
-        }
-
-        return Response.error();
+      } catch {
+        return (await fallback()) || Response.error();
       }
     })()
   );
