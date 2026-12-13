@@ -936,6 +936,8 @@ odpověz přímo těmito hodnotami.
         );
       }
 
+      const searchDepth = /\b(analyza|analyze|research|vyzkum|podrobne|detailne)\b/i.test(normalizedMessage) ? "advanced" : "basic";
+      const searchStarted=Date.now();
       const tavilyResponse = await fetchWithTimeout(
         "https://api.tavily.com/search",
         {
@@ -946,7 +948,7 @@ odpověz přímo těmito hodnotami.
           body: JSON.stringify({
             api_key: tavilyKey,
             query: optimizedQuery,
-            search_depth: /\b(analyza|analyze|research|vyzkum|podrobne|detailne)\b/i.test(normalizedMessage) ? "advanced" : "basic",
+            search_depth: searchDepth,
             topic: "general",
             max_results: 5,
             include_answer: false,
@@ -956,6 +958,7 @@ odpověz přímo těmito hodnotami.
         20000,
       );
 
+      console.info(JSON.stringify({event:'elio_search_usage',provider:'tavily',depth:searchDepth,status:tavilyResponse.status,ok:tavilyResponse.ok,latency_ms:Date.now()-searchStarted}));
       const tavilyResult = await safeJson(tavilyResponse);
 
       if (!tavilyResponse.ok) {
