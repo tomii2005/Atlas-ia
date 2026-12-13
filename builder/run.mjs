@@ -1,3 +1,4 @@
+import {section as excerpt,protectedSource,fitContext} from './context.mjs';
 import {suites,checkScript,explainFailure,repairable,repair} from './checks.mjs';
 import {chmodSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -15,7 +16,7 @@ const repo='tomii2005/Atlas-ia';
 const url='https://api.github.com/repos/'+repo+'/pages/builds';
 const headers={Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json'};
 async function invoke(data){
-  const res=await fetch(process.env.ACTIONS_ID_TOKEN_REQUEST_URL+'&audience=elio-builder-lucnbhknfonebrawwwrq',{headers:{Authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}});
+  const res=await fetch(process.env.ACTIONS_ID_TOKEN_REQUEST_URL+'&audience=elio-builder-lucnbhknfonebrawwwrq',{headers:{Authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN},signal:AbortSignal.timeout(10000)});
   if(!res.ok)throw Error('OIDC');
   const {value}=await res.json();
   const response=await fetch(api,{method:'POST',headers:{Authorization:'Bearer '+value,'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(75000)});
@@ -65,15 +66,17 @@ const io={
   }
 };
 function sourceContext(){
-  const h=read('index.html');
-  const section=(a,b)=>h.slice(h.indexOf(a),h.indexOf(b,h.indexOf(a))).slice(0,32000);
-  return JSON.stringify({...Object.fromEntries([...files,'css/style.css','js/studio-tools.mjs','service-worker.js','tests/voice-pwa.mjs'].map(p=>[p,read(p)])),
+  const clean=p=>protectedSource(read(p))??'';
+  const h=clean('index.html');
+  const section=(a,b)=>excerpt(h,a,b);
+  const source={...Object.fromEntries([...files,'css/style.css','js/studio-tools.mjs','service-worker.js','tests/voice-pwa.mjs'].map(p=>[p,clean(p)])),
     voiceChecks:section("function asksHealth(","async function sendComposer("),
     voice:section('let voiceRules=', 'function calculateTool(')+section('const SpeechRecognition =','// ODESLÁNÍ Z HLASOVÉHO REŽIMU'),
     chat:section('async function sendChatMessage','const SpeechRecognition ='),
     ui:section('<section id="app"','<section class="view" id="view-settings"'),
     studio:section('function updateStudioCount','const promptGroups=')
-  });
+  };
+  return JSON.stringify(fitContext({source}).source);
 }
 async function monitor(){
   let web=false,ms=0;
@@ -154,7 +157,7 @@ async function main(){
   let job=await invoke({op:'claim',source,selectors:targets});
   let autonomous=false,context;
   if(job.empty){
-    if(!healthy)return;
+    if(!healthy){console.log('Audit skipped: web unavailable');return}
     const day=Math.floor(Date.parse(new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date()))/86400000);
     context=snapshot(git('ls-files').split('\n').filter(p=>lstatSync(p).isFile()&&lstatSync(p).size<500000),read,day);
     autonomous=true;
@@ -173,12 +176,16 @@ async function main(){
           if(autonomous){
             if(!job.project||job.kind!=='code')throw Error('Unexpected job');
             const proposal=prepare(edits,context,read);
-            if(!proposal.length){result.status='unchanged';break}
+            if(!proposal.length){
+              if(attempt)job.report='Oprava nevytvořila použitelnou změnu. '+job.report;
+              result.status='unchanged';break;
+            }
             if(attempt||!publishable(proposal,read)){
               phase='větev pro kontrolu';
               const {commit,checks}=await reviewBranch(id,proposal,!attempt);
               result={status:'proposed',commit};
               if(checks!==passedChecks)diagnostic=checks;
+              else if(attempt)diagnostic='Oprava prošla izolovanými testy. Čeká na kontrolu.';
               job.report=(attempt?'Po opravě. ':'')+'Návrh elio-review/'+id+' (bez nasazení, '+checks+'). '+job.report;
               break;
             }
@@ -195,7 +202,7 @@ async function main(){
               phase==='validace návrhu'?'Neplatný formát návrhu':
               phase==='testy'?('selhal test '+String(e.message).match(/tests\/[\w-]+\.mjs/)?.[0]):
               e instanceof SyntaxError||String(e.stderr||'').includes('SyntaxError:')?'Chyba syntaxe návrhu':'Selhala příprava nebo zápis kontrolní větve';
-            if(attempt||!repairable(diagnostic))throw e;
+            if(attempt||!repairable(diagnostic)||git('rev-parse','HEAD')!==await io.head())throw e;
             if(phase==='testy')git('restore','--',...files);
             job=await repair(job,context,diagnostic,invoke);
             job.report='Původní návrh: '+diagnostic+'. '+job.report;

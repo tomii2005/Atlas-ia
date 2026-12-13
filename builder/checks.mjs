@@ -1,5 +1,6 @@
+import {protectedSource} from './context.mjs';
 // Only trusted names and exit codes cross the isolation boundary.
-export const suites=['check-ui','account','voice-pwa','editor','builder','release','autonomy','provider-cost','project'];
+export const suites=['check-ui','account','voice-pwa','editor','builder','release','autonomy','provider-cost','project','pipeline'];
 const paths=suites.map(name=>'tests/'+name+'.mjs');
 export const checkScript=[
  'command -v node >/dev/null || exit 127',
@@ -28,8 +29,16 @@ export function repairable(reason){
 
 export async function repair(job,context,reason,invoke){
  if(!job.project||job.kind!=='code'||!repairable(reason))throw Error('Invalid repair');
+ const patches=Array.isArray(job.changes)?job.changes.slice(0,3):[];
+ const allowed=new Set(patches.map(p=>p?.file).filter(p=>typeof p==='string'&&
+   (Object.hasOwn(context.source,p)||p==='proposal.sql')&&!p.startsWith('tests/')));
+ if(!allowed.size)throw Error('Missing repair target');
+ const draft=patches.filter(p=>allowed.has(p?.file)).map(({file,before,after})=>({file,before,after}));
+ const encoded=JSON.stringify(draft);
+ const invalid=encoded.length<=10000?protectedSource(encoded)??'[]':'[]';
  const next=await invoke({op:'retry',id:job.id,source:JSON.stringify(context),
-   invalid:JSON.stringify(job.changes??[]).slice(0,10000),diagnostic:'project-repair: '+reason});
- if(next.id!==job.id||next.project!==true||next.kind!=='code'||!Array.isArray(next.changes))throw Error('Invalid response');
+   invalid,diagnostic:'project-repair: '+reason});
+ if(next.id!==job.id||next.project!==true||next.kind!=='code'||!Array.isArray(next.changes)||
+    next.changes.length>3||next.changes.some(p=>!allowed.has(p?.file)))throw Error('Invalid response');
  return next;
 }

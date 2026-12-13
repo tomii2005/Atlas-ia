@@ -1,3 +1,4 @@
+import {protectedSource,fitContext} from './context.mjs';
 import {isDeepStrictEqual as same} from 'node:util';
 import {validate} from './guard.mjs';
 import {transform} from '../js/studio-tools.mjs';
@@ -34,10 +35,8 @@ export function snapshot(paths,read,day){
  let budget=108000;
  for(const p of new Set([primary,other,test,'js/experience.json','css/owner.css','js/studio-tools.mjs','tests/autonomy.mjs','index.html','supabase/functions/elio-chat/index.ts',...safe])){
   if(!safe.includes(p)||budget<500)continue;
-  const input=read(p);
-  if(/-{5}BEGIN .*PRIVATE KEY|sb_secret[_]|ghp_[\w]{20}|AIza[\w-]{30}/.test(input))continue;
-  // Mask whole tokens before slicing, including those spanning a window boundary.
-  const raw=input.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g,token=>'*'.repeat(token.length));
+  const raw=protectedSource(read(p));
+  if(raw===null)continue;
   const n=Math.min(budget,p===other?18000:p===primary?41000:11000);
   const pos=p===primary?raw.indexOf(anchor):-1;
   const start=pos>=0&&p!==other?Math.min(Math.max(0,pos-7000),Math.max(0,raw.length-n)):
@@ -45,16 +44,17 @@ export function snapshot(paths,read,day){
   source[p]=raw.slice(start,start+n);
   budget-=source[p].length;
  }
- return {focus,inventory:safe.slice(0,300),source};
+ return fitContext({focus,inventory:safe.slice(0,300),source});
 }
 export function prepare(changes,context,read){
  if(!Array.isArray(changes)||changes.length>3)throw Error('size');
  const seen=new Set();
- return changes.map(({file,before,after})=>{
+ const edits=changes.map(({file,before,after})=>{
   const sql=file==='proposal.sql';
   if(typeof file!=='string'||seen.has(file)||typeof before!=='string'||typeof after!=='string'||!after.trim()||
      before.length>2500||after.length>2500||before===after||/[\0\r]|PRIVATE KEY|sb_secret[_]|ghp_|https?:\/\/|<script\b/i.test(after))throw Error('invalid patch');
   seen.add(file);
+  if(protectedSource(after)!==after)throw Error('sensitive replacement');
   if(sql){
    if(before||/\b(drop|delete|truncate|update|revoke|grant|disable|alter|execute|insert|copy)\b/i.test(after))throw Error('SQL');
    return {file:'review/proposal.sql.txt',code:after};
@@ -62,12 +62,15 @@ export function prepare(changes,context,read){
   if(file==='css/owner.css'&&before===''&&context.source[file]===read(file)&&!read(file).trim())return {file,code:read(file)+after};
   if(!Object.hasOwn(context.source,file)||!before.trim()||!context.source[file].includes(before))throw Error('context');
   const raw=read(file);
-  if(raw.split(before).length!==2)throw Error('ambiguous');
+  if(raw.indexOf(before)<0||raw.indexOf(before)!==raw.lastIndexOf(before))throw Error('ambiguous');
   const code=raw.replace(before,()=>after);
+  if(protectedSource(code)===null)throw Error('sensitive result');
   if(file.endsWith('.json'))JSON.parse(code);
   if(file.startsWith('.github/')||file.endsWith('.sql'))return {file:'review/'+file.replaceAll('/','_')+'.txt',code};
   return {file,code};
  });
+ if(new Set(edits.map(e=>e.file)).size!==edits.length)throw Error('duplicate output');
+ return edits;
 }
 export function publishable(edits,read){
  if(edits.length!==1)return false;
