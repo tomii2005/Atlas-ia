@@ -758,6 +758,8 @@ function clearChat(){
   $('chat-messages').innerHTML = '';
 }
 
+// Explicit allowlist: proposals only; no automatic execution.
+function dispatchActionProposals(data){if(!currentUserId||!currentConversationId||!data||typeof data!=='object')return;const actions=[{value:data.memory_proposal,max:1000,min:3,enabled:$('privacy-memory').checked,show:showMemoryProposal},{value:data.task_proposal,max:250,min:1,enabled:$('privacy-workspace').checked,show:showTaskProposal}];for(const a of actions){if(!a.enabled||typeof a.value!=='string')continue;const value=a.value.trim();if(value.length>=a.min&&value.length<=a.max)a.show(value);}}
 function showTaskProposal(title){const owner=currentUserId,conversation=currentConversationId;const panel=document.createElement('div');panel.className='item';const label=document.createElement('div');label.textContent=(lang.value==='en'?'Create task? ':'Vytvořit úkol? ')+title;const yes=document.createElement('button');yes.textContent=lang.value==='en'?'Add task':'Přidat úkol';const no=document.createElement('button');no.textContent=lang.value==='en'?'Dismiss':'Odmítnout';no.onclick=()=>panel.remove();yes.onclick=async()=>{if(!owner||owner!==currentUserId||conversation!==currentConversationId)return;yes.disabled=true;const {error}=await db.from('tasks').insert({title,user_id:owner});if(error){label.textContent=tr('Uložení selhalo');yes.disabled=false;return;}panel.remove();await refreshTasks();};panel.append(label,yes,no);$('chat-messages').append(panel);}
 function showMemoryProposal(content){
   const owner=currentUserId, conversation=currentConversationId;
@@ -1088,7 +1090,7 @@ async function sendChatMessage(message){
     if(currentUserId===usageOwner){recordUsage(data.usage||{},usageOwner);$('chat-attachment').value='';updateAttachmentInfo();}
 
     if(currentUserId!==usageOwner||currentConversationId!==conversationId)return;
-    if(currentConversationId===conversationId){addChatMessage('assistant',data.answer);if(data.memory_proposal) showMemoryProposal(data.memory_proposal);if(data.task_proposal)showTaskProposal(data.task_proposal);}
+    if(currentConversationId===conversationId){addChatMessage('assistant',data.answer);dispatchActionProposals(data);}
 
     $('chat-status').textContent = '';
 
