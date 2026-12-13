@@ -1,5 +1,5 @@
 import {section as excerpt,protectedSource,fitContext} from './context.mjs';
-import {suites,checkScript,explainFailure,repairable,repair} from './checks.mjs';
+import {healthDetail,suites,checkScript,explainFailure,repairable,repair} from './checks.mjs';
 import {chmodSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {stripTypeScriptTypes} from 'node:module';
@@ -73,18 +73,20 @@ function sourceContext(){
   return JSON.stringify(fitContext({source}).source);
 }
 async function monitor(){
-  let web=false,ms=0;
+  let web=false,matching=false,ms=0;
+  const revision=git('rev-parse','HEAD');
   for(let n=0;n<5&&!web;n++){
   if(n)await new Promise(resolve=>setTimeout(resolve,10000));
   const start=Date.now();
   try{
     const response=await fetch(root+'?status='+process.env.GITHUB_RUN_ID+'-'+n,{signal:AbortSignal.timeout(10000)});
     const html=await response.text();
-    web=response.ok&&['id="login"','data-delete-conversation=','function naturalInput(','semantic:true','function dispatchIntent(','id="view-buttons"','E.L.IO. V20'].every(marker=>html.includes(marker));
+    matching=html===read('index.html');
+    web=response.ok&&!response.redirected&&['id="login"','data-delete-conversation=','function naturalInput(','semantic:true','function dispatchIntent(','id="view-buttons"'].every(marker=>html.includes(marker));
   }catch{}
   ms=Date.now()-start;
   }
-  let ok=web,detail=web?'Web V20.2 včetně rozpoznávání záměru je dostupný, testy prošly.':'Web není dostupný nebo neobsahuje aktuální rozhraní. Prověř GitHub Pages.';
+  let ok=web,detail;
   try{verify()}catch{
     ok=false;detail='Testy neprošly. Zkontroluj poslední změnu v historii.';
     try{
@@ -100,8 +102,15 @@ async function monitor(){
     await invoke({op:'monitor',sample:{ok,detail,ms}});
     throw Error('Verification failed');
   }
+  let sandbox='';
+  if(['push','workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME)){
+    sandbox=isolatedChecks(args=>git(...args));
+    console.log('Sandbox: '+sandbox);
+    if(sandbox!==passedChecks)ok=false;
+  }
+  detail=healthDetail({web,matching,revision,sandbox});
   await invoke({op:'monitor',sample:{ok,detail,ms}});
-  return ok;
+  return ok&&matching;
 }
 const passedChecks='testy v izolovaném prostředí prošly';
 function isolatedChecks(stage){
@@ -149,14 +158,11 @@ async function main(){
   if(process.env.GITHUB_REPOSITORY!==repo||process.env.GITHUB_REF!=='refs/heads/main')throw Error('Wrong origin');
   for(const p of files)if(!lstatSync(p).isFile())throw Error('Invalid target');
   const healthy=await monitor();
-  if(process.env.GITHUB_EVENT_NAME==='push'){
-    console.log('Sandbox: '+isolatedChecks(args=>git(...args)));
-  }
   const source=sourceContext();
   let job=await invoke({op:'claim',source,selectors:targets});
   let autonomous=false,context;
   if(job.empty){
-    if(!healthy){console.log('Audit skipped: web unavailable');return}
+    if(!healthy){console.log('Audit skipped: web, revision or test environment not ready');return}
     const day=Math.floor(Date.parse(new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date()))/86400000);
     context=snapshot(git('ls-files').split('\n').filter(p=>lstatSync(p).isFile()&&lstatSync(p).size<500000),read,day);
     autonomous=true;

@@ -59,3 +59,16 @@ assert.equal(calls,1);
 for(const change of [{id:'other'},{kind:'undo'},{project:false},{changes:null}]){
  await assert.rejects(repair(draft,context,reason,async()=>({...draft,...change})));
 }
+
+import {healthDetail} from '../builder/checks.mjs';
+const sample={web:true,matching:true,revision:'a'.repeat(40)};
+const summary=healthDetail(sample);
+assert.ok(summary.includes('a'.repeat(10))&&!summary.includes('a'.repeat(11)));
+assert.match(summary,/odpovídá/);
+assert.ok(!summary.includes('Docker'));
+assert.ok(summary.includes(String(suites.length)));
+assert.match(healthDetail({...sample,matching:false}),/liší/);
+assert.match(healthDetail({...sample,web:false}),/není dostupné/);
+assert.match(healthDetail({...sample,sandbox:'selhal test'}),/Docker · selhal test/);
+assert.equal(healthDetail({...sample,sandbox:'x'.repeat(600)}).length,320);
+assert.ok(!healthDetail({...sample,revision:'bad data'}).includes('bad data'));
