@@ -8,6 +8,10 @@ const corsHeaders = {
 const configuredModel = Deno.env.get("ELIO_GEMINI_MODEL") || "gemini-3.5-flash-lite";
 const modelName = /^[a-zA-Z0-9._-]{1,100}$/.test(configuredModel) ? configuredModel : "gemini-3.5-flash-lite";
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent";
+// Best-effort per-isolate throttling; not a distributed quota.
+const requestWindows=new Map<string,{minute:number,count:number}>();
+function allowRequest(user:string){const minute=Math.floor(Date.now()/60000);for(const [id,w] of requestWindows){if(w.minute<minute)requestWindows.delete(id);}const w=requestWindows.get(user);if(w&&w.count>=8)return false;if(!w&&requestWindows.size>=2000)return false;requestWindows.set(user,{minute,count:(w?.count||0)+1});return true;}
+class ProviderError extends Error{constructor(public status:number){super("Provider error");}}
 type ModelGateway = { generate(system:string, contents:any[]):Promise<string> };
 
 type SearchSource = {
@@ -247,6 +251,7 @@ Deno.serve(async (req) => {
     }
 
     const userMessage = message.trim();
+    if(!allowRequest(userId))return respond({error:language==='en'?'Too many requests. Wait a minute.':'Příliš mnoho požadavků. Počkej minutu.'},429);
     const responseMode = typeof body.response_mode==='string' && ['brief','detailed','auto'].includes(body.response_mode) ? body.response_mode : 'auto';
     const complexRequest = /\b(analy[sz]|compare|porovnej|vysvetli|navrhni|implement|architecture|architektura|detailne|podrobne|rozbor|strategie|strategy)\w*/i.test(normalizeText(userMessage)) || userMessage.length>900;
     const outputBudget=responseMode==='brief'?650:responseMode==='detailed'||complexRequest||body.attachment?2400:1800;
@@ -276,7 +281,7 @@ Deno.serve(async (req) => {
     if (!conversationResponse.ok) {
       console.error(
         "Chyba kontroly rozhovoru:",
-        await conversationResponse.text(),
+        conversationResponse.status,
       );
 
       return respond(
@@ -430,16 +435,13 @@ odpověz přímo těmito hodnotami.
         40000,
       );
 
-      const result = await safeJson(response);
-
       if (!response.ok) {
         console.error("Gemini API error status:", response.status);
 
-        throw new Error(
-          "Gemini chyba " + response.status,
-        );
+        throw new ProviderError(response.status);
       }
 
+      const result = await safeJson(response);
       const u=result.usageMetadata;if(u&&typeof u.totalTokenCount==='number'){usage={input:Number(u.promptTokenCount)||0,output:Number(u.candidatesTokenCount)||0,total:u.totalTokenCount,available:true};}
       const candidate = result.candidates?.[0];
       if(candidate?.finishReason==='MAX_TOKENS')console.info('Model output reached token limit');
@@ -449,7 +451,8 @@ odpověz přímo těmito hodnotami.
       }
 
       const answer = candidate?.content?.parts
-        ?.map((part: { text?: string }) => part.text || "")
+        ?.filter((part: any)=>part?.thought!==true)
+        ?.map((part: { text?: string }) => typeof part.text==="string"?part.text:"")
         .join("")
         .trim();
 
@@ -672,7 +675,7 @@ odpověz přímo těmito hodnotami.
           body: JSON.stringify({
             api_key: tavilyKey,
             query: optimizedQuery,
-            search_depth: "advanced",
+            search_depth: /\b(analyza|analyze|research|vyzkum|podrobne|detailne)\b/i.test(normalizedMessage) ? "advanced" : "basic",
             topic: "general",
             max_results: 5,
             include_answer: false,
@@ -705,7 +708,7 @@ odpověz přímo těmito hodnotami.
       const filteredResults = results
         .filter((item: any) => {
           if (
-            typeof item.url !== "string" ||
+            !item || typeof item.url !== "string" || item.url.length>2048 ||
             typeof item.content !== "string" ||
             !item.content.trim()
           ) {
@@ -714,6 +717,7 @@ odpověz přímo těmito hodnotami.
 
           try {
             const parsedUrl = new URL(item.url);
+            if(parsedUrl.username||parsedUrl.password)return false;
 
             if (
               parsedUrl.protocol !== "https:" &&
@@ -1154,6 +1158,7 @@ Pokud výsledky nestačí, otevřeně to přiznej.
     });
   } catch (error) {
     console.error("E.L.IO. error:", error instanceof Error ? error.name : "unknown");
+    if(error instanceof ProviderError){const status=error.status===429?429:error.status>=500?503:502;return respond({error:status===429?"Limit poskytovatele AI byl dosažen.":status===503?"Poskytovatel AI je dočasně nedostupný.":"Komunikace s poskytovatelem AI selhala."},status);}
 
     const message =
       error instanceof Error
