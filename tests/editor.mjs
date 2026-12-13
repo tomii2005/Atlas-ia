@@ -60,3 +60,10 @@ await send('/uprav přidej kalkulačku rozpočtu');
 assert.equal(rev,5);assert.deepEqual(current,ai);
 assert.match(items.at(-1),/Zveřejněno/);
 console.log('Calculator creation, arithmetic, malformed tests and division by zero passed');
+
+assert.match((await (await call({message:'/stav'})).json()).answer,/Správce ověřen[\s\S]*nastavení 5/);
+assert.match((await (await call({message:'/uprav motiv'})).json()).answer,/Změna neproběhla/);
+editor=false;
+assert.match((await (await call({message:'/stav'})).json()).answer,/pouze správci/);
+assert.equal(rev,5);
+console.log('Legacy status and write prevention passed');

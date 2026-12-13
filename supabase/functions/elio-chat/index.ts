@@ -322,6 +322,20 @@ function calculateTool(tool:any,values:number[]){
       if(!res.ok)throw Error("Settings unavailable");
       return await safeJson(res);
     };
+    // Older clients and voice input may bypass the typed composer.
+    if(!body.action && typeof body.message==="string"){
+      const command=body.message.trim().match(/^\/\s*(stav|uprav|navrh|návrh|nasad|vrat|vrať)(?:\s|$|[.!?]$)/i);
+      if(command){
+        const state=await revision();
+        if(!state.editor)return respond({answer:"E.L.IO. V17 · Úpravy jsou dostupné pouze správci."});
+        if(command[1].toLowerCase()==="stav"){
+          return respond({answer:"E.L.IO. V17 · Správce ověřen.\nAktivní verze nastavení "+state.revision+
+            (Object.keys(state.settings).length?" · vlastní nastavení.":" · výchozí nastavení.")+
+            "\nPříkaz zpracoval server. Pro úpravy otevři aktuální aplikaci a piš do textového chatu."});
+        }
+        return respond({answer:"Změna neproběhla. Otevři aktuální aplikaci v prohlížeči a zadej příkaz do textového chatu."});
+      }
+    }
     if(body.action==="settings" || body.action==="publish" || body.action==="draft"){
       const state=await revision();
       if(body.action==="settings")return respond(state);

@@ -1222,7 +1222,7 @@ async function sendComposer(){
   try{
     const state=await releaseCall({action:'settings'},owner);
     if(!state.editor)return report('Úpravy smí spouštět pouze správce.');
-    if(mode==='stav')return report('Aktivní verze '+state.revision+'\n'+(changes({},state.settings)||'Výchozí nastavení')+'\n/uprav zadání · /navrh zadání · /nasad · /vrat');
+    if(mode==='stav')return report('E.L.IO. V17 · Správce ověřen\nAktivní verze '+state.revision+'\n'+(changes({},state.settings)||'Výchozí nastavení')+'\n/uprav zadání · /navrh zadání · /nasad · /vrat');
     let next;
     if(['vrat','nasad'].includes(mode)&&cmd[2])return report('Tento příkaz použij samostatně.');
     if(mode==='vrat')next=state.previous;
