@@ -139,7 +139,7 @@
             </button>
           </div>
 
-          <div id="chat-status"></div>
+          <label class="muted">Příloha pro AI (obrázek / PDF, max. 2 MB)<input id="chat-attachment" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"></label><div class="muted">Soubor bude odeslán poskytovateli AI, originál se neukládá do archivu.</div><div id="chat-status"></div>
 
         </div>
 
@@ -1046,10 +1046,13 @@ async function sendChatMessage(message){
 
   try{
     const conversationId = currentConversationId;
-
+    const file=$('chat-attachment').files[0];
+    let attachment=null;
+    if(file){if(file.size>2097152||!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw new Error('Unsupported file or max 2 MB exceeded');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});if(currentUserId!==usageOwner||currentConversationId!==conversationId)throw new Error('Session changed');attachment={mime_type:file.type,data};}
     const {data,error} = await db.functions.invoke('elio-chat',{
       body:{
         message,
+        attachment,
         conversation_id:conversationId,
         language:lang.value,
         timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -1063,7 +1066,7 @@ async function sendChatMessage(message){
     if(error) throw error;
     if(data?.error) throw new Error(data.error);
     if(!data?.answer) throw new Error('Server nevrátil odpověď.');
-    if(currentUserId===usageOwner)recordUsage(data.usage||{},usageOwner);
+    if(currentUserId===usageOwner){recordUsage(data.usage||{},usageOwner);$('chat-attachment').value='';}
 
     if(currentConversationId===conversationId){addChatMessage('assistant',data.answer);if(data.memory_proposal) showMemoryProposal(data.memory_proposal);if(data.task_proposal)showTaskProposal(data.task_proposal);}
 
@@ -1222,6 +1225,7 @@ $('voice-send').addEventListener('click',()=>{
 function showLoggedOut(){
   currentUserId = null;
   $('studio-title').value='';$('studio-text').value='';$('studio-file').value='';$('studio-status').textContent='';
+  $('chat-attachment').value='';
   taskCache=[];taskOwner=null;$('task-list').replaceChildren();$('notes-list').replaceChildren();$('memories').replaceChildren();$('archive-list').replaceChildren();$('note-title').value='';$('note-content').value='';$('memoryText').value='';$('task-title').value='';$('task-project').value='';$('task-due').value='';
   initializedUserId = null;
   loadingUserId = null;
