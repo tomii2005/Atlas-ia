@@ -251,7 +251,7 @@
           Hlasový režim připraven.
         </p>
 
-        <button class="primary" id="voice-start">
+        <label><input type="checkbox" id="voice-handsfree"> Automaticky pokračovat v poslechu</label><button class="secondary" id="voice-interrupt">Přerušit odpověď</button><button class="primary" id="voice-start">
           🎙 Začít mluvit
         </button>
 
@@ -470,6 +470,7 @@ const pageTitles = {
 
 function showView(name){
   if(!pageTitles[name]) return;
+  if(name!=='voice')stopVoiceLoop();
 
   document.querySelectorAll('.view').forEach(view=>{
     view.classList.remove('active');
@@ -975,6 +976,9 @@ $('new-chat').addEventListener('click',async()=>{
 
 // HLASOVÝ VÝSTUP
 
+let voiceLoop=false,voiceTimer=null,voiceSpeaking=false,voiceEpoch=0;
+function stopVoiceLoop(){voiceLoop=false;voiceEpoch++;clearTimeout(voiceTimer);if(recognition&&isListening)try{recognition.abort()}catch{};}
+function resumeVoice(){clearTimeout(voiceTimer);const epoch=voiceEpoch;voiceTimer=setTimeout(()=>{if(epoch!==voiceEpoch||!voiceLoop||!currentUserId||document.hidden||!$('view-voice').classList.contains('active'))return;if(isSending||voiceSpeaking||isListening){resumeVoice();return;}startListening();},500);}
 function speakText(text,force=false){
   if((!voiceEnabled&&!force) || !('speechSynthesis' in window)) return;
 
@@ -994,6 +998,8 @@ function speakText(text,force=false){
 
   const chosen=voices.find(v=>v.voiceURI===$('voice-choice').value);if(chosen||czechVoice)utterance.voice=chosen||czechVoice;
 
+  if(isListening&&recognition)try{recognition.abort()}catch{};
+  voiceSpeaking=true;const epoch=voiceEpoch;utterance.onend=()=>{voiceSpeaking=false;if(epoch===voiceEpoch&&voiceLoop)resumeVoice();};utterance.onerror=()=>{voiceSpeaking=false;if(epoch===voiceEpoch)stopVoiceLoop();};
   window.speechSynthesis.speak(utterance);
 }
 
@@ -1142,6 +1148,7 @@ if(SpeechRecognition){
   };
 
   recognition.onresult = event=>{
+    if(!currentUserId||voiceSpeaking||isSending)return;
     const transcript = event.results[0][0].transcript.trim();
 
     if(!transcript) return;
@@ -1156,6 +1163,7 @@ if(SpeechRecognition){
   };
 
   recognition.onerror = event=>{
+    if(event.error!=='aborted')stopVoiceLoop();
     const errors = {
       'not-allowed':'Povol přístup k mikrofonu.',
       'no-speech':'Neslyšel jsem žádnou řeč.',
@@ -1176,11 +1184,13 @@ if(SpeechRecognition){
     $('chat-mic').textContent = '🎙 Mikrofon';
 
     $('voice-orb').classList.remove('active');
+    if(voiceLoop)resumeVoice();
   };
 }
 
 function startListening(){
   if(!recognition){
+    stopVoiceLoop();
     $('chat-status').textContent =
       'Tento prohlížeč nepodporuje rozpoznávání řeči.';
     $('voice-status').textContent =
@@ -1197,15 +1207,20 @@ function startListening(){
     recognition.lang=lang.value==='en'?'en-GB':'cs-CZ';
     recognition.start();
   }catch(error){
+    stopVoiceLoop();
     $('chat-status').textContent =
       'Mikrofon se nepodařilo spustit.';
   }
 }
 
 $('chat-mic').addEventListener('click',startListening);
-$('voice-start').addEventListener('click',startListening);
+$('voice-start').addEventListener('click',()=>{voiceLoop=$('voice-handsfree').checked;startListening();});
+$('voice-handsfree').onchange=()=>{if(!$('voice-handsfree').checked)stopVoiceLoop();};
+$('voice-interrupt').onclick=()=>{voiceSpeaking=false;window.speechSynthesis?.cancel();if(voiceLoop)resumeVoice();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoiceLoop();});
 
 $('voice-stop').addEventListener('click',()=>{
+  stopVoiceLoop();voiceSpeaking=false;window.speechSynthesis?.cancel();
   if(isListening && recognition) recognition.stop();
 
   $('voice-status').textContent = 'Poslech zastaven.';
@@ -1226,6 +1241,7 @@ $('voice-send').addEventListener('click',()=>{
 // AUTH
 
 function showLoggedOut(){
+  stopVoiceLoop();voiceSpeaking=false;window.speechSynthesis?.cancel();$('voice-handsfree').checked=false;
   currentUserId = null;
   $('studio-title').value='';$('studio-text').value='';$('studio-file').value='';$('studio-status').textContent='';
   $('chat-attachment').value='';
@@ -1482,6 +1498,7 @@ function shiftCalendar(n){calendarDate=new Date(calendarDate.getFullYear(),calen
 $('calendar-prev').onclick=()=>shiftCalendar(-1);$('calendar-next').onclick=()=>shiftCalendar(1);$('calendar-today').onclick=()=>{calendarDate=new Date();calendarSelected=calendarISO(calendarDate.getFullYear(),calendarDate.getMonth(),calendarDate.getDate());renderCalendar();};
 translations.set('Kalendář úkolů','Task calendar');reverseTranslations.set('Task calendar','Kalendář úkolů');
 translations.set('Dnes','Today');reverseTranslations.set('Today','Dnes');
+translations.set('Automaticky pokračovat v poslechu','Automatically resume listening');reverseTranslations.set('Automatically resume listening','Automaticky pokračovat v poslechu');translations.set('Přerušit odpověď','Interrupt response');reverseTranslations.set('Interrupt response','Přerušit odpověď');
 // INICIALIZACE
 
 const {data,error} = await db.auth.getSession();
