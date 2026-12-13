@@ -297,7 +297,7 @@ Deno.serve(async (req) => {
       limit: "150",
     });
 
-    const memoryResponse = await fetchWithTimeout(
+    const memoryResponse = body.use_memory === false ? new Response('[]',{status:200}) : await fetchWithTimeout(
       `${supabaseUrl}/rest/v1/memories?${memoryParams}`,
       { headers: restHeaders },
       12000,
@@ -325,7 +325,7 @@ Deno.serve(async (req) => {
     } else {
       console.error(
         "Chyba načítání paměti:",
-        await memoryResponse.text(),
+        memoryResponse.status,
       );
     }
 
@@ -576,7 +576,7 @@ odpověz přímo těmito hodnotami.
     const localClock = /^(kolik je hodin|jake je dnes datum|what time is it|what is today.s date)[?!. ]*$/i.test(normalizedMessage);
     const sensitiveQuery = /\b(heslo|password|api key|api klic|access token|rodne cislo|cislo uctu|private key|tajny klic)\b/i.test(normalizedMessage) || /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(userMessage);
     const personalNarrative = /\b(moje|moji|muj|meho|mam|mel jsem|cit(im|il)|moje rodina|my family|my password|i feel|i have)\b/i.test(normalizedMessage);
-    const needsSearch = !localClock && !privateRecall && !sensitiveQuery && (!personalNarrative || explicitWeb) && (searchPattern.test(normalizedMessage) || searchIntentPattern.test(normalizedMessage) || explicitWeb);
+    const needsSearch = body.use_web !== false && !localClock && !privateRecall && !sensitiveQuery && (!personalNarrative || explicitWeb) && (searchPattern.test(normalizedMessage) || searchIntentPattern.test(normalizedMessage) || explicitWeb);
 
     // --------------------------------------------------
     // 12. ROZPOZNÁNÍ NAVAZUJÍCÍ OTÁZKY
@@ -758,14 +758,14 @@ odpověz přímo těmito hodnotami.
 
     // Cross-chat recall only on explicit recall intent; user-authored messages only.
     let recallContext = "";
-    if (privateRecall) {
+    if (privateRecall && body.use_history !== false) {
       try {
         const params = new URLSearchParams({user_id:`eq.${userId}`,conversation_id:`neq.${conversationId}`,role:"eq.user",select:"content,created_at",order:"created_at.desc",limit:"100"});
         const response = await fetchWithTimeout(`${supabaseUrl}/rest/v1/messages?${params}`,{headers:restHeaders},5000);
         if(!response.ok){console.warn("Cross-chat recall HTTP",response.status);} if(response.ok){const rows=await safeJson(response);if(Array.isArray(rows)){console.info("Cross-chat recall rows",rows.length);const hits=rows.filter(x=>typeof x.content==="string").map(x=>({x,score:[...terms(x.content)].filter(t=>queryTerms.has(t)).length})).sort((a,b)=>b.score-a.score).slice(0,8);recallContext=JSON.stringify(hits.map(({x})=>({created_at:x.created_at,content:x.content.slice(0,1000)})));}}
       } catch (error) { console.warn("Cross-chat recall failed",error instanceof Error?error.name:"unknown"); }
     }
-    const memoryContext =
+    const memoryContext = body.use_memory === false ? 'Saved memory is disabled for this request. Do not claim to have consulted it.' :
       userMemories.length > 0
         ? `
 DLOUHODOBÁ PAMĚŤ UŽIVATELE:
@@ -972,7 +972,7 @@ KOMUNIKACE:
     // 19. SPOJENÍ SYSTÉMOVÝCH INSTRUKCÍ
     // --------------------------------------------------
 
-    const workspaceTasks = Array.isArray(body.workspace_tasks) ? body.workspace_tasks.slice(0,40).filter((t:any)=>t && typeof t.title==="string").map((t:any)=>({title:t.title.slice(0,250),project:typeof t.project==="string"?t.project.slice(0,100):"",due:typeof t.due==="string"?t.due.slice(0,10):"",done:t.done===true})) : [];
+    const workspaceTasks = body.use_workspace !== false && Array.isArray(body.workspace_tasks) ? body.workspace_tasks.slice(0,40).filter((t:any)=>t && typeof t.title==="string").map((t:any)=>({title:t.title.slice(0,250),project:typeof t.project==="string"?t.project.slice(0,100):"",due:typeof t.due==="string"?t.due.slice(0,10):"",done:t.done===true})) : [];
     const systemInstruction = `
 ${identityInstruction}
 
