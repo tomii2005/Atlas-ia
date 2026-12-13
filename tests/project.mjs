@@ -17,3 +17,18 @@ assert.ok(prepare([{file:'.github/workflows/check.yml',before:'Test',after:'Chec
 console.log('Project scope and publication boundaries passed');
 assert.ok(publishable(prepare([{file,before:'500',after:'550'}],ctx,read),read));
 assert.ok(publishable([{file:'css/owner.css',code:'#app .chat-message{line-height:1.5;}'}],()=>''));
+const extra=Array.from({length:10},(_,i)=>'js/module-'+i+'.mjs');
+const long='x'.repeat(15500)+'Y'.repeat(2500)+'Z'.repeat(2500)+'x'.repeat(41000)+'END';
+const sample=()=>long;
+for(let i=0;i<extra.length;i++){
+ const daily=snapshot(extra,sample,i);
+ assert.equal(daily.source[extra[i]].length,18000);
+ assert.ok(JSON.stringify(daily).length<200000);
+}
+const slices=Array.from({length:5},(_,i)=>snapshot(extra,sample,i*10).source[extra[0]]);
+assert.ok(slices.some(s=>s.includes(long.slice(17000,19500))));
+assert.ok(slices.some(s=>s.endsWith('END')));
+const voiceFiles=['index.html',...extra,'tests/voice-pwa.mjs'];
+const voice=snapshot(voiceFiles,p=>p==='index.html'?long+'const SpeechRecognition':long,2);
+assert.ok(voice.source['index.html'].includes('const SpeechRecognition'));
+assert.ok(voice.source['tests/voice-pwa.mjs']);

@@ -14,21 +14,33 @@ const areas=[
  ['tests and deployment','.github/workflows/deploy.yml','checks'],
  ['development automation','builder/run.mjs','main()']
 ];
+const checks=['autonomy','editor','voice-pwa','check-ui','voice-pwa','release','account','check-ui','release','project'];
+// Overlap adjacent excerpts so a valid 2500-character edit can cross a boundary.
+function windowStart(length,size,round){
+ const last=Math.max(0,length-size);
+ const stride=Math.max(1,size-2500);
+ return Math.min(last,(round%(Math.ceil(last/stride)+1))*stride);
+}
 export function snapshot(paths,read,day){
  const safe=paths.filter(p=>/^[\w./-]+\.(?:html|css|m?js|ts|sql|ya?ml|json)$/.test(p)&&!/(^|\/)\.|secret|credential|vendor|node_modules|\.min\.|lock\.json|backup|dump|fixture|seed/i.test(p.replace(/^\.github\//,'github/'))&&
   (/^(?:js|css|builder|tests|supabase\/(?:functions|migrations)|\.github\/workflows)\//.test(p)||['index.html','service-worker.js','manifest.json'].includes(p)));
  const [focus,primary,anchor]=areas[day%areas.length];
  const source={};
  const cycle=Math.floor(day/areas.length);
- const other=safe.length?safe[cycle%safe.length]:primary;
+ const test='tests/'+checks[day%areas.length]+'.mjs';
+ // Visit one additional file per day, independently of the focus rotation.
+ const other=safe.length?safe[day%safe.length]:undefined;
+ const round=Math.floor(day/Math.max(1,safe.length));
  let budget=108000;
- for(const p of new Set([primary,other,'js/experience.json','css/owner.css','js/studio-tools.mjs','tests/autonomy.mjs','index.html','supabase/functions/elio-chat/index.ts',...safe])){
+ for(const p of new Set([primary,other,test,'js/experience.json','css/owner.css','js/studio-tools.mjs','tests/autonomy.mjs','index.html','supabase/functions/elio-chat/index.ts',...safe])){
   if(!safe.includes(p)||budget<500)continue;
   const raw=read(p);
   if(/-----BEGIN .*PRIVATE KEY|sb_secret_|ghp_[\w]{20}|AIza[\w-]{30}/.test(raw))continue;
-  const n=Math.min(budget,p===primary?41000:p===other?18000:11000);
-  const start=p===primary&&raw.includes(anchor)?Math.max(0,raw.indexOf(anchor)-7000):(cycle*n)%Math.max(1,raw.length);
-  source[p]=raw.slice(Math.min(start,Math.max(0,raw.length-n)),Math.min(start,Math.max(0,raw.length-n))+n)
+  const n=Math.min(budget,p===other?18000:p===primary?41000:11000);
+  const pos=p===primary?raw.indexOf(anchor):-1;
+  const start=pos>=0&&p!==other?Math.min(Math.max(0,pos-7000),Math.max(0,raw.length-n)):
+   windowStart(raw.length,p===other?18000:n,p===other?round:cycle);
+  source[p]=raw.slice(start,start+n)
     .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g,'[redacted]');
   budget-=source[p].length;
  }
