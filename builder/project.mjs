@@ -34,14 +34,15 @@ export function snapshot(paths,read,day){
  let budget=108000;
  for(const p of new Set([primary,other,test,'js/experience.json','css/owner.css','js/studio-tools.mjs','tests/autonomy.mjs','index.html','supabase/functions/elio-chat/index.ts',...safe])){
   if(!safe.includes(p)||budget<500)continue;
-  const raw=read(p);
-  if(/-----BEGIN .*PRIVATE KEY|sb_secret_|ghp_[\w]{20}|AIza[\w-]{30}/.test(raw))continue;
+  const input=read(p);
+  if(/-{5}BEGIN .*PRIVATE KEY|sb_secret[_]|ghp_[\w]{20}|AIza[\w-]{30}/.test(input))continue;
+  // Mask whole tokens before slicing, including those spanning a window boundary.
+  const raw=input.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g,token=>'*'.repeat(token.length));
   const n=Math.min(budget,p===other?18000:p===primary?41000:11000);
   const pos=p===primary?raw.indexOf(anchor):-1;
   const start=pos>=0&&p!==other?Math.min(Math.max(0,pos-7000),Math.max(0,raw.length-n)):
    windowStart(raw.length,p===other?18000:n,p===other?round:cycle);
-  source[p]=raw.slice(start,start+n)
-    .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g,'[redacted]');
+  source[p]=raw.slice(start,start+n);
   budget-=source[p].length;
  }
  return {focus,inventory:safe.slice(0,300),source};
@@ -52,7 +53,7 @@ export function prepare(changes,context,read){
  return changes.map(({file,before,after})=>{
   const sql=file==='proposal.sql';
   if(typeof file!=='string'||seen.has(file)||typeof before!=='string'||typeof after!=='string'||!after.trim()||
-     before.length>2500||after.length>2500||before===after||/[\0\r]|PRIVATE KEY|sb_secret_|ghp_|https?:\/\/|<script\b/i.test(after))throw Error('invalid patch');
+     before.length>2500||after.length>2500||before===after||/[\0\r]|PRIVATE KEY|sb_secret[_]|ghp_|https?:\/\/|<script\b/i.test(after))throw Error('invalid patch');
   seen.add(file);
   if(sql){
    if(before||/\b(drop|delete|truncate|update|revoke|grant|disable|alter|execute|insert|copy)\b/i.test(after))throw Error('SQL');

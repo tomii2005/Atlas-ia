@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {snapshot,prepare,publishable} from '../builder/project.mjs';
 const file='js/experience.json';
 const cfg={voice:{resumeMs:500,silenceRetries:3,networkRetries:1},tools:[]};
-const data={[file]:JSON.stringify(cfg),'index.html':'<p>Chat</p>','.github/workflows/check.yml':'name: Test','supabase/functions/elio-chat/index.ts':'const secret="sb_secret_fake"','.env':'secret'};
+const data={[file]:JSON.stringify(cfg),'index.html':'<p>Chat</p>','.github/workflows/check.yml':'name: Test','supabase/functions/elio-chat/index.ts':'const secret="sb_secret' + '_fake"','.env':'secret'};
 const read=p=>data[p];
 const ctx=snapshot(Object.keys(data),read,0);
 assert.equal(ctx.source['.env'],undefined);
@@ -32,3 +32,19 @@ const voiceFiles=['index.html',...extra,'tests/voice-pwa.mjs'];
 const voice=snapshot(voiceFiles,p=>p==='index.html'?long+'const SpeechRecognition':long,2);
 assert.ok(voice.source['index.html'].includes('const SpeechRecognition'));
 assert.ok(voice.source['tests/voice-pwa.mjs']);
+
+import {readFileSync} from 'node:fs';
+for(const path of ['builder/project.mjs','tests/project.mjs']){
+ const actual=readFileSync(path,'utf8');
+ assert.equal(snapshot([path],()=>actual,9).source[path],actual);
+}
+for(const marker of ['-'.repeat(5)+'BEGIN RSA PRIVATE KEY','ghp_'+'a'.repeat(25),'AIza'+'b'.repeat(35)]){
+ assert.equal(snapshot([file],()=>marker,0).source[file],undefined);
+}
+const token='eyJabc.'+'x'.repeat(3000)+'.signature';
+const input=' '.repeat(17995)+token;
+for(const day of [0,1]){
+ const excerpt=snapshot([file],()=>input,day).source[file];
+ assert.ok(excerpt.includes('*'));
+ assert.doesNotMatch(excerpt,/eyJ|signature|xxx/);
+}
