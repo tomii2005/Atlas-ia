@@ -1,4 +1,19 @@
 {
-  "voice": {"resumeMs": 500, "silenceRetries": 3, "networkRetries": 1},
-  "tools": []
+  "voice": {
+    "resumeMs": 500,
+    "silenceRetries": 3,
+    "networkRetries": 1
+  },
+  "tools": [
+    {
+      "cs": "Seřadit bez duplicit",
+      "en": "Sort and deduplicate",
+      "steps": [
+        "trim",
+        "nonempty",
+        "unique",
+        "sort"
+      ]
+    }
+  ]
 }
