@@ -123,7 +123,7 @@
 
           <textarea id="chat-input"
             placeholder="Napiš zprávu..."
-            maxlength="8000"></textarea><details id="prompt-library" class="panel"><summary>Šablony požadavků / Prompt library (100)</summary><input id="prompt-search" placeholder="Hledat šablonu"><select id="prompt-category"></select><div id="prompt-results" style="max-height:240px;overflow:auto"></div></details><div id="chat-count" class="muted" aria-live="polite"></div><button id="chat-clear-draft" class="secondary">Vymazat koncept</button>
+            maxlength="8000"></textarea><details id="prompt-library" class="panel"><summary>Šablony požadavků / Prompt library (100)</summary><input id="prompt-search" placeholder="Hledat šablonu"><select id="prompt-category"></select><div id="prompt-results" style="max-height:240px;overflow:auto"></div></details><div id="connection-state" role="status" class="muted"></div><div id="chat-count" class="muted" aria-live="polite"></div><button id="chat-clear-draft" class="secondary">Vymazat koncept</button>
 
           <div class="controls">
             <button class="primary" id="chat-send">
@@ -396,7 +396,7 @@ function escapeHTML(value){
 }
 
 function formatDate(value){
-  if(!value) return '';
+  if(!value||!Number.isFinite(new Date(value).getTime())) return '';
   return new Intl.DateTimeFormat(lang.value==='en'?'en-GB':'cs-CZ',{
     day:'2-digit',
     month:'2-digit',
@@ -1250,14 +1250,14 @@ $('voice-send').addEventListener('click',()=>{
 function showLoggedOut(){
   stopVoiceLoop();voiceSpeaking=false;window.speechSynthesis?.cancel();$('voice-handsfree').checked=false;
   currentUserId = null;
-  notesRequest++;editingNoteId=null;$('note-search').value='';$('chat-count').textContent='';$('studio-count').textContent='';$('task-search').value='';
+  notesRequest++;editingNoteId=null;$('prompt-search').value='';$('prompt-library').open=false;$('prompt-results').replaceChildren();$('note-search').value='';$('chat-count').textContent='';$('studio-count').textContent='';$('task-search').value='';
   $('chat-input').value='';$('voice-input').value='';$('usage-summary').textContent='';$('memory-search').value='';
   $('studio-title').value='';$('studio-text').value='';$('studio-file').value='';$('studio-status').textContent='';
   $('chat-attachment').value='';
   brainRows=[];brainOwner=null;brainRequest++;$('brain-summary').textContent='';
   $('project-overview').replaceChildren();$('project-filter').replaceChildren(new Option(tr('Všechny projekty'),''));
   calendarSelected='';$('calendar-grid').replaceChildren();$('calendar-detail').replaceChildren();
-  taskCache=[];taskOwner=null;$('task-list').replaceChildren();$('notes-list').replaceChildren();$('memories').replaceChildren();$('archive-list').replaceChildren();$('note-title').value='';$('note-content').value='';$('memoryText').value='';$('task-title').value='';$('task-project').value='';$('task-due').value='';
+  taskRequest++;taskCache=[];taskOwner=null;$('task-list').replaceChildren();$('notes-list').replaceChildren();$('memories').replaceChildren();$('archive-list').replaceChildren();$('note-title').value='';$('note-content').value='';$('memoryText').value='';$('task-title').value='';$('task-project').value='';$('task-due').value='';
   initializedUserId = null;
   loadingUserId = null;
   currentConversationId = null;
@@ -1285,6 +1285,7 @@ async function showSession(session){
   }
 
   const userId = session.user.id;
+  if(currentUserId&&currentUserId!==userId)showLoggedOut();
 
   $('login').classList.add('hidden');
   $('app').classList.remove('hidden');
@@ -1468,7 +1469,8 @@ translations.set("Hledat v názvech a zprávách...","Search titles and messages
 function taskKey(){return 'elio-tasks:'+currentUserId;}
 let taskCache=[],taskOwner=null,taskWriting=false;
 function readTasks(){return currentUserId&&taskOwner===currentUserId?taskCache.slice():[]}
-async function refreshTasks(){const owner=currentUserId;if(!owner)return;const {data,error}=await db.from('tasks').select('id,title,project,due,done').eq('user_id',owner).order('created_at');if(owner!==currentUserId)return;if(error){setStatus(tr('Uložení selhalo'));return;}taskOwner=owner;taskCache=data;renderTasks();}
+let taskRequest=0;
+async function refreshTasks(){const owner=currentUserId,request=++taskRequest;if(!owner)return;const {data,error}=await db.from('tasks').select('id,title,project,due,done').eq('user_id',owner).order('created_at');if(owner!==currentUserId||request!==taskRequest)return;if(error){setStatus(tr('Uložení selhalo'));return;}taskOwner=owner;taskCache=data||[];renderTasks();}
 async function writeTasks(next){const owner=currentUserId;if(!owner||taskOwner!==owner||taskWriting)return;taskWriting=true;const old=readTasks();try{for(const t of next){const prev=old.find(x=>x.id===t.id);if(!prev){const {error}=await db.from('tasks').insert({...t,due:t.due||null,user_id:owner});if(error)throw error;}else if(prev.done!==t.done||prev.title!==t.title||prev.project!==t.project||prev.due!==t.due){const {error}=await db.from('tasks').update({done:t.done,title:t.title,project:t.project||'',due:t.due||null}).eq('id',t.id).eq('user_id',owner);if(error)throw error;}}for(const t of old.filter(x=>!next.some(y=>y.id===x.id))){const {error}=await db.from('tasks').delete().eq('id',t.id).eq('user_id',owner);if(error)throw error;}}catch{setStatus(tr('Uložení selhalo'));}finally{taskWriting=false;if(currentUserId===owner)await refreshTasks();}}
 function renderTasks(){renderProjects();renderCalendar();const list=$('task-list');list.replaceChildren();const all=readTasks();const today=new Date().toLocaleDateString('sv-SE');const open=all.filter(t=>!t.done);$('task-summary').textContent=(lang.value==='en'?'Open: ':'Otevřené: ')+open.length+' · '+(lang.value==='en'?'Due today or overdue: ':'Dnes a po termínu: ')+open.filter(t=>t.due&&t.due<=today).length;const filter=$('task-filter').value;const q=$('task-search').value.trim().toLocaleLowerCase();const tasks=all.filter(t=>!q||[t.title,t.project].join(' ').toLocaleLowerCase().includes(q)).filter(t=>!$('project-filter').value||t.project===$('project-filter').value).filter(t=>filter==='all'||filter==='open'&&!t.done||filter==='done'&&t.done||filter==='today'&&!t.done&&t.due&&t.due<=today).sort((a,b)=>Number(a.done)-Number(b.done)||(a.due||'9999').localeCompare(b.due||'9999'));if(!tasks.length)list.textContent=tr('Bez úkolů');for(const t of tasks){const row=document.createElement('div');row.className='item';const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.checked=!!t.done;check.style.width='auto';check.onchange=()=>writeTasks(readTasks().map(x=>x.id===t.id?{...x,done:check.checked}:x));label.append(check,document.createTextNode(' '+t.title));if(t.done)label.style.textDecoration='line-through';const meta=document.createElement('small');meta.textContent=[t.project,t.due].filter(Boolean).join(' · ');if(!t.done&&t.due&&t.due<new Date().toLocaleDateString('sv-SE')){meta.style.color='#f87171';meta.textContent+=' · '+(lang.value==='en'?'Overdue':'Po termínu');}const del=document.createElement('button');del.className='danger';del.textContent=tr('Smazat');del.onclick=()=>{if(confirm(tr('Smazat úkol?')))writeTasks(readTasks().filter(x=>x.id!==t.id));};const edit=document.createElement('button');edit.className='secondary';edit.textContent=tr('Upravit');edit.onclick=()=>{const title=prompt(tr('Název úkolu'),t.title);if(!title?.trim())return;const project=prompt(tr('Projekt'),t.project||'');if(project===null)return;const due=prompt(tr('Termín (RRRR-MM-DD)'),t.due||'');if(due===null||due&&!/^\d{4}-\d{2}-\d{2}$/.test(due))return;writeTasks(readTasks().map(x=>x.id===t.id?{...x,title:title.trim().slice(0,250),project:project.trim().slice(0,100),due:due||null}:x));};row.append(label,meta,edit,del);list.append(row)}}
 $('task-add').onclick=()=>{if(!currentUserId)return;const title=$('task-title').value.trim();if(!title)return;writeTasks([...readTasks(),{id:crypto.randomUUID(),title,project:$('task-project').value.trim(),due:$('task-due').value,done:false}]);$('task-title').value='';};
@@ -1487,9 +1489,9 @@ $('task-filter').onchange=renderTasks;
 window.speechSynthesis?.addEventListener('voiceschanged',populateVoices);
 populateVoices();
 function studioKey(){return 'elio-studio:'+currentUserId;}
-function loadStudio(){let d={};try{d=JSON.parse(localStorage.getItem(studioKey())||'{}')}catch{}$('studio-title').value=d.title||'';$('studio-text').value=d.text||'';}
+function loadStudio(){let d={};try{d=JSON.parse(localStorage.getItem(studioKey())||'{}')}catch{}$('studio-title').value=typeof d?.title==='string'?d.title.slice(0,100):'';$('studio-text').value=typeof d?.text==='string'?d.text.slice(0,100000):'';updateStudioCount();}
 $('studio-save').onclick=()=>{if(!currentUserId)return;try{localStorage.setItem(studioKey(),JSON.stringify({title:$('studio-title').value,text:$('studio-text').value}));$('studio-status').textContent=lang.value==='en'?'Draft saved on this device':'Koncept uložen v tomto zařízení';}catch{$('studio-status').textContent=tr('Uložení selhalo');}};
-$('studio-file').onchange=async()=>{const owner=currentUserId;const f=$('studio-file').files[0];if(!owner||!f)return;if(f.size>100000){$('studio-status').textContent='Max. 100 kB';return;}try{const value=await f.text();if(owner!==currentUserId)return;$('studio-title').value=f.name;$('studio-text').value=value.slice(0,100000);}catch{$('studio-status').textContent='File error';}};
+$('studio-file').onchange=async()=>{const owner=currentUserId;const f=$('studio-file').files[0];if(!owner||!f)return;if(f.size>100000){$('studio-status').textContent='Max. 100 kB';return;}try{const value=await f.text();if(owner!==currentUserId)return;$('studio-title').value=f.name.slice(0,100);$('studio-text').value=value.slice(0,100000);updateStudioCount();$('studio-file').value='';}catch{$('studio-status').textContent='File error';}};
 $('studio-export').onclick=()=>{if(!currentUserId)return;const u=URL.createObjectURL(new Blob([$('studio-text').value],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download=($('studio-title').value||'elio-document').replace(/[^a-zA-Z0-9._-]/g,'_')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
 $('studio-print').onclick=()=>{if(!currentUserId)return;const w=window.open('','_blank');if(!w)return;const d=w.document;d.title=$('studio-title').value||'E.L.IO. Studio';const h=d.createElement('h1');h.textContent=d.title;const p=d.createElement('pre');p.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:14px sans-serif';p.textContent=$('studio-text').value;d.body.append(h,p);w.opener=null;w.print();};
 $('studio-ai').onclick=()=>{if(!currentUserId)return;const value=$('studio-text').value;if(value.length>7000){$('studio-status').textContent=lang.value==='en'?'Select a shorter excerpt (max 7000 characters)':'Použij kratší úryvek (max. 7000 znaků)';return;}showView('chat');$('chat-input').value=(lang.value==='en'?'Review this document:':'Zkontroluj tento dokument:')+'\n\n'+value;$('chat-input').focus();};
@@ -1531,6 +1533,9 @@ const promptGroups=[["Práce","Work",[["Plán zakázky","Job plan","Navrhni plá
 function renderPromptLibrary(){const en=lang.value==='en',select=$('prompt-category'),selected=select.value,q=$('prompt-search').value.trim().toLocaleLowerCase();select.replaceChildren(new Option(en?'All categories':'Všechny kategorie',''));promptGroups.forEach((g,i)=>select.append(new Option(g[en?1:0],String(i))));select.value=selected;const results=$('prompt-results');results.replaceChildren();promptGroups.forEach((g,i)=>{if(selected!==''&&selected!==String(i))return;for(const p of g[2]){if(q&&!p.join(' ').toLocaleLowerCase().includes(q))continue;const b=document.createElement('button');b.type='button';b.className='secondary';b.style.cssText='display:block;width:100%;text-align:left;margin:4px 0';b.textContent=g[en?1:0]+' · '+p[en?1:0];b.title=p[en?3:2];b.onclick=()=>{const field=$('chat-input');const prompt=p[en?3:2];const next=field.value?field.value+'\n\n'+prompt:prompt;if(next.length>8000){$('chat-status').textContent=en?'Draft is too long.':'Koncept je příliš dlouhý.';return;}field.value=next;updateChatCount();$('prompt-library').open=false;field.focus();};results.append(b);}});}
 $('prompt-search').oninput=renderPromptLibrary;$('prompt-category').onchange=renderPromptLibrary;$('prompt-library').addEventListener('toggle',()=>{if($('prompt-library').open)renderPromptLibrary();});$('elio-lang').addEventListener('change',renderPromptLibrary);
 translations.set('Hledat šablonu','Search templates');reverseTranslations.set('Search templates','Hledat šablonu');
+function updateConnection(){const e=$('connection-state');e.textContent=navigator.onLine?'':(lang.value==='en'?'Offline – network actions may fail.':'Offline – síťové akce mohou selhat.');}
+window.addEventListener('online',updateConnection);window.addEventListener('offline',updateConnection);updateConnection();
+$('elio-lang').addEventListener('change',updateConnection);
 // INICIALIZACE
 
 const {data,error} = await db.auth.getSession();
