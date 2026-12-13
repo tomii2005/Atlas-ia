@@ -111,7 +111,7 @@ Deno.serve(async (req) => {
     // --------------------------------------------------
 
     const authHeader = req.headers.get("Authorization");
-    const incomingApiKey = req.headers.get("apikey");
+
 
     if (!authHeader?.startsWith("Bearer ")) {
       return respond({ error: "Chybí přihlášení." }, 401);
@@ -120,7 +120,6 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
 
     const supabaseKey =
-      incomingApiKey ||
       Deno.env.get("SUPABASE_ANON_KEY");
 
     const token = authHeader.slice(7);
@@ -199,8 +198,23 @@ Deno.serve(async (req) => {
     let body: Record<string, unknown>;
 
     try {
-      const raw = await req.text();
-      if(raw.length>3100000)return respond({error:"Požadavek je příliš velký."},413);
+      const maxBytes=3100000;
+      const declared=Number(req.headers.get("content-length")||0);
+      if(declared>maxBytes)return respond({error:"Požadavek je příliš velký."},413);
+      if(!req.body)return respond({error:"Chybí obsah požadavku."},400);
+      const reader=req.body.getReader();
+      const decoder=new TextDecoder("utf-8",{fatal:true});
+      let raw="",bytes=0;
+      try{
+        while(true){
+          const {done,value}=await reader.read();
+          if(done)break;
+          bytes+=value.byteLength;
+          if(bytes>maxBytes){await reader.cancel();return respond({error:"Požadavek je příliš velký."},413);}
+          raw+=decoder.decode(value,{stream:true});
+        }
+        raw+=decoder.decode();
+      }finally{reader.releaseLock();}
       const parsed = JSON.parse(raw);
 
       if (
