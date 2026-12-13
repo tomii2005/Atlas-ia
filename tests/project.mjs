@@ -48,3 +48,21 @@ for(const day of [0,1]){
  assert.ok(excerpt.includes('*'));
  assert.doesNotMatch(excerpt,/eyJ|signature|xxx/);
 }
+
+import {eligibleRepair,requireTestedTree} from '../builder/project.mjs';
+const approved=prepare([patch],ctx,read);
+assert.ok(eligibleRepair([patch],approved,read));
+assert.ok(eligibleRepair([patch],prepare([{file,before:'500',after:'600'}],ctx,read),read));
+assert.ok(!eligibleRepair([patch],prepare([{file,before:'500',after:'601'}],ctx,read),read));
+assert.ok(!eligibleRepair([patch,patch],approved,read));
+assert.ok(!eligibleRepair([{file:'index.html'}],approved,read));
+assert.ok(!eligibleRepair([patch],[...approved,...approved],read));
+assert.ok(!eligibleRepair([patch],[{file,code:'invalid'}],read));
+assert.ok(!eligibleRepair([{file:'index.html'}],[{file:'index.html',code:'<p>Edit</p>'}],read));
+const cssFile='css/owner.css';
+assert.ok(eligibleRepair([{file:cssFile}],[{file:cssFile,code:'#app .chat-message{line-height:1.6;}'}],()=>''));
+assert.ok(!eligibleRepair([{file:cssFile}],[{file:cssFile,code:'#app .chat-message{display:none;}'}],()=>''));
+const tree='a'.repeat(40);
+requireTestedTree(tree,tree);
+assert.throws(()=>requireTestedTree(tree,'b'.repeat(40)));
+assert.throws(()=>requireTestedTree('',''));

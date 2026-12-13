@@ -103,3 +103,14 @@ export function publishable(edits,read){
  }
  return false;
 }
+
+// A retry must not turn a wider project proposal into an automatic release.
+export function eligibleRepair(original,edits,read){
+ if(!Array.isArray(original)||original.length!==1||edits.length!==1||
+    original[0]?.file!==edits[0].file)return false;
+ try{return publishable(edits,read)}catch{return false}
+}
+
+export function requireTestedTree(tested,staged){
+ if(!/^[a-f0-9]{40}$/.test(tested)||tested!==staged)throw Error('Different tree after checks');
+}

@@ -3,7 +3,7 @@ import {suites,checkScript,explainFailure,repairable,repair} from './checks.mjs'
 import {chmodSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {stripTypeScriptTypes} from 'node:module';
-import {snapshot,prepare,publishable} from './project.mjs';
+import {snapshot,prepare,publishable,eligibleRepair,requireTestedTree} from './project.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,writeFileSync,lstatSync} from 'node:fs';
 import {finalize,inspect} from './release.mjs';
@@ -34,10 +34,12 @@ function rollback(){
   return affected.map(file=>({file,code:run('git','show',commit+'^:'+file)}));
 }
 const root='https://tomii2005.github.io/Atlas-ia/';
-function commitChanges(subject){
+function commitChanges(subject,testedTree){
   git('add','--',...files);
+  if(testedTree!==undefined)requireTestedTree(testedTree,git('write-tree'));
   git('-c','user.name=github-actions[bot]','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit','-m',subject);
   const sha=git('rev-parse','HEAD');
+  if(testedTree!==undefined)requireTestedTree(testedTree,git('rev-parse','HEAD^{tree}'));
   git('push','origin','HEAD:refs/heads/main');
   return sha;
 }
@@ -123,7 +125,7 @@ function isolatedChecks(stage){
   finally{rmSync(dir,{recursive:true,force:true})}
   return checks;
 }
-async function reviewBranch(id,edits,first){
+async function checkProposal(id,edits,first,original){
   // Build a separate tree. Never import or execute a generated program in the privileged job.
   const index=git('rev-parse','--absolute-git-dir')+'/review-'+id;
   const env={PATH:process.env.PATH,GIT_INDEX_FILE:index,HOME:process.env.HOME};
@@ -141,6 +143,10 @@ async function reviewBranch(id,edits,first){
   const tree=stage(['write-tree']);
   const checks=isolatedChecks(stage);
   if(first&&repairable(checks))throw Error(checks);
+  if(git('rev-parse','HEAD')!==await io.head())throw Error('Stale');
+  if(!first&&checks===passedChecks&&eligibleRepair(original,edits,read)){
+    return {testedTree:tree,checks};
+  }
   const sha=git('-c','user.name=github-actions[bot]','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit-tree',tree,'-p','HEAD','-m','E.L.IO. review '+id);
   if(git('rev-parse','HEAD')!==await io.head())throw Error('Stale');
   git('push','origin',sha+':refs/heads/elio-review/'+id);
@@ -165,7 +171,8 @@ async function main(){
     if(job.empty){console.log('No eligible finding');return}
   }
   if(!/^[a-f0-9-]{36}$/.test(job.id))throw Error('Invalid job');
-  const id=job.id;
+  const id=job.id,original=job.changes;
+  let testedTree;
   let result={status:'failed'},diagnostic='',phase='validace návrhu';
   try{
     if(job.kind==='analysis')result.status='analyzed';
@@ -182,12 +189,18 @@ async function main(){
             }
             if(attempt||!publishable(proposal,read)){
               phase='větev pro kontrolu';
-              const {commit,checks}=await reviewBranch(id,proposal,!attempt);
-              result={status:'proposed',commit};
-              if(checks!==passedChecks)diagnostic=checks;
-              else if(attempt)diagnostic='Oprava prošla izolovanými testy. Čeká na kontrolu.';
-              job.report=(attempt?'Po opravě. ':'')+'Návrh elio-review/'+id+' (bez nasazení, '+checks+'). '+job.report;
-              break;
+              const checked=await checkProposal(id,proposal,!attempt,original);
+              if(checked.testedTree===undefined){
+                const {commit,checks}=checked;
+                result={status:'proposed',commit};
+                if(checks!==passedChecks)diagnostic=checks;
+                else if(attempt)diagnostic='Oprava prošla izolovanými testy. Čeká na kontrolu.';
+                job.report=(attempt?'Po opravě. ':'')+'Návrh elio-review/'+id+' (bez nasazení, '+checks+'). '+job.report;
+                break;
+              }
+              testedTree=checked.testedTree;
+              diagnostic='Oprava prošla izolovanými testy.';
+              job.report='Automatická oprava po izolované kontrole. '+job.report;
             }
             edits=proposal;
           }
@@ -221,11 +234,12 @@ async function main(){
       }
       if(result.status==='ready'){
         result.status='failed';phase='zápis do GitHubu';
-        const sha=commitChanges('ELIO auto '+id);
+        if(testedTree!==undefined&&git('rev-parse','HEAD')!==await io.head())throw Error('Stale');
+        const sha=commitChanges('ELIO auto '+id,testedTree);
         result=await finalize(sha,io);
       }
     }
-  }catch{result.status='failed';diagnostic=diagnostic||'Nedokončený krok – '+phase}
+  }catch{result.status='failed';diagnostic=([diagnostic,'Nedokončený krok – '+phase].filter(Boolean).join('. ')).slice(0,240)}
   await invoke({op:'finish',id,report:job.report||'',diagnostic,...result});
   console.log('Build status: '+result.status);
   if(!['proposed','analyzed','unchanged','published'].includes(result.status))process.exitCode=1;
