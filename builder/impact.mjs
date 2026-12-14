@@ -45,14 +45,15 @@ export function compare(before,after,probes,vm){
  const old=evaluate(before),next=evaluate(after);
  if(old.some((good,i)=>good&&!next[i]))return 71;
  if(old.every(Boolean))return 72;
- return old.some((good,i)=>!good&&next[i])?0:70;
+ return old.some((good,i)=>!good&&next[i]&&probes[i][2]!=='practice')?0:70;
 }
-export const probeScript=[
+export function makeProbe(probes){return [
   "impact=0",
  "node --input-type=module <<'ELIO_IMPACT' || impact=$?",
  "import vm from 'node:vm'; import {readFileSync as read} from 'node:fs';",
  intentSource.toString(),compare.toString(),
- "process.exit(compare(read('/baseline.html','utf8'),read('index.html','utf8'),"+JSON.stringify(cases)+",vm));",
+ "process.exit(compare(read('/baseline.html','utf8'),read('index.html','utf8'),"+JSON.stringify(probes)+",vm));",
  'ELIO_IMPACT',
  'case "$impact" in 0|72) ;; *) exit "$impact" ;; esac'
-].join('\n');
+].join('\n');}
+export const probeScript=makeProbe(cases);

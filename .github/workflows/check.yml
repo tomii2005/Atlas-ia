@@ -16,6 +16,7 @@ jobs:
         with:
           node-version: 24
       - run: node tests/check-ui.mjs
+      - run: node tests/learning.mjs
       - run: node tests/account.mjs
       - run: node tests/voice-pwa.mjs
       - run: node tests/editor.mjs

@@ -1801,9 +1801,12 @@ function developmentPlan(d){
 }
 function asksHealth(text){
   const q=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/e\.l\.io\.?/g,'elio').replace(/[^a-z0-9]+/g,' ').trim();
+  const direct=q.replace(/^(?:elio |prosim |please |dobry den |ahoj |hi |hello )+/,'');
+  // Questions quoting a command or comparing apps are ordinary chat.
+  if(/\b(?:vysvetli|prepis|preloz|znamena|oproti|ve srovnani|v porovnani|jak se .{0,24}rekne|translate|explain|compare)\b/.test(direct))return false;
+  if(/^(?:je (?:elio|aplikace|apka) (?:v provozu|funkcni|online)|jak se dari (?:aplikaci )?eli[ou]|is (?:elio|the app) (?:online|working)|(?:show|check) (?:app status|system health)|how is the app doing)$/.test(direct))return true;
   // Named third-party applications must not trigger the owner's health report.
   if(/\b(?:aplikace|apky|apka) (?!(?:elio|elia|jakozto elia|ted|nyni|dnes|aktualne|prosim|v poradku|je v poradku|funguje|bezi|po aktualizaci)\b)/.test(q))return false;
-  const direct=q.replace(/^(?:elio |prosim |please )+/,'');
   if(/^(?:jak (?:jsi|si) na tom technicky|what is your status|(?:rekni mi |ukaz mi )?(?:jaky je )?tvuj (?:aktualni )?stav)$/.test(direct))return true;
   if(/\b(stav objednavky|stav uctu|baterie|pocasi|stav vyvoje|stav upravy|preloz|priklad|znamena|napsal|odpovedel|aplikace whatsapp)\b/.test(q))return false;
   return /\b(?:stav|kondice|zdravi|diagnostika|status)\s+(?:(?:tve|teto|nasi|cele|moji|me)\s+)?(?:aplikace|apky|aplikaci|elia|elio|systemu|serveru)\b/.test(q)||
@@ -1816,8 +1819,11 @@ function intent(text){
   const s=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()
     .replace(/^(?:elio[, ]+|prosim[, ]+|please )+/,'');
   if(/^(schvaluji navrh|nasad navrh|zverejni navrh|publish proposal)[.! ]*$/.test(s))return 'nasad';
-  if(/^(?:jak je na tom vyvoj|stav vyvoje|stav upravy|build status)[?.! ]*$/.test(s))return 'kodstav';
-  if(/^(?:historie uprav|ukaz historii vyvoje|build history)[?.! ]*$/.test(s))return 'kodhistorie';
+  // Only read-only requests get expanded greeting and punctuation handling.
+  const report=s.replace(/e\.l\.io\.?/g,'elio').replace(/[,\s]+/g,' ')
+    .replace(/^(?:elio |prosim |please |dobry den |ahoj |hi |hello )+/,'').replace(/[?.!… ]+$/,'');
+  if(/^(?:jak je na tom vyvoj|jak pokracuje vyvoj elia|stav vyvoje|stav upravy|build status)[?.! ]*$/.test(report))return 'kodstav';
+  if(/^(?:historie (?:uprav|vyvoje(?: elia)?)|(?:zobraz|ukaz) historii (?:vyvoje|uprav)|build history)[?.! ]*$/.test(report))return 'kodhistorie';
   if(/^(?:zkontroluj stav aplikace|diagnostika|jak fungujes|system health)[?.! ]*$/.test(s))return 'diag';
   if(/^(?:vylepsi|zrychli|optimalizuj|vylepsit) (?:mi )?(?:hlasovy rezim|poslech)[.! ]*$/.test(s.replace(/^vylepsi+ /,'vylepsi ')))return 'hlas';
   if(!/^(?:pridej|oprav|vylepsi|uprav|nastav|zmen|zvetsi|zmensi|vytvor|zkontroluj|prover|zjisti|analyzuj|add|fix|improve|change|analyze|check)\b/.test(s))return '';

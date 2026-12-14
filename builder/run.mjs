@@ -1,4 +1,5 @@
-import {probeScript,needsIntentCheck,impactFailures,cases} from './impact.mjs';
+import {cases,needsIntentCheck,impactFailures} from './impact.mjs';
+import {assess,lesson,summary,dailyExercises,dailyProbe,challenges,fitPolicy} from './learning.mjs';
 import {section as excerpt,protectedSource,fitContext} from './context.mjs';
 import {runnerResult,GenerationClosed,healthDetail,suites,checkScript,explainFailure,repairable,repair} from './checks.mjs';
 import {chmodSync,mkdtempSync,rmSync} from 'node:fs';
@@ -90,6 +91,10 @@ function sourceContext(){
   };
   return JSON.stringify(fitContext({source}).source);
 }
+const day=Math.floor(Date.parse(new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date()))/86400000);
+const exercises=dailyExercises(day).concat(challenges(day));
+const probeScript=dailyProbe(exercises);
+const evaluationSize=exercises.length+cases.length;
 async function monitor(){
   let web=false,matching=false,ms=0;
   const revision=git('rev-parse','HEAD');
@@ -131,10 +136,13 @@ async function monitor(){
     await confirmDelayed(revision,git('log','-1','--format=%s'),io):undefined;
   const checkModels=process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&
     git('diff','--name-only','HEAD^','HEAD').split('\n').some(path=>['supabase/functions/elio-builder/index.ts','supabase/functions/elio-chat/index.ts'].includes(path));
+  const training=assess(read('index.html'),exercises);
+  const score=summary(training);
+  detail+='\nLokální záměry · cvičení '+score.practice+'/'+(score.total/2)+' · kontrola '+score.exam+'/'+(score.total/2)+'.';
   const stats=await invoke({op:'monitor',sample:{ok,detail,ms,confirmed},checkModels});
-  return {healthy:ok&&matching,plan:stats?.plan,recovery:stats?.recovery};
+  return {training,healthy:ok&&matching,plan:stats?.plan,recovery:stats?.recovery};
 }
-const fullCoverage='testy prošly, všech '+cases.length+' vět bylo správně už před změnou, další přínos neověřen';
+const fullCoverage='testy prošly, všech '+evaluationSize+' vět bylo správně už před změnou, další přínos neověřen';
 const passedChecks='testy v izolovaném prostředí prošly';
 function isolatedChecks(stage,probe=false){
   const mount=probe?['-v',process.cwd()+'/index.html:/baseline.html:ro']:[];
@@ -183,16 +191,25 @@ async function checkProposal(id,edits,first,allowed,probe){
 async function main(){
   if(process.env.GITHUB_REPOSITORY!==repo||process.env.GITHUB_REF!=='refs/heads/main')throw Error('Wrong origin');
   for(const p of files)if(!lstatSync(p).isFile())throw Error('Invalid target');
-  const {healthy,plan,recovery}=await monitor();
+  const {healthy,plan,recovery,training}=await monitor();
   const source=sourceContext();
   let job=await invoke({op:'claim',source,selectors:targets});
   let autonomous=false,context;
   if(job.empty){
     if(!healthy){console.log('Audit skipped: web, revision or test environment not ready');return}
-    const day=Math.floor(Date.parse(new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date()))/86400000);
+
     const resume=/^[a-f0-9-]{36}$/.test(recovery?.id)&&Number.isInteger(recovery.area)&&recovery.area>=0&&recovery.area<10;
     if(!resume&&Array.isArray(plan)&&!plan.length){console.log('All audit areas are cooling down');return}
     context=snapshot(git('ls-files').split('\n').filter(p=>lstatSync(p).isFile()&&lstatSync(p).size<500000),read,day,resume?recovery:plan?.[0]);
+    if(context.focus==='chat and Czech intent'){
+      const baseline=JSON.parse(read('builder/learning-baseline.json'));
+      const feedback=lesson(training,baseline.errors.concat(baseline.challenges[day%3].errors),day);
+      if(feedback){
+        const policy=fitPolicy(read('index.html'),training);
+        context=fitContext({...context,feedback,policy});
+        console.log('Intent practice:',feedback.area,'errors',feedback.errors,'validated gain',policy?.examGain??0);
+      }
+    }
     autonomous=true;
     const diagnostic=resume?'audit:resume:'+recovery.id:context.audit?'audit:project-v2:'+context.audit.area:'audit:project-v1';
     console.log('Audit focus: '+context.focus);
@@ -223,7 +240,7 @@ async function main(){
               phase='větev pro kontrolu';
               const checked=await checkProposal(id,proposal,!attempt,allowed,probe);
               const evidence=probe&&checked.checks===passedChecks
-                ?'Lokální rozpoznávání: zlepšení alespoň u jedné z '+cases.length+' vět, bez zhoršení ostatních. '
+                ?'Lokální rozpoznávání: zlepšení alespoň u jedné z '+evaluationSize+' vět, bez zhoršení ostatních. '
                 :'Přínos změny vyžaduje kontrolu. ';
               if(checked.testedTree===undefined){
                 const {commit,checks}=checked;
