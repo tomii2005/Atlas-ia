@@ -4,11 +4,12 @@ const scope='https://www.googleapis.com/auth/gmail.readonly';
 const base='https://gmail.googleapis.com/gmail/v1/users/me/messages';
 export const gmailEnabled=/^[0-9]+-[a-zA-Z0-9-]+\.apps\.googleusercontent\.com$/.test(clientId);
 
-export function loadIdentity(){
+export function loadIdentity(signal){
  if(!gmailEnabled)throw Error('disabled');
  if(window.google?.accounts?.oauth2)return Promise.resolve();
  return new Promise((resolve,reject)=>{
   const script=document.createElement('script');
+  signal?.addEventListener('abort',()=>{script.remove();reject(Error('timeout'))},{once:true});
   script.src='https://accounts.google.com/gsi/client';
   script.referrerPolicy='no-referrer';
   script.onload=()=>window.google?.accounts?.oauth2?resolve():reject(Error('identity'));
@@ -21,13 +22,16 @@ export function loadIdentity(){
 export function authorize(signal){
  if(!gmailEnabled||signal.aborted)throw Error('disabled');
  return new Promise((resolve,reject)=>{
-  const fail=()=>reject(Error('authorization'));
+  const fail=error=>reject(Error(['popup_closed','popup_failed_to_open'].includes(error?.type)?error.type:'authorization'));
   signal.addEventListener('abort',fail,{once:true});
   const auth=window.google.accounts.oauth2;
-  auth.initTokenClient({client_id:clientId,scope,include_granted_scopes:false,
+  auth.initTokenClient({client_id:clientId,scope,prompt:"select_account",include_granted_scopes:false,
    callback:result=>{
-    if(signal.aborted||result.error||!result.access_token||!auth.hasGrantedAllScopes(result,scope))return fail();
-    resolve(result.access_token);
+    if(result?.error==='access_denied')return reject(Error('denied'));
+    if(signal.aborted||result?.error||!result||!result.access_token||!auth.hasGrantedAllScopes(result,scope))return fail();
+    const ttl=Number(result.expires_in);
+    if(!Number.isFinite(ttl)||ttl<=30)return fail();
+    resolve({token:result.access_token,expires:Date.now()+1000*(Math.min(3600,ttl)-30)});
    },error_callback:fail}).requestAccessToken();
  });
 }
@@ -39,6 +43,7 @@ export async function readInbox(token,signal,limit,consume,request=fetch){
   if(signal.aborted)throw Error('cancelled');
   const response=await request(base+suffix,{method:'GET',headers:{Authorization:'Bearer '+token},
    signal,redirect:'error',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+  if(response.status===401)throw Error('expired');
   if(!response.ok)throw Error('unavailable');
   return response.json();
  }
@@ -53,8 +58,8 @@ export async function readInbox(token,signal,limit,consume,request=fetch){
    const {raw}=await get('/'+id+'?format=raw&fields=raw');
    if(signal.aborted||typeof raw!=='string'||raw.length>2796204)throw Error('size');
    const data=atob(raw.replace(/-/g,'+').replace(/_/g,'/'));
-   consume(Uint8Array.from(data,c=>c.charCodeAt(0)));
-  }catch{if(signal.aborted)throw Error('cancelled');skipped++}
+   consume(Uint8Array.from(data,c=>c.charCodeAt(0)),id);
+  }catch(error){if(error.message==='expired')throw error;if(signal.aborted)throw Error('cancelled');skipped++}
  }
  return skipped;
 }
