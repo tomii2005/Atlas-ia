@@ -55,3 +55,27 @@ field('account-repeat').value='test-only-password';
 await submit();
 assert.equal(updated,'test-only-password');
 console.log('Password recovery mock passed');
+
+// An open tab may offer the new conversation but must never replace a draft.
+{
+ const link={style:{}},fields={'morning-link':link,'chat-input':{value:'draft'},'chat-attachment':{files:[]}};
+ let opened=0,queries=0;
+ const query={select(){return this},eq(k,v){
+   if(k==='user_id')assert.equal(v,'owner');
+   if(k==='title')assert.equal(v,'E.L.IO. – ranní přehled 14.12.2026');
+   return this;
+ },limit(){return this},async maybeSingle(){queries++;return {data:{id:'report'}}}};
+ const ctx={currentUserId:'owner',editorOwner:'owner',currentConversationId:'other',document:{hidden:false},
+  db:{from:()=>query},$:id=>fields[id],lang:{value:'cs'},setStatus(){},isSending:false,editBusy:false,
+  loadConversation:async id=>{assert.equal(id,'report');opened++}};
+ runInNewContext(html.slice(html.indexOf('let morningRequest='),html.indexOf('async function syncRelease(')),ctx);
+ await ctx.checkMorning(new Date('2026-12-14T06:59:00Z'));assert.equal(queries,0);
+ const now=new Date('2026-12-14T07:01:00Z');
+ await ctx.checkMorning(now);assert.equal(link.hidden,false);
+ await link.onclick();assert.equal(opened,0);
+ fields['chat-input'].value='';
+ await link.onclick();assert.equal(opened,1);assert.equal(link.hidden,true);
+ const pending=ctx.checkMorning(now);ctx.currentUserId='other';await pending;
+ assert.equal(link.hidden,true);
+ await ctx.checkMorning(now);assert.equal(queries,2);
+}

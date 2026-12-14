@@ -124,6 +124,7 @@
           <div>
             <h2>Osobní inteligence</h2>
             <div id="conversation-title">Nový rozhovor</div>
+            <button type="button" class="secondary" id="morning-link" style="display:none;font-size:12px;padding:5px 9px" hidden></button>
           </div>
 
           <button class="secondary" id="new-chat">
@@ -1387,12 +1388,43 @@ async function releaseCall(body,owner){
   if(owner!==currentUserId||error||!data||data.error||data.conflict)throw Error();
   return data;
 }
+let morningRequest=0;
+function resetMorning(){
+  morningRequest++;
+  const link=$('morning-link');
+  link.hidden=true;link.style.display='none';link.onclick=null;
+}
+async function checkMorning(now=new Date()){
+  resetMorning();
+  const owner=currentUserId,request=morningRequest;
+  if(!owner||editorOwner!==owner||document.hidden)return;
+  const local=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Prague',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'});
+  const p=Object.fromEntries(local.formatToParts(now).map(item=>[item.type,item.value]));
+  if(Number(p.hour)<8)return;
+  const title='E.L.IO. – ranní přehled '+p.day+'.'+p.month+'.'+p.year;
+  try{
+    const {data,error}=await db.from('conversations').select('id').eq('user_id',owner).eq('title',title).limit(1).maybeSingle();
+    if(error||!data?.id||request!==morningRequest||currentUserId!==owner||editorOwner!==owner||currentConversationId===data.id)return;
+    const link=$('morning-link'),en=lang.value==='en';
+    link.textContent=en?'Open morning report':'Otevřít ranní přehled';
+    link.hidden=false;link.style.display='';
+    link.onclick=async()=>{
+      if(request!==morningRequest||owner!==currentUserId||owner!==editorOwner)return;
+      if(isSending||editBusy||$('chat-input').value.trim()||$('chat-attachment').files.length){
+        setStatus(en?'Finish your message first.':'Nejdřív dokonči rozepsanou zprávu.');return;
+      }
+      try{await loadConversation(data.id);if(request===morningRequest)resetMorning()}
+      catch{if(request===morningRequest)setStatus(en?'Check the archive.':'Přehled zkus otevřít v archivu.')}
+    };
+  }catch{ /* The report also remains accessible in the archive. */ }
+}
 async function syncRelease(initial=false){
   const owner=currentUserId;
   if(!owner||editBusy)return;
   try{
     const r=await releaseCall({action:'settings'},owner);
     editorOwner=r.editor?owner:null;
+    checkMorning();
     if(initial&&r.editor)releaseCall({action:'health'},owner).then(d=>{
       if(currentUserId===owner&&healthPlan(d))setStatus('E.L.IO. · '+healthPlan(d));
     }).catch(()=>{});
@@ -1799,6 +1831,7 @@ $('voice-send').addEventListener('click',()=>{
 // AUTH
 
 function showLoggedOut(){
+  resetMorning();
   recentIntent=null;editorOwner=null;conversationGeneration++;
   previousEdit=null;renderStudioTools();
   activeRevision=0;editPreview=null;paintRelease({});
@@ -1892,6 +1925,14 @@ async function showSession(session){
     }
   }
 }
+
+setInterval(()=>{
+  if(!currentUserId||editorOwner!==currentUserId||document.hidden)return;
+  const now=new Date();
+  const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Prague',hour:'2-digit',hourCycle:'h23'}).format(now));
+  if(hour===0)resetMorning();
+  if(hour>=8&&hour<12&&(now.getUTCMinutes()===1||now.getUTCMinutes()===11||now.getUTCMinutes()===31))checkMorning(now);
+},60000);
 
 // PŘIHLÁŠENÍ
 
