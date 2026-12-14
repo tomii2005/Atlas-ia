@@ -776,16 +776,16 @@ button:focus-visible{outline:2px solid #a8d8ff;outline-offset:3px}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#app .panel,#app .sidebar,#app .section-hero,#app #mobile-nav{background:#102139ed}}
 
 /* Workspace sections share the same tap target on phones and desktops. */
-#app #view-notes{grid-template-columns:minmax(0,1fr);gap:12px}
-#app #view-notes>.workspace-group{
+#app #view-notes,#app #view-memory{grid-template-columns:minmax(0,1fr);gap:12px}
+#app .view>.workspace-group{
   --inset:clamp(14px,3vw,22px);
   padding:0 var(--inset);
   border-radius:18px;
   overflow-wrap:anywhere;
   scroll-margin-top:14px;
 }
-#app #view-notes>.workspace-group[open]{padding-bottom:var(--inset)}
-#view-notes .workspace-group>summary,#view-notes .studio-menu>summary{
+#app .view>.workspace-group[open]{padding-bottom:var(--inset)}
+#app .workspace-group>summary,#app .studio-menu>summary{
   display:flex;
   align-items:center;
   gap:12px;
@@ -800,11 +800,11 @@ button:focus-visible{outline:2px solid #a8d8ff;outline-offset:3px}
   margin:0 calc(-1 * var(--inset));
   border-radius:inherit;
 }
-#view-notes summary:focus-visible{outline:2px solid #82e1ff;outline-offset:-3px}
-#view-notes .workspace-group>summary::-webkit-details-marker,
-#view-notes .studio-menu>summary::-webkit-details-marker{display:none}
-#view-notes .workspace-group>summary svg{width:21px;height:21px;flex:none;color:#80deff}
-#view-notes .workspace-group>summary::after,#view-notes .studio-menu>summary::after{
+#app .view summary:focus-visible{outline:2px solid #82e1ff;outline-offset:-3px}
+#app .workspace-group>summary::-webkit-details-marker,
+#app .studio-menu>summary::-webkit-details-marker{display:none}
+#app .workspace-group>summary svg{width:21px;height:21px;flex:none;color:#80deff}
+#app .workspace-group>summary::after,#app .studio-menu>summary::after{
   content:"";
   margin-left:auto;
   margin-right:4px;
@@ -815,22 +815,22 @@ button:focus-visible{outline:2px solid #a8d8ff;outline-offset:3px}
   border-bottom:2px solid #94dfff;
   transform:rotate(45deg) translate(-2px,-2px);
 }
-#view-notes .workspace-group[open]>summary::after,#view-notes .studio-menu[open]>summary::after{
+#app .workspace-group[open]>summary::after,#app .studio-menu[open]>summary::after{
   transform:rotate(225deg) translate(-2px,-2px);
 }
-#view-notes .workspace-group[open]>summary{
+#app .workspace-group[open]>summary{
   color:#91e7ff;
   margin-bottom:12px;
   border-radius:18px 18px 0 0;
   border-bottom:1px solid #95d7ff33;
 }
 #view-notes .studio-area{margin-top:20px;padding-top:16px;border-top:1px solid #95d7ff33}
-#view-notes .studio-menu{margin-top:8px;border:1px solid #8cc9ef44;background:#0611254d;border-radius:13px}
-#view-notes .studio-menu>summary{margin:0;min-height:46px;font-size:14px;padding:10px 12px}
-#view-notes .studio-menu[open]{padding-bottom:10px}
-#view-notes .studio-menu>div{margin:0 10px;flex-wrap:wrap}
+#app .studio-menu{margin-top:8px;border:1px solid #8cc9ef44;background:#0611254d;border-radius:13px}
+#app .studio-menu>summary{margin:0;min-height:46px;font-size:14px;padding:10px 12px}
+#app .studio-menu[open]{padding-bottom:10px}
+#app .studio-menu>div{margin:0 10px;flex-wrap:wrap}
 #view-notes #studio-tools,#view-notes .studio-actions{display:flex;flex-wrap:wrap;gap:8px}
-#app #view-notes .studio-menu button{min-height:44px;margin:0;font-size:14px;white-space:normal}
+#app .studio-menu button{min-height:44px;margin:0;font-size:14px;white-space:normal}
 #app #view-notes :is(button,input,textarea,select,.due-field){min-width:0;max-width:100%;box-sizing:border-box}
 #app #view-notes .due-field{display:block;width:100%}
 #app #view-notes #task-due{display:block;width:100%;min-height:46px}
@@ -839,8 +839,53 @@ button:focus-visible{outline:2px solid #a8d8ff;outline-offset:3px}
 #view-notes :is(input,textarea,summary,button){scroll-margin-bottom:120px}
 @media(max-width:760px){
   #app #view-notes{gap:10px}
-  #app #view-notes .section-hero{min-height:0;padding:14px 16px}
-  #app #view-notes .section-hero h2{font-size:20px}
-  #app #view-notes .section-art{width:66px}
-  #app #view-notes .studio-menu button{width:100%}
+  #app .view .section-hero{min-height:0;padding:14px 16px}
+  #app .view .section-hero h2{font-size:20px}
+  #app .view .section-art{width:66px}
+  #app .studio-menu button{width:100%}
+}
+
+/* Common controls and section finder. */
+#app .view>.workspace-group{margin:0;min-width:0}
+#app :is(#view-archive,#view-settings).active{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#app :is(#view-archive,#view-settings) .section-hero{margin:0}
+#app #memory-status:empty,#app #active-mode:empty{display:none}
+#app .workspace-group :is(button,input,textarea,select){max-width:100%;min-width:0;box-sizing:border-box}
+#app .workspace-group label{display:block;margin:10px 0}
+#app .workspace-group input[type="checkbox"],#app #voice-handsfree{width:auto;margin-right:8px}
+#app .workspace-group .settings-row{flex-wrap:wrap;gap:8px}
+#app .workspace-group .settings-row button,#app .workspace-group .settings-row select{flex:none}
+#app .workspace-group #logout-settings{min-height:44px}
+#app #find-toggle{
+  display:grid;place-items:center;min-width:44px;min-height:44px;
+  padding:0;background:transparent;color:#9be5ff;border:0;border-radius:50%;
+}
+#app #find-toggle[aria-expanded="true"]{background:#54cfff29}
+#app #find-panel[hidden]{display:none}
+#app #find-panel{padding:16px;margin:0 0 14px}
+#app #find-results{max-height:min(42vh,340px);overflow:auto;overscroll-behavior:contain}
+#app #find-results button{display:block;text-align:left;width:100%;min-height:44px;margin:5px 0;white-space:normal}
+#app #find-input{font-size:16px}
+#app .studio-menu{min-width:0;text-align:left;overflow-wrap:anywhere}
+#app .studio-menu[open]{padding:0 12px 12px}
+#app .studio-menu[open]>summary{margin:0 -12px 8px}
+#app .studio-menu>div{margin:0}
+#app .studio-menu summary{scroll-margin:12px 0 120px}
+#app #attachment-info{overflow-wrap:anywhere}
+#app #active-mode{color:#8feaff;font-size:12px}
+#app #voice-manual{max-width:600px;margin:18px auto 10px}
+#app .chat-input-area .controls{flex-wrap:wrap}
+#app .chat-input-area .controls button{white-space:normal;min-height:44px}
+#app #view-memory .memory-categories{margin-bottom:8px}
+#app #view-memory .memory-categories button{padding:10px;overflow-wrap:anywhere}
+@media(max-width:760px){
+  #app .topbar{gap:6px;flex-wrap:nowrap}
+  #app .topbar-right{gap:4px;padding:2px 6px;flex:none}
+  #app .topbar h1{font-size:clamp(17px,5vw,22px);min-width:0;overflow-wrap:anywhere}
+  #app .topbar-right>span{font-size:0}
+  #app .topbar-right .status-dot{margin:0 5px}
+  #app .studio-menu[open] button{margin:3px 0}
+  #app .view>.workspace-group>summary{min-height:52px}
+  #app .chat-input-area .controls button{flex:1 1 88px}
+  #app #view-memory .memory-categories{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
