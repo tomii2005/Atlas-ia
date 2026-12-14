@@ -182,3 +182,25 @@ for(const action of ['stop','hide','owner','thread','replace']){
  items[3].onstart();items[3].onerror({error:'network'});
  assert.equal(queue.size,0);
 }
+
+// A working fallback must survive chunk boundaries, but only within this answer.
+for(const reason of ['voice-unavailable','language-unavailable','silent']){
+ const {items,advance,ctx,queue}=playback();
+ const text='A'.repeat(540);
+ ctx.speakText(text);
+ assert.equal(items[1].voice.voiceURI,'local');
+ if(reason==='silent')advance(3000);
+ else items[1].onerror({error:reason});
+ advance(180);
+ for(let i=2;i<=4;i++){
+  assert.equal(items[i].voice,undefined);
+  assert.equal(items[i].lang,'cs-CZ');
+  items[i].onstart();items[i].onend();
+ }
+ assert.equal(items.slice(2).map(item=>item.text).join(''),text);
+ assert.equal(queue.size,0);
+ ctx.speakText('Nová odpověď');
+ assert.equal(items[5].voice.voiceURI,'local');
+ items[5].onstart();items[5].onend();
+ assert.equal(queue.size,0);
+}
