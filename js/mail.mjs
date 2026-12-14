@@ -1,4 +1,5 @@
-// Treat mail as inert text. No network, DOM parsing of mail, or persistent storage.
+// All parsing and classification stays local. The optional connector only reads on request.
+import {gmailEnabled,loadIdentity,authorize,readInbox} from './gmail.mjs';
 const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 const groups={
  important:['Důležité','Important'],business:['Obchodní sdělení','Business'],marketing:['Marketing','Marketing'],
@@ -58,7 +59,7 @@ export function parseMail(buffer){
   const type=headers.get('content-type')||'text/plain';
   if(/^attachment/i.test(headers.get('content-disposition')||'')||/;\s*name\s*=/i.test(type))return null;
   const body=part.slice(end).replace(/^\r?\n\r?\n/,'');
-  const meta=depth?{}:{subject:title((headers.get('subject')||'').slice(0,4096)).slice(0,240),sender:title((headers.get('from')||'').slice(0,4096)).slice(0,180)};
+  const meta=depth?{}:{messageId:(headers.get('message-id')||'').trim().slice(0,512),date:Date.parse(headers.get('date')||''),subject:title((headers.get('subject')||'').slice(0,4096)).slice(0,240),sender:title((headers.get('from')||'').slice(0,4096)).slice(0,180)};
   if(/^multipart\//i.test(type)){
    const boundary=type.match(/;\s*boundary\s*=\s*(?:"([^"]+)"|([^;\s]+))/i);
    if(!boundary)throw Error('boundary');
@@ -92,6 +93,33 @@ export function parseMail(buffer){
  return mail;
 }
 
+// Split at envelope lines, not quoted ">From" lines or ordinary prose.
+// Keep original bytes so individual messages can use different charsets.
+export function* mailbox(buffer){
+ if(!buffer.byteLength||buffer.byteLength>16777216)throw Error('size');
+ const data=new Uint8Array(buffer);
+ let start=-1;
+ for(let i=0;i<data.length;){
+  const lf=data.indexOf(10,i);
+  if(lf<0)break;
+  if(data[i]===70&&lf-i<512&&/^From \S+\s+.*\d\d:\d\d.*\b\d{4}\b/.test(String.fromCharCode(...data.subarray(i,lf)))){
+   if(start>=0)yield data.subarray(start,i);
+   start=lf+1;
+  }
+  i=lf+1;
+ }
+ if(start<0)throw Error('format');
+ yield data.subarray(start);
+}
+
+export function digest(rows,now=Date.now()){
+ const priority=rows.filter(row=>row.group==='important')
+  .sort((a,b)=>(b.date||0)-(a.date||0));
+ return {total:rows.length,important:priority.length,top:priority.slice(0,3),
+  recent:rows.filter(r=>Number.isFinite(r.date)&&r.date<=now&&now-r.date<86400000).length,
+  suspect:rows.filter(r=>r.group==='suspect').length};
+}
+
 export function mountMail(root,isEnglish){
  let rows=[],generation=0,busy=false,filter='all',notice='';
  const el=(tag,text,parent=root)=>{
@@ -111,10 +139,12 @@ export function mountMail(root,isEnglish){
   node.autocomplete='off';node.spellcheck=false;node.setAttribute('autocorrect','off');
  }
  const controls=el('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:10px 0';
- const file=el('input');file.type='file';file.multiple=true;file.accept='.eml,message/rfc822';file.style.display='none';
+ const file=el('input');file.type='file';file.multiple=true;file.accept='.eml,.mbox,message/rfc822,application/mbox';file.style.display='none';
  function add(mail){
-  const {subject,sender,body}=mail;
-  rows.push({subject,sender,preview:body.replace(/\\s+/g,' ').slice(0,300),...classify(subject,body)});
+  const {subject,sender,body,messageId}=mail;
+  if(messageId&&Number.isFinite(mail.date)&&rows.some(r=>r.messageId===messageId&&r.sender===sender&&r.subject===subject&&r.date===mail.date))return false;
+  rows.push({subject,sender,messageId,date:mail.date,preview:body.replace(/\s+/g,' ').slice(0,300),...classify(subject,body)});
+  return true;
  }
  const submit=button(controls,()=>{
   if(!body.value.trim()&&!subject.value.trim()){notice='empty';render();return}
@@ -128,42 +158,98 @@ export function mountMail(root,isEnglish){
   filter='all';notice='';render();
  });
  function clear(){
-  generation++;busy=false;rows=[];notice='';filter='all';subject.value=body.value=file.value='';render();
+  generation++;controller?.abort();controller=null;busy=false;rows=[];notice='';filter='all';subject.value=body.value=file.value='';render();
  }
  const reset=button(controls,clear);
  const status=el('p');status.setAttribute('role','status');
- const select=el('select'),list=el('div');
+ const summary=el('div'),select=el('select'),list=el('div');
  list.style.cssText='max-height:58vh;overflow-y:auto;overscroll-behavior:contain';
  select.onchange=()=>{filter=select.value;render();list.scrollTop=0};
+ summary.style.cssText='margin:12px 0;overflow-wrap:anywhere';
+ let authReady=false,controller=null;
+ const google=button(controls,async()=>{
+  if(!gmailEnabled||busy||rows.length>=50)return;
+  const token=++generation;
+  const task=controller=new AbortController();
+  busy=true;notice='';render();
+  const timeout=setTimeout(()=>task.abort(),90000);
+  try{
+   if(!authReady){await loadIdentity();authReady=true;return}
+   const access=await authorize(task.signal);
+   if(token!==generation)return;
+   const before=rows.length;
+   const skipped=await readInbox(access,task.signal,Math.min(20,50-before),data=>{
+    if(token===generation)add(parseMail(data));
+   });
+   if(token===generation){
+    notice=skipped||(before===rows.length?'none':'');
+    filter='all';
+   }
+  }catch{if(token===generation)notice='google'}
+  finally{
+   clearTimeout(timeout);
+   if(token===generation){controller=null;busy=false;render()}
+  }
+ });
+ google.hidden=!gmailEnabled;
+ if(!gmailEnabled)google.style.display='none';
  file.onchange=async()=>{
   const files=Array.from(file.files);file.value='';
   if(!files.length||busy)return;
-  if(files.length>Math.min(20,50-rows.length)){notice='limit';render();return}
+  if(files.length>20){notice='limit';render();return}
   const token=++generation;
   busy=true;notice='';render();
-  let errors=0;
-  for(const f of files){
+  let errors=0,scanned=0,limited=false,totalBytes=0;
+  outer:for(const f of files){
+   if(rows.length>=50||totalBytes+f.size>41943040){limited=true;break}
    try{
-    if(f.size>2097152||!f.name.toLowerCase().endsWith('.eml'))throw Error();
+    const archive=/\.mbox$/i.test(f.name)||f.name.toLowerCase()==='mbox';
+    if(archive?f.size>16777216:f.size>2097152||!f.name.toLowerCase().endsWith('.eml'))throw Error();
+    totalBytes+=f.size;
     const data=await f.arrayBuffer();
     if(token!==generation)return;
-    add(parseMail(data));
+    for(const entry of archive?mailbox(data):[data]){
+     if(rows.length>=50||++scanned>150){limited=true;break outer}
+     try{if(!add(parseMail(entry)))errors++}catch{errors++}
+     if(scanned%5===0){
+      await new Promise(resolve=>setTimeout(resolve,0));
+      if(token!==generation)return;
+     }
+    }
    }catch{errors++}
    if(token!==generation)return;
   }
-  busy=false;filter='all';notice=errors;render();
+  busy=false;filter='all';notice=limited?'partial':errors;render();
  };
  function render(){
-  intro.textContent=t('Gmail, Seznam, iCloud · Vlož text nebo vyber až 20 souborů .eml po 2 MB. Bez připojení ke schránce. Třídění podle pravidel probíhá jen zde. Po zavření panelu se zprávy vymažou.','Gmail, Seznam, iCloud · Paste text or select up to 20 .eml files, 2 MB each. No inbox connection. Local rules only. Closing this panel clears messages.');
+  intro.textContent=t('Gmail, Seznam, iCloud · Vlož text nebo načti až 20 souborů EML (2 MB) či MBOX (16 MB). Nejvýše 50 zpráv. Třídění podle pravidel probíhá jen zde. Po zavření panelu se zprávy vymažou.','Gmail, Seznam, iCloud · Paste text or select up to 20 EML (2 MB) or MBOX (16 MB) files. Up to 50 messages. Local rules only. Closing this panel clears messages.');
+  intro.textContent+=gmailEnabled?t(' Gmail načte na vyžádání až 20 zpráv z posledního dne.',' Gmail reads up to 20 inbox messages from the last day on request.'):t(' Bez připojení ke schránce.',' No inbox connection.');
+  google.textContent=authReady?t('Povolit čtení Gmailu','Allow Gmail reading'):t('Připravit Gmail','Set up Gmail');
+  google.disabled=busy||rows.length>=50;
   subject.placeholder=t('Předmět','Subject');body.placeholder=t('Text e-mailu','Message text');
   for(const n of [subject,body])n.setAttribute('aria-label',n.placeholder);
-  submit.textContent=t('Roztřídit','Classify');load.textContent=t('Načíst .eml','Import .eml');
+  submit.textContent=t('Roztřídit','Classify');load.textContent=t('Načíst EML / MBOX','Import EML / MBOX');
   demo.textContent=t('Zkusit ukázku','Try demo');reset.textContent=t('Vymazat panel','Clear panel');
   submit.disabled=load.disabled=busy||rows.length>=50;demo.disabled=busy||rows.length>45;
   status.textContent=busy?t('Načítám…','Loading…'):notice==='empty'?t('Vlož předmět nebo text.','Enter a subject or text.'):
+   notice==='partial'?t('Načtena jen část výběru. Limit je 50 zpráv po 2 MB nebo 150 pokusů a 40 MB na výběr.','Partial import. Limit of 50 messages of 2 MB each or 150 attempts and 40 MB per selection.'):
+   notice==='google'?t('Čtení Gmailu se nepodařilo dokončit.','Gmail read did not complete.'):
+   notice==='none'?t('Žádné další zprávy za poslední den.','No additional messages in the last day.'):
    notice==='limit'?t('Nejvýše 20 souborů naráz a 50 zpráv v panelu.','Limit of 20 files at once and 50 messages in the panel.'):
-   (notice?t('Přeskočeno kvůli formátu nebo velikosti: ','Skipped due to format or size: ')+notice+'. ':'')+
+   (notice?t('Přeskočeno kvůli formátu, velikosti nebo duplicitě: ','Skipped due to format, size or duplication: ')+notice+'. ':'')+
    (rows.length?t('Zařazení je orientační. Podezřelé odkazy neotvírej.','Labels are estimates. Avoid suspicious links.'):'');
+  summary.replaceChildren();
+  if(rows.length){
+   const d=digest(rows);
+   el('strong',t('Přehled načtené pošty','Imported mail summary')+' · '+d.total,summary);
+   el('p',t('S datem v posledních 24 h','Dated within 24 hours')+' '+d.recent+' · '+label(groups.important)+' '+d.important+' · '+label(groups.suspect)+' '+d.suspect,summary);
+   if(d.top.length){
+    const focus=el('ol','',summary);
+    for(const row of d.top)el('li',row.subject||row.preview.slice(0,80)||t('Bez předmětu','No subject'),focus);
+    const jump=button(summary,()=>{filter='important';render();list.scrollTop=0;select.focus?.()});
+    jump.textContent=t('Zobrazit důležité','Show important');
+   }
+  }
   list.replaceChildren();select.replaceChildren();select.style.display=rows.length?'block':'none';
   select.setAttribute('aria-label',t('Filtr pošty','Mail filter'));
   select.add(new Option(t('Vše','All')+' ('+rows.length+')','all'));
