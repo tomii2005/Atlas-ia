@@ -1524,7 +1524,7 @@ function speakText(text,force=false){
   const synth=window.speechSynthesis;
   if((!voiceEnabled&&!force)||!synth||document.hidden)return;
   const en=lang.value==='en',locale=en?'en-GB':'cs-CZ';
-  const cleaned=text.replace(/```[\s\S]*?```/g,en?' Code block. ':' Blok kódu. ').replace(/[*#`]/g,'').trim();
+  const cleaned=spokenAnswer(text,en);
   if(!cleaned)return;
   clearPlayback();
   const epoch=++voiceEpoch,owner=currentUserId,thread=currentConversationId;
@@ -1557,6 +1557,8 @@ function speakText(text,force=false){
     if(recognition)resetMic();
     const voices=synth.getVoices();
     let voice=voices.find(v=>v.voiceURI===$('voice-choice').value)||
+      voices.find(v=>v.lang.toLowerCase()===locale.toLowerCase()&&v.localService===true&&
+        /premium|enhanced|natural|vylepšen|prémiov/i.test(v.name||''))||
       voices.find(v=>v.lang.toLowerCase()===locale.toLowerCase())||
       voices.find(v=>v.lang.toLowerCase().startsWith(lang.value+'-'));
     const rate=voiceRate,pitch=Math.max(0.7,Math.min(1.3,Number($('voice-pitch').value)||1));
@@ -1576,7 +1578,8 @@ function speakText(text,force=false){
       if(offset+part.length<cleaned.length){
         const sentence=part.match(/^[\s\S]*[.!?…]\s+/);
         const word=part.match(/^[\s\S]*\s+/);
-        const cut=sentence?.[0].length||word?.[0].length;
+        const clause=part.match(/^[\s\S]{115,}(?:[,;:]|\s[–—])\s+/);
+        const cut=sentence?.[0].length||clause?.[0].length||word?.[0].length;
         if(cut)part=part.slice(0,cut);
         if(/[\uD800-\uDBFF]$/.test(part))part=part.slice(0,-1);
       }
@@ -1639,6 +1642,44 @@ function speakText(text,force=false){
     next();
   }catch{failed()}
 }
+
+function spokenAnswer(text,en){
+  // Keep the original reply intact for display, copying and history.
+  const plain=text.replace(/```[\s\S]*?```/g,en?' Code block. ':' Blok kódu. ')
+    .replace(/\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/gi,'$1')
+    .split(/\r?\n/).map(line=>{
+      const item=line.match(/^\s*(?:#{1,6}|[-*+•])\s+(.+)$/);
+      if(!item)return line;
+      const body=item[1].replace(/[*`]/g,'').trim();
+      return body&&!/[.!?…:;]$/.test(body)?body+'.':body;
+    }).join('\n').replace(/[*#`]/g,'').trim();
+  if(en)return plain;
+  const units={
+    'Kč':['koruna','koruny','korun','koruny'],
+    '%':['procento','procenta','procent','procenta'],
+    '°C':['stupeň Celsia','stupně Celsia','stupňů Celsia','stupně Celsia'],
+    'km':['kilometr','kilometry','kilometrů','kilometru'],
+    'kg':['kilogram','kilogramy','kilogramů','kilogramu']
+  };
+  return plain.replace(/\bE\.L\.I\.?O\./gi,(word,i,s)=>'Elio'+(/^(?:[ \t]*(?:\n|$)|\s+[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ])/.test(s.slice(i+word.length))?'.':''))
+    .replace(/\b(např|tj|atd|apod)\.(?=\s|$)/gi,(word,key,i,s)=>{
+      const expanded={např:'například',tj:'tedy',atd:'a tak dále',apod:'a podobně'}[key.toLowerCase()];
+      return expanded+(/^(atd|apod)$/i.test(key)&&/^(?:\s*$|\s+[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ])/.test(s.slice(i+word.length))?'.':'');
+    })
+    .replace(/(^|[^\p{L}\d.,])(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(,\d+)?[ \u00a0\u202f]*(Kč|%|°C|km|kg)(?![\p{L}\d/²³])/gu,
+      (all,prefix,digits,decimal,unit,index,source)=>{
+        if(/[-+−]/.test(prefix)&&index>0&&!/\s|\(/.test(source[index-1]))return all;
+        const value=digits.replace(/\s/g,'');
+        const n=Number(value);
+        const form=decimal?3:n===1?0:n>=2&&n<=4?1:2;
+        let spoken=value+(decimal||'');
+        if(!decimal&&n===1)spoken=unit==='Kč'?'jedna':unit==='%'?'jedno':'jeden';
+        if(!decimal&&n===2)spoken=unit==='Kč'||unit==='%'?'dvě':'dva';
+        const sign=prefix==='-'||prefix==='−'?'minus ':prefix==='+'?'plus ':prefix;
+        return sign+spoken+' '+units[unit][form];
+      });
+}
+
 
 function updateVoiceButtons(){
   $('voice-toggle').textContent = voiceEnabled
@@ -2798,7 +2839,7 @@ $('brain-reset').onclick=()=>{duplicateFilter(false);$('memory-search').value=''
 $('studio-select-all').onclick=()=>{$('studio-text').focus();$('studio-text').select();};
 $('studio-normalize').onclick=()=>{$('studio-text').value=$('studio-text').value.replace(/\r\n?/g,'\n');updateStudioCount();};
 for(const [a,b] of [['Podle termínu','By due date'],['Podle názvu','By title'],['Podle projektu','By project'],['Reset filtrů úkolů','Reset task filters'],['Reset filtrů paměti','Reset memory filters'],['Vybrat celý dokument','Select entire document'],['Sjednotit konce řádků','Normalize line endings'],['řádků','lines']]){translations.set(a,b);reverseTranslations.set(b,a);}
-$('voice-test').onclick=()=>speakText(lang.value==='en'?'Hello, I am E.L.IO. This is a voice test.':'Ahoj, jsem E.L.IO. Toto je zkouška hlasu.',true);
+$('voice-test').onclick=()=>speakText(lang.value==='en'?'Hello, I am E.L.IO. This is a voice test.':'Ahoj, tady E.L.IO. Jak se dnes máš? Venku je 18 °C a do cíle zbývají 2 km. Vyrazíme?',true);
 $('voice-reset').onclick=()=>{for(const [id,v] of [['voice-choice',''],['voice-rate','1'],['voice-pitch','1'],['voice-volume','1']]){$(id).value=v;$(id).dispatchEvent(new Event('change'));}};
 function updateVoiceSupport(){const supported='speechSynthesis' in window;const input=!!(window.SpeechRecognition||window.webkitSpeechRecognition);$('voice-test').disabled=!supported;$('voice-support').textContent=lang.value==='en'?'Speech output: '+(supported?'available':'unavailable')+' · Recognition: '+(input?'available':'unavailable'):'Hlasový výstup: '+(supported?'dostupný':'nedostupný')+' · Rozpoznávání: '+(input?'dostupné':'nedostupné');}
 updateVoiceSupport();$('elio-lang').addEventListener('change',updateVoiceSupport);

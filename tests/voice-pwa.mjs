@@ -254,3 +254,39 @@ for(const mode of ['failure','edited','cleared','account','thread','voice','atta
  await ctx.loadConversation('thread');
  assert.deepEqual(views,['chat']);
 }
+
+// Exercise the actual utterances, including punctuation heard by system TTS.
+{
+ const {ctx,items,synth,field}=playback();
+ const basic={voiceURI:'basic',lang:'cs-CZ'},better={voiceURI:'better',lang:'cs-CZ',name:'Zuzana (Enhanced)',localService:true};
+ synth.getVoices=()=>[basic,{...better,localService:false,voiceURI:'remote'},better];
+ function check(input,expected){
+  ctx.speakText(input);
+  const item=items.at(-1);
+  assert.equal(item.text,expected);
+  item.onstart();item.onend();
+  return item;
+ }
+ assert.equal(check('Ahoj, tady E.L.IO. Jak se máš?','Ahoj, tady Elio. Jak se máš?').voice,better);
+ field('voice-choice').value='basic';
+ assert.equal(check('E.L.IO. umí např. číst.','Elio umí například číst.').voice,basic);
+ check('1 Kč, 2 Kč, 4 Kč a 1 500 Kč.','jedna koruna, dvě koruny, 4 koruny a 1500 korun.');
+ check('1 %, 3 %, 25 %, 2,5 kg, 18 °C a 2 km.','jedno procento, 3 procenta, 25 procent, 2,5 kilogramu, 18 stupňů Celsia a dva kilometry.');
+ check('-2 °C','minus dva stupně Celsia');
+ check('- 2 kg','dva kilogramy.');
+ check('Teplota −5 °C, 5-10 km','Teplota minus 5 stupňů Celsia, 5-10 km');
+ check('90 km/h, 3 km², 2.5 kg','90 km/h, 3 km², 2.5 kg');
+ check('## Nákup\n- **Chléb**\n- [Mléko](https://example.org/a)','Nákup.\nChléb.\nMléko.');
+ ctx.lang.value='en';
+ check('5 kg and 3%.','5 kg and 3%.');
+}
+{
+ const {ctx,items}=playback();
+ const start='slovo '.repeat(24)+'dál, ';
+ const long=start+'další '.repeat(28)+'konec.';
+ ctx.speakText(long);
+ assert.equal(items[1].text,start);
+ items[1].onend();
+ assert.equal(items[1].text+items[2].text,long);
+ items[2].onend();
+}
