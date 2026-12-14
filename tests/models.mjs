@@ -2,7 +2,7 @@ import {stripTypeScriptTypes} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
 import assert from 'node:assert/strict';
-import {eligible,scrub,embed} from '../builder/source.mjs';
+import {eligible,scrub,embed,catalog,history as commitHistory} from '../builder/source.mjs';
 const sourceText=readFileSync('supabase/functions/elio-chat/index.ts','utf8');
 const compile=ts=>new Script(stripTypeScriptTypes(ts,{mode:'transform'}));
 const script=compile(sourceText);
@@ -189,3 +189,32 @@ const lookup=await exercise('Zdroják: jak vybíráš model?',['ok'],{},{semanti
 const snippets=lookup.payloads[0].contents.at(-1).parts[0].text;
 assert.match(snippets,/const generateRouted|function taskClass/);
 assert.doesNotMatch(snippets,/Object.entries\(\{pamet:/);
+
+const sourceFiles=Object.fromEntries(['index.html','supabase/functions/elio-chat/index.ts',
+ '.github/workflows/elio-audit.yml','.github/workflows/elio-builder.yml','builder/run.mjs','builder/project.mjs',
+ 'builder/audit.mjs','builder/release.mjs','js/gmail.mjs'].map(p=>[p,scrub(readFileSync(p,'utf8'))]));
+const snapshotIndex=catalog(sourceFiles);
+assert.ok(snapshotIndex.links['.github/workflows/elio-builder.yml'].includes('builder/run.mjs'));
+assert.ok(snapshotIndex.links['builder/run.mjs'].includes('builder/project.mjs'));
+const recent=commitHistory('\x1eabc1234 2026-12-14\nbuilder/run.mjs\n.env\n',sourceFiles);
+assert.deepEqual(recent[0].paths,['builder/run.mjs']);
+const indexed=compile(embed(sourceText,{sha:'c'.repeat(40),files:sourceFiles,...snapshotIndex,changes:recent}));
+const inspectSources=q=>exercise('Zdroják: '+q,['ok'],{},{semantic:true},true,{},[],indexed);
+const audit=await inspectSources('Prostuduj svou vlastní architekturu. Zjisti, jaké jazykové modely využíváš, jak funguje tvoje dlouhodobá paměť, jakým způsobem se automaticky vyvíjíš a jaká máš skutečná omezení. Identifikuj pět konkrétních technických slabin a navrhni jejich řešení.');
+assert.deepEqual(audit.called,[base]);
+const data=JSON.parse(audit.payloads[0].contents.at(-1).parts[0].text.split('data (JSON): ')[1].split('\nEnd data.')[0]);
+for(const topic of ['automation','memory','models','architecture','limits'])assert.ok(data.coverage[topic].length,topic);
+const evidence=data.excerpts.map(e=>e.text).join('\n');
+for(const key of ['cron:','canRelease(','commitChanges(','generateRouted','memoryBudget','selected.length>=30','limit: "150"','historyBudget','message.length > 8000','recallStatus="unavailable"'])assert.ok(evidence.includes(key),key);
+assert.ok(evidence.length<=28500+24);
+for(const e of data.excerpts){
+ const lines=sourceFiles[e.path].split('\n');
+ assert.equal(e.end,e.start+e.text.split('\n').length-1);
+ assert.ok(e.text.startsWith(e.start+' '));
+}
+assert.match((await inspectSources('historie')).data.answer,/abc1234/);
+assert.match((await inspectSources('mapa')).data.answer,/builder\/run.mjs →/);
+console.log('Multi-topic source coverage, static dependencies and history passed');
+
+const unsupported=await exercise('Zdroják: js/gmail.mjs:1',['js/gmail.mjs:1 and unknown.js:42'],{},{},true,{},[],embedded);
+assert.match(unsupported.data.answer,/mimo poskytnuté úryvky: unknown.js:42/);
