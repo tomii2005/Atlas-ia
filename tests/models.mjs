@@ -2,12 +2,15 @@ import {stripTypeScriptTypes} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
 import assert from 'node:assert/strict';
-const script=new Script(stripTypeScriptTypes(readFileSync('supabase/functions/elio-chat/index.ts','utf8'),{mode:'transform'}));
+import {eligible,scrub,embed} from '../builder/source.mjs';
+const sourceText=readFileSync('supabase/functions/elio-chat/index.ts','utf8');
+const compile=ts=>new Script(stripTypeScriptTypes(ts,{mode:'transform'}));
+const script=compile(sourceText);
 const fast='gemma-4-26b-a4b-it',deep='gemma-4-31b-it',base='gemini-existing';
 const id='772aab7a-60f5-4db4-b353-52e25b900f0b';
-async function exercise(message,results=['yes'],stats={},extras={},editor=false,keys={},history=[]){
+async function exercise(message,results=['yes'],stats={},extras={},editor=false,keys={},history=[],runtime=script){
  let handle;
- const prompts=[],called=[],saved=[],metrics=[];
+ const payloads=[],prompts=[],called=[],saved=[],metrics=[];
  const fetch=async(url,options)=>{
   if(url.endsWith('/auth/v1/user'))return Response.json({id:'owner'});
   if(url.endsWith('/rpc/elio_revision'))return Response.json({settings:{},editor});
@@ -37,6 +40,7 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
   }
   if(url.includes(':generateContent')){
    const model=url.split('/models/')[1].split(':')[0];called.push(model);
+   payloads.push(JSON.parse(options.body));
    prompts.push(JSON.parse(options.body).system_instruction.parts[0].text);
    const item=results.shift();
    if(typeof item==='number')return Response.json({},{status:item});
@@ -48,9 +52,9 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
   throw Error('unexpected URL');
  };
  const Deno={serve:fn=>handle=fn,env:{get:k=>keys[k]??(k==='SUPABASE_URL'?'https://example.test':k==='ELIO_GEMINI_MODEL'?base:'fake')}};
- script.runInNewContext({Deno,fetch,URL,URLSearchParams,Request,Headers,Response,AbortController,atob,TextDecoder,setTimeout,clearTimeout,console:{info(){},error(){},warn(){}}});
+ runtime.runInNewContext({Deno,fetch,URL,URLSearchParams,Request,Headers,Response,AbortController,atob,TextDecoder,setTimeout,clearTimeout,console:{info(){},error(){},warn(){}}});
  const response=await handle(new Request('https://example.test',{method:'POST',headers:{Authorization:'Bearer fake'},body:JSON.stringify({message,conversation_id:id,use_memory:false,use_history:false,use_web:false,...extras})}));
- return {data:await response.json(),called,prompts,saved,metrics,status:response.status};
+ return {data:await response.json(),called,prompts,payloads,saved,metrics,status:response.status};
 }
 for(const [q,expected] of [['Ahoj',base],['Přelož zprávu',fast],['Napiš SQL dotaz',deep],['Porovnej možnosti','gemini-4-hydrogen'],['API klíč',base],['Summarize this document',fast],['Write Python code',deep]]){
  const r=await exercise(q,undefined,{}, {model:'untrusted'});
@@ -151,3 +155,29 @@ for(const [message,personality,language] of [
  }
 }
 console.log('Evidence rules and per-attempt model metadata checked with mocked providers');
+
+for(const path of ['.env','config/.env.json','secrets.yml','credentials.json','assets/a.png'])assert.equal(eligible(path),false);
+for(const path of ['.github/workflows/check.yml','db/test.sql','app.ts','js/gmail.mjs'])assert.equal(eligible(path),true);
+assert.equal(scrub('line\nconst password="examplePass123"\nend'),'line\n[redacted]\nend');
+const embedded=compile(embed(sourceText,{sha:'a'.repeat(40),files:{
+ 'js/gmail.mjs':'function readInbox() { /* fixture mailbox */ }',
+ 'src/memory.ts':Array.from({length:90},(_,i)=>'memory line '+(i+1)).join('\n')
+}}));
+const ask=(q,editor=true)=>exercise(q,['ok'],{},{semantic:true,allow_external:true,use_web:true,use_memory:true},editor,groq,[{role:'user',content:'private message'}],embedded);
+const denied=await ask('Zdroják: js/gmail.mjs',false);
+assert.match(denied.data.answer,/správci/);assert.equal(denied.called.length,0);
+const listing=await ask('Zdroják: soubory');
+assert.match(listing.data.answer,/js\/gmail.mjs/);assert.equal(listing.called.length,0);
+const missing=await ask('Zdroják: missing.ts');
+assert.match(missing.data.answer,/Nenašel/);assert.equal(missing.called.length,0);
+for(const q of ['Zdroják: najdi Gmail','Jak funguje tvůj kód pro Gmail?','Zdroják: js/gmail.mjs:1']){
+ const r=await ask(q);
+ assert.deepEqual(r.called,[base]);
+ assert.match(r.data.answer,/Git a{12}.*gmail.mjs:1/);
+ assert.match(JSON.stringify(r.payloads),/fixture mailbox/);
+ assert.doesNotMatch(JSON.stringify(r.payloads),/private message/);
+}
+const section=await ask('Zdroják: src/memory.ts:65');
+assert.match(JSON.stringify(section.payloads),/memory line 65/);
+assert.doesNotMatch(JSON.stringify(section.payloads),/fixture mailbox/);
+console.log('Read-only source snapshot access, isolation and citations passed');
