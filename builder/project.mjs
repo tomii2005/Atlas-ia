@@ -50,7 +50,7 @@ function releaseOptions(source){
 export function snapshot(paths,read,day,priority){
  const planned=Number.isInteger(priority?.area)&&priority.area>=0&&priority.area<areas.length;
  const index=planned?priority.area:day%areas.length;
- const safe=paths.filter(p=>/^[\w./-]+\.(?:html|css|m?js|ts|sql|ya?ml|json)$/.test(p)&&!/(^|\/)\.|secret|credential|vendor|node_modules|\.min\.|lock\.json|backup|dump|fixture|seed/i.test(p.replace(/^\.github\//,'github/'))&&
+ const safe=paths.filter(p=>!['builder/learning.mjs','builder/learning-baseline.json','tests/learning.mjs'].includes(p)&&/^[\w./-]+\.(?:html|css|m?js|ts|sql|ya?ml|json)$/.test(p)&&!/(^|\/)\.|secret|credential|vendor|node_modules|\.min\.|lock\.json|backup|dump|fixture|seed/i.test(p.replace(/^\.github\//,'github/'))&&
   (/^(?:js|css|builder|tests|supabase\/(?:functions|migrations)|\.github\/workflows)\//.test(p)||['index.html','service-worker.js','manifest.json'].includes(p)));
  const [focus,primary,anchor]=areas[index];
  const source={};

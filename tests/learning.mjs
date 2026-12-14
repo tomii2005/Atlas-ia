@@ -1,0 +1,88 @@
+import {readFileSync as read} from 'node:fs';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {assess,lesson,summary,exercises,dailyExercises,dailyProbe} from '../builder/learning.mjs';
+import {compare,cases} from '../builder/impact.mjs';
+import {snapshot} from '../builder/project.mjs';
+const main=read('index.html','utf8');
+const baseline=JSON.parse(read('builder/learning-baseline.json','utf8'));
+const items=exercises(),rows=assess(main),now=summary(rows);
+assert.equal(items.length,264);
+assert.equal(new Set(items.map(x=>x.input)).size,items.length);
+
+assert.equal(baseline.errors.length,132-baseline.practice);
+assert.ok(baseline.errors.every(q=>items.some(i=>i.split==='practice'&&i.input===q)));
+const exam=rows.filter(r=>r.split==='exam');
+assert.equal(exam.length,132);
+assert.equal(now.practice,132);
+assert.equal(now.exam,132);
+assert.equal(lesson(rows),null);
+const unseen=rows.map(s=>s===exam[0]?{...s,pass:false}:s);
+const gap=lesson(unseen);
+assert.equal(gap.area,exam[0].area);
+assert.equal(gap.unseenMisses,1);
+assert.deepEqual(gap.examples,[]);
+const failures=rows.map(s=>({...s,pass:!baseline.errors.includes(s.input)}));
+const focus=lesson(failures,baseline.errors,0);
+assert.ok(focus.repeated>0&&focus.examples.length>0);
+assert.ok(focus.examples.every(e=>baseline.errors.includes(e.input)));
+assert.notDeepEqual(focus,lesson(failures,baseline.errors,1));
+const files=['index.html','builder/learning.mjs','builder/learning-baseline.json','tests/learning.mjs'];
+const ctx=snapshot(files,p=>read(p,'utf8'),0);
+assert.deepEqual(Object.keys(ctx.source),['index.html']);
+const fake=body=>'function asksHealth(){}function intent(q){'+body+'} function naturalInput(){}';
+const before=fake("return ''");
+const probes=[['train','diag','practice'],['new','diag','exam'],['other','','exam']];
+assert.equal(compare(before,fake("return q==='train'?'diag':''"),probes,vm),70);
+assert.equal(compare(before,fake("return q==='other'?'':'diag'"),probes,vm),0);
+assert.equal(compare(before,fake("return 'diag'"),probes,vm),71);
+assert.ok(dailyProbe(items).includes('ELIO_IMPACT'));
+assert.equal(compare(main,main,[...cases,...items.map(i=>[i.input,i.expected])],vm),72);
+console.log('Synthetic intent exercises',baseline.practice+baseline.exam,'->',now.practice+now.exam,'/',now.total);
+const forms=new Set();
+for(let day=0;day<60;day++){
+ const batch=dailyExercises(day);
+ assert.equal(batch.length,308);
+ assert.equal(new Set(batch.map(x=>x.input)).size,308);
+ assert.equal(batch.filter(x=>x.split==='exam').length,154);
+ assert.deepEqual(batch,dailyExercises(day));
+ forms.add(batch.at(-1).input);
+}
+assert.equal(forms.size,60);
+const today=assess(main,dailyExercises(0));
+const advice=lesson(today,baseline.errors);
+if(advice)assert.ok(advice.examples.every(e=>today.some(r=>r.input===e.input&&r.split==='practice'&&!r.pass)));
+// The greeting normalizer must never expand authority to publish or edit.
+for(const text of ['Ahoj, nasaď návrh','Hello, publish proposal','E.L.IO., nasaď návrh',
+  'Dobrý den, oprav hlasový režim','Hi, fix the app']){
+ assert.equal(assess(main,[{input:text,expected:''}])[0].pass,true);
+}
+const variants=Array.from({length:60},(_,day)=>dailyExercises(day).slice(items.length)).flat();
+assert.equal(variants.length,2640);
+assert.equal(new Set(variants.map(r=>r.input)).size,2640);
+const checked=assess(main,variants);
+assert.equal(checked.filter(r=>!r.pass).length,0);
+console.log('Rotating phrase variants:',checked.length);
+import {challenges,fitPolicy} from '../builder/learning.mjs';
+for(let day=0;day<3;day++){
+ const all=dailyExercises(day).concat(challenges(day));
+ assert.equal(new Set(all.map(s=>s.input)).size,440);
+ const assessed=assess(main,all);
+ const trained=fitPolicy(main,assessed);
+ const previous=baseline.challenges[day];
+ const hint=lesson(assessed,previous.errors,day);
+ if(hint){
+  assert.ok(hint.examples.every(e=>assessed.some(s=>s.split==='practice'&&!s.pass&&s.input===e.input)));
+  assert.ok(!JSON.stringify(hint.examples).includes('thanks?'));
+ }
+ if(trained)assert.ok(trained.practiceGain>0&&trained.examGain>0);
+ console.log('Daily verification',day,summary(assessed).exam,'/ 220, offline candidate gain',trained?.examGain??0);
+}
+const fixture=[
+ {input:'Could you tell me, System health?',expected:'diag',split:'practice'},
+ {input:'Can you tell me, App status?',expected:'diag',split:'exam'}
+];
+assert.deepEqual(fitPolicy(main,assess(main,fixture)).rules,['strip-english-courtesy']);
+assert.equal(fitPolicy(main,assess(main,[fixture[0],{...fixture[1],expected:''}])),null);
+assert.equal(fitPolicy(main,assess(main,[fixture[0]])),null);
+assert.equal(fitPolicy(main,rows),null);
