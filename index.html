@@ -677,29 +677,23 @@ function renderBrain(){
 async function writeMemory(valid,old,next){
   if(!valid())return;
   if(memoryWrite)return 'busy';
-  const owner=currentUserId,token={};
+  const token={};
   memoryWrite=token;
   try{
-    if(next&&(!old||next.content!==old.content)){
-      const rows=await memoryRows(owner,valid);
-      if(!valid())return;
+    // Check the currently visible snapshot first, then verify under a database lock.
+    if(next&&brainOwner===currentUserId&&(!old||next.content!==old.content)){
       const key=memoryKey(next.content);
-      if(rows.some(row=>row.id!==old?.id&&memoryKey(row.content)===key))return 'duplicate';
+      if(brainRows.some(row=>row.id!==old?.id&&memoryKey(row.content)===key))return 'duplicate';
     }
-    const table=db.from('memories');
-    let query;
-    if(old){
-      query=(next?table.update(next):table.delete()).eq('user_id',owner)
-        .eq('id',old.id).eq('content',old.content);
-      query=old.category==null?query.is('category',null):query.eq('category',old.category);
-    }else{
-      query=table.insert({...next,user_id:owner});
-    }
-    const {data,error}=await query.select('id');
     if(!valid())return;
-    if(error)throw error;
-    if(data?.length!==1)return old?'conflict':'error';
-    return next?'saved':'deleted';
+    const {data,error}=await db.rpc('elio_memory_write',{
+      p_action:old?(next?'update':'delete'):'insert',
+      p_id:old?.id??null,p_before:old?.content??null,p_category_before:old?.category??null,
+      p_content:next?.content??null,p_category:next?(next.category||'general'):null
+    });
+    if(!valid())return;
+    if(error||!['duplicate','conflict','saved','deleted'].includes(data))return 'error';
+    return data;
   }catch{return 'error'}
   finally{if(memoryWrite===token)memoryWrite=null}
 }

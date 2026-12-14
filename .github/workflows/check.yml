@@ -24,3 +24,23 @@ jobs:
       - run: node --check builder/run.mjs
       - run: node tests/autonomy.mjs
       - run: node tests/provider-cost.mjs
+  memory-sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test memory writes on disposable PostgreSQL
+        run: |
+          set -eu
+          docker run -d --name memory-test --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16
+          trap 'docker rm -f memory-test' EXIT
+          for i in $(seq 1 60); do
+            if docker exec memory-test pg_isready -U postgres -h 127.0.0.1; then break; fi
+            sleep 1
+          done
+          docker cp tests/memory-write.sql memory-test:/tmp/
+          docker exec memory-test mkdir -p /supabase/release
+          docker cp supabase/release/memory-write.sql memory-test:/supabase/release/
+          docker exec memory-test psql -X -U postgres -v ON_ERROR_STOP=1 -f /tmp/memory-write.sql

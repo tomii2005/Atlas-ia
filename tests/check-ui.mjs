@@ -156,31 +156,28 @@ function memoryHarness(rows=[]){
  const ctx={currentUserId:'owner',currentConversationId:'thread',lang:{value:'cs'},
   document:{createElement:()=>new Field(),createTextNode:text=>({textContent:text})},
   $:get,tr:s=>s,escapeHTML:s=>s,formatDate:s=>s,renderKnowledge(){},confirm:()=>true,
-  db:{from:()=>({
-    where:{},order(){return this},eq(k,v){this.where[k]=v;return this},is(k,v){return this.eq(k,v)},
+  db:{async rpc(name,args){
+    assert.equal(name,'elio_memory_write');
+    assert.equal('user_id' in args,false);
+    if(gate)await gate;
+    if(fail)throw Error('offline');
+    const {p_action:op,p_id:id,p_before:before,p_category_before:cat,p_content:content,p_category:category}=args;
+    const i=rows.findIndex(r=>r.id===id);
+    if(op!=='insert'&&(i<0||rows[i].content!==before||rows[i].category!==cat))return {data:'conflict'};
+    if(op!=='delete'&&rows.some(r=>r.id!==id&&r.content===content))return {data:'duplicate'};
+    writes.push(op);
+    if(op==='delete')rows.splice(i,1);
+    else if(op==='update')Object.assign(rows[i],{content,category});
+    else rows.push({id:'added',content,category,created_at:'2026'});
+    return {data:op==='delete'?'deleted':'saved'};
+  },from:()=>({
+    where:{},select(){return this},order(){return this},eq(k,v){this.where[k]=v;return this},
     limit(n){return {data:rows.slice(0,n)}},
     async range(a,b){
       assert.equal(this.where.user_id,'owner');reads.push(a);
       if(gate)await gate;
       if(fail)throw Error('offline');
       return {data:rows.slice(a,b+1).map(r=>({...r}))};
-    },
-    insert(v){this.op='insert';this.val=v;return this},
-    update(v){this.op='update';this.val=v;return this},
-    delete(){this.op='delete';return this},
-    select(){
-      if(!this.op)return this;
-      writes.push(this.op);
-      if(this.op==='insert'){
-        assert.equal(this.val.user_id,'owner');
-        rows.push({...this.val,id:'added',created_at:'2026'});
-        return {data:[{id:'added'}]};
-      }
-      assert.equal(this.where.user_id,'owner');
-      const i=rows.findIndex(row=>row.id===this.where.id&&row.content===this.where.content&&row.category===this.where.category);
-      if(i<0)return {data:[]};
-      if(this.op==='delete')rows.splice(i,1);else Object.assign(rows[i],this.val);
-      return {data:[{id:this.where.id}]};
     }
   })}};
  const section=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
@@ -205,6 +202,7 @@ const memoryRow=i=>({id:String(i),content:'Úkol '+i,category:'work',created_at:
 }
 {
  const h=memoryHarness(Array.from({length:501},(_,i)=>memoryRow(i)));
+ await h.ctx.loadMemories();
  h.get('memoryText').value='  Úkol   500 '.normalize('NFD');
  await h.save();assert.deepEqual(h.writes,[]);assert.deepEqual(h.reads.slice(0,3),[0,250,500]);
  assert.match(h.get('memory-status').textContent,/Kopie/);
@@ -218,7 +216,7 @@ for(const mode of ['edit','account','offline','normal','category']){
  if(mode==='category')h.get('category').value='plans';
  release();await saving;
  assert.equal(input.value,mode==='normal'?'':mode==='edit'?'Nový obsah':'První obsah');
- assert.equal(h.writes.length,['offline','account'].includes(mode)?0:1);
+ assert.equal(h.writes.length,mode==='offline'?0:1);
 }
 for(const mode of ['privacy','thread','remove','duplicate','double','parallel']){
  const h=memoryHarness(mode==='duplicate'?[memoryRow(1)]:[]);
@@ -229,7 +227,7 @@ for(const mode of ['privacy','thread','remove','duplicate','double','parallel'])
  if(mode==='remove')panel.remove();
  if(mode==='parallel'){h.get('memoryText').value='Úkol 1';await h.save();assert.match(h.get('memory-status').textContent,/Probíhá/)}
  release();await pending;
- assert.equal(h.writes.length,['double','parallel'].includes(mode)?1:0,mode);
+ assert.equal(h.writes.length,mode==='duplicate'?0:1,mode);
  assert.equal(yes.disabled,false);
 }
 for(const action of ['deleteMemory','editMemory','categoryMemory']){
@@ -266,3 +264,11 @@ console.log('Memory, proposals and search regression checks passed');
  assert.deepEqual(writes,[]);
 }
 console.log('Duplicate filter checks passed');
+for(const mode of ['privacy','thread','remove']){
+ const h=memoryHarness(),panel=h.proposal('Testovací návrh');
+ if(mode==='privacy')h.get('privacy-memory').checked=false;
+ if(mode==='thread')h.ctx.currentConversationId='another';
+ if(mode==='remove')panel.remove();
+ await panel.children[5].onclick();
+ assert.deepEqual(h.writes,[]);
+}
