@@ -137,3 +137,138 @@ for(const mode of ['edit','failure','success','switch']){
  assert.match(get('notes-list').textContent,/obnovit/);
 }
 console.log('Notes editor regression checks passed');
+
+// Exercise the actual browser handlers with synthetic rows only.
+function memoryHarness(rows=[]){
+ class Field{
+  constructor(){this.value='';this.children=[];this.isConnected=true;this.dataset={}}
+  setAttribute(name,value){this[name]=value}
+  getAttribute(name){return this[name]}
+  addEventListener(name,fn){this[name]=fn}
+  append(...nodes){this.children.push(...nodes)}
+  replaceChildren(...nodes){this.children=nodes}
+  remove(){this.isConnected=false}
+ }
+ const fields={},get=id=>fields[id]??=new Field();
+ const writes=[],reads=[];
+ let gate,fail=false;
+ get('privacy-memory').checked=true;get('category').value='work';
+ const ctx={currentUserId:'owner',currentConversationId:'thread',lang:{value:'cs'},
+  document:{createElement:()=>new Field(),createTextNode:text=>({textContent:text})},
+  $:get,tr:s=>s,escapeHTML:s=>s,formatDate:s=>s,renderKnowledge(){},confirm:()=>true,
+  db:{async rpc(name,args){
+    assert.equal(name,'elio_memory_write');
+    assert.equal('user_id' in args,false);
+    if(gate)await gate;
+    if(fail)throw Error('offline');
+    const {p_action:op,p_id:id,p_before:before,p_category_before:cat,p_content:content,p_category:category}=args;
+    const i=rows.findIndex(r=>r.id===id);
+    if(op!=='insert'&&(i<0||rows[i].content!==before||rows[i].category!==cat))return {data:'conflict'};
+    if(op!=='delete'&&rows.some(r=>r.id!==id&&r.content===content))return {data:'duplicate'};
+    writes.push(op);
+    if(op==='delete')rows.splice(i,1);
+    else if(op==='update')Object.assign(rows[i],{content,category});
+    else rows.push({id:'added',content,category,created_at:'2026'});
+    return {data:op==='delete'?'deleted':'saved'};
+  },from:()=>({
+    where:{},select(){return this},order(){return this},eq(k,v){this.where[k]=v;return this},
+    limit(n){return {data:rows.slice(0,n)}},
+    async range(a,b){
+      assert.equal(this.where.user_id,'owner');reads.push(a);
+      if(gate)await gate;
+      if(fail)throw Error('offline');
+      return {data:rows.slice(a,b+1).map(r=>({...r}))};
+    }
+  })}};
+ const section=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
+ runInNewContext(section('let brainRows=', '// POZNÁMKY')+section('function showMemoryProposal(', 'function renderAnswer(')+
+   section('function filterNotes()', "$('note-search').oninput")+html.match(/function foldSearch[^\n]+/)[0],ctx);
+ return {get,ctx,rows,writes,reads,save:get('saveBtn').click,
+  pause(){let release;gate=new Promise(done=>release=done);return release},
+  offline(){fail=true},proposal(text){ctx.showMemoryProposal(text);return get('chat-messages').children.at(-1)}};
+}
+const memoryRow=i=>({id:String(i),content:'Úkol '+i,category:'work',created_at:'2026'});
+{
+ const {ctx,get}=memoryHarness();
+ for(const q of ['kolin rozpocet','ROZPOČET   Kolín','KoLÍN\nrozpocet','kolin kolin rozpocet']){
+  assert.ok(ctx.searchMatcher(q)('Rozpočet stavby v Kolíně'));
+  assert.ok(!ctx.searchMatcher(q)('Rozpočet stavby'));
+ }
+ const note={querySelector:s=>({textContent:s==='strong'?'Kolín':'Rozpočet projektu'})};
+ get('notes-list').querySelectorAll=()=>[note];
+ get('note-search').value='rozpocet kolin';ctx.filterNotes();assert.equal(note.hidden,false);
+ get('note-search').value='smazat';ctx.filterNotes();assert.equal(note.hidden,true);
+ assert.equal(get('note-match-count').textContent,'0 / 1');
+}
+{
+ const h=memoryHarness(Array.from({length:501},(_,i)=>memoryRow(i)));
+ await h.ctx.loadMemories();
+ h.get('memoryText').value='  Úkol   500 '.normalize('NFD');
+ await h.save();assert.deepEqual(h.writes,[]);assert.deepEqual(h.reads.slice(0,3),[0,250,500]);
+ assert.match(h.get('memory-status').textContent,/Kopie/);
+}
+for(const mode of ['edit','account','offline','normal','category']){
+ const h=memoryHarness(),release=h.pause(),input=h.get('memoryText');
+ input.value='První obsah';const saving=h.save();await h.save();
+ if(mode==='edit')input.value='Nový obsah';
+ if(mode==='account')h.ctx.currentUserId='other';
+ if(mode==='offline')h.offline();
+ if(mode==='category')h.get('category').value='plans';
+ release();await saving;
+ assert.equal(input.value,mode==='normal'?'':mode==='edit'?'Nový obsah':'První obsah');
+ assert.equal(h.writes.length,mode==='offline'?0:1);
+}
+for(const mode of ['privacy','thread','remove','duplicate','double','parallel']){
+ const h=memoryHarness(mode==='duplicate'?[memoryRow(1)]:[]);
+ const panel=h.proposal('Úkol 1'),yes=panel.children[5],release=h.pause();
+ const pending=yes.onclick();await yes.onclick();
+ if(mode==='privacy')h.get('privacy-memory').checked=false;
+ if(mode==='thread')h.ctx.currentConversationId='another';
+ if(mode==='remove')panel.remove();
+ if(mode==='parallel'){h.get('memoryText').value='Úkol 1';await h.save();assert.match(h.get('memory-status').textContent,/Probíhá/)}
+ release();await pending;
+ assert.equal(h.writes.length,mode==='duplicate'?0:1,mode);
+ assert.equal(yes.disabled,false);
+}
+for(const action of ['deleteMemory','editMemory','categoryMemory']){
+ for(const stale of [false,true]){
+  const h=memoryHarness([memoryRow(2)]);
+  await h.ctx.loadMemories();
+  h.ctx.prompt=()=>action==='categoryMemory'?'plans':'Změněná vzpomínka';
+  if(stale)h.rows[0].category='personal';
+  await h.get('memories').click({target:{dataset:{[action]:'2'}}});
+  if(stale){
+   assert.equal(h.rows[0].category,'personal');assert.equal(h.rows[0].content,'Úkol 2');
+   assert.match(h.get('memory-status').textContent,/změnila/);
+  }else if(action==='deleteMemory')assert.equal(h.rows.length,0);
+  else if(action==='editMemory')assert.equal(h.rows[0].content,'Změněná vzpomínka');
+  else assert.equal(h.rows[0].category,'plans');
+ }
+}
+console.log('Memory, proposals and search regression checks passed');
+{
+ const rows=[memoryRow(0),{...memoryRow(1),content:'Úkol   0',category:'plans'},
+   {...memoryRow(2),content:'Ukol 0'},memoryRow(3)];
+ const {get,ctx,writes}=memoryHarness(rows);
+ await ctx.loadMemories();
+ const toggle=get('brain-duplicates');
+ toggle.onclick();
+ assert.equal(toggle.getAttribute('aria-pressed'),'true');
+ assert.match(get('brain-summary').textContent,/2 \/ 4/);
+ assert.match(get('memories').innerHTML,/2× v paměti/);
+ assert.doesNotMatch(get('memories').innerHTML,/Ukol 0/);
+ get('brain-filter').value='plans';ctx.renderBrain();
+ assert.match(get('brain-summary').textContent,/1 \/ 4/);
+ get('brain-filter').value='';get('memory-search').value='0 ukol';toggle.onclick();
+ assert.match(get('brain-summary').textContent,/3 \/ 4/);
+ assert.deepEqual(writes,[]);
+}
+console.log('Duplicate filter checks passed');
+for(const mode of ['privacy','thread','remove']){
+ const h=memoryHarness(),panel=h.proposal('Testovací návrh');
+ if(mode==='privacy')h.get('privacy-memory').checked=false;
+ if(mode==='thread')h.ctx.currentConversationId='another';
+ if(mode==='remove')panel.remove();
+ await panel.children[5].onclick();
+ assert.deepEqual(h.writes,[]);
+}

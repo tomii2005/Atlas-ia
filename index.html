@@ -229,7 +229,7 @@
 
       <div class="panel">
         <h2>Uložené poznámky</h2><input id="note-search" placeholder="Hledat poznámky"><button id="note-refresh" class="secondary">Obnovit poznámky</button>
-        <div id="notes-list">Načítám...</div>
+        <div id="note-match-count" class="muted" role="status"></div><div id="notes-list">Načítám...</div>
       </div>
 
     </section>
@@ -256,13 +256,14 @@
           <option value="plans">Plány</option>
         </select>
 
+        <div id="memory-status" class="muted" role="status"></div>
         <button class="primary" id="saveBtn">
           Uložit do paměti
         </button>
       </div>
 
       <div class="panel">
-        <h2>Second Brain</h2><button id="brain-reset" class="secondary">Reset filtrů paměti</button><div id="brain-summary" class="muted"></div><button id="brain-refresh" class="secondary">Obnovit paměť</button><button id="brain-export" class="secondary">Export paměti</button><select id="brain-filter"><option value="">Všechny kategorie</option><option value="general">Obecné</option><option value="work">Práce</option><option value="personal">Osobní</option><option value="plans">Plány</option></select><select id="brain-sort"><option value="new">Nejnovější</option><option value="old">Nejstarší</option></select><input id="memory-search" placeholder="Hledat v paměti">
+        <h2>Second Brain</h2><button id="brain-reset" class="secondary">Reset filtrů paměti</button><div id="brain-summary" class="muted"></div><button id="brain-refresh" class="secondary">Obnovit paměť</button><button id="brain-export" class="secondary">Export paměti</button><select id="brain-filter"><option value="">Všechny kategorie</option><option value="general">Obecné</option><option value="work">Práce</option><option value="personal">Osobní</option><option value="plans">Plány</option></select><select id="brain-sort"><option value="new">Nejnovější</option><option value="old">Nejstarší</option></select><button type="button" class="secondary" aria-pressed="false" id="brain-duplicates">Pouze duplicity</button><input id="memory-search" placeholder="Hledat v paměti">
         <details id="knowledge-panel" class="panel"><summary>Mapa souvislostí</summary><p class="muted">Podobnost slov, nikoli potvrzené vztahy.</p><select id="knowledge-source"></select><div id="knowledge-links"></div></details><div id="memories">Načítám...</div>
       </div>
 
@@ -577,36 +578,90 @@ document.querySelectorAll('[data-view]').forEach(button=>{
 
 // PAMĚŤ
 
-let brainRows=[],brainOwner=null,brainRequest=0;
-async function loadMemories(){
-  if(!currentUserId) return;
-
-  const owner=currentUserId,request=++brainRequest;
-  $('memories').textContent = 'Načítám...';
-
-  const {data,error} = await db
-    .from('memories')
-    .select('id,content,category,created_at')
-    .eq('user_id',currentUserId)
-    .order('created_at',{ascending:false});
-
-  if(owner!==currentUserId||request!==brainRequest)return;
-  if(error){brainRows=[];brainOwner=null;$('knowledge-source').replaceChildren();$('knowledge-links').replaceChildren();$('brain-summary').textContent='';$('memories').textContent=tr('Chyba načítání paměti.');return;}
-  brainRows=data||[];brainOwner=owner;renderBrain();
+let brainRows=[],brainOwner=null,brainRequest=0,memorySession=0,memoryWrite=null;
+function memoryCopy(cs,en){return lang.value==='en'?en:cs}
+function memoryStatus(message){$('memory-status').textContent=message}
+function memoryKey(text){return String(text??'').normalize('NFC').trim().replace(/\s+/gu,' ')}
+function memoryScope(){
+  const owner=currentUserId,session=memorySession;
+  return ()=>!!owner&&owner===currentUserId&&session===memorySession;
 }
+async function memoryRows(owner,valid){
+  // Use stable pages so entries past the first API page are searchable too.
+  const rows=new Map();
+  for(let offset=0;valid();offset+=250){
+    const {data,error}=await db.from('memories').select('id,content,category,created_at')
+      .eq('user_id',owner).order('created_at',{ascending:false}).order('id')
+      .range(offset,offset+249);
+    if(!valid())return [];
+    if(error||!Array.isArray(data))throw Error('read');
+    for(const row of data)rows.set(row.id,row);
+    if(data.length<250)return [...rows.values()];
+  }
+  return [];
+}
+async function loadMemories(){
+  if(!currentUserId)return;
+  const owner=currentUserId,request=++brainRequest;
+  const valid=()=>owner===currentUserId&&request===brainRequest;
+  $('memories').textContent=memoryCopy('Načítám…','Loading…');
+  try{
+    const rows=await memoryRows(owner,valid);
+    if(!valid())return;
+    brainRows=rows;brainOwner=owner;renderBrain();
+  }catch{
+    if(!valid())return;
+    brainRows=[];brainOwner=null;
+    $('knowledge-source').replaceChildren();$('knowledge-links').replaceChildren();
+    $('brain-summary').textContent='';
+    $('memories').textContent=tr('Chyba načítání paměti.');
+  }
+}
+function searchMatcher(query){
+  const words=[...new Set(foldSearch(query).split(/\s+/).filter(Boolean))];
+  return value=>{
+    const normalized=foldSearch(value);
+    return words.every(word=>normalized.includes(word));
+  };
+}
+function duplicateFilter(active){
+  const button=$('brain-duplicates');
+  button.setAttribute('aria-pressed',String(active));
+  button.textContent=active?memoryCopy('Zobrazit i jedinečné','Include unique entries'):memoryCopy('Pouze duplicity','Duplicates only');
+}
+$('brain-duplicates').onclick=()=>{
+  duplicateFilter($('brain-duplicates').getAttribute('aria-pressed')!=='true');
+  renderBrain();
+};
 function renderBrain(){
   if(!currentUserId||brainOwner!==currentUserId)return;
   const category=$('brain-filter').value;
-  const query=$('memory-search').value.trim().toLocaleLowerCase();
-  const data=brainRows.filter(x=>(!category||(x.category||'general')===category)&&(!query||foldSearch(x.content).includes(foldSearch(query)))).sort((a,b)=>$('brain-sort').value==='old'?a.created_at.localeCompare(b.created_at):b.created_at.localeCompare(a.created_at));
-  $('brain-summary').textContent=(lang.value==='en'?'Loaded memories: ':'Načtené vzpomínky: ')+brainRows.length+' · '+(lang.value==='en'?'Visible: ':'Zobrazené: ')+data.length;
+  const matches=searchMatcher($('memory-search').value);
+  const onlyDuplicates=$('brain-duplicates').getAttribute('aria-pressed')==='true';
+  duplicateFilter(onlyDuplicates);
+  const counts=new Map();
+  for(const item of brainRows){
+    const key=memoryKey(item.content);
+    counts.set(key,(counts.get(key)||0)+1);
+  }
+  const copies=item=>counts.get(memoryKey(item.content));
+  const oldest=$('brain-sort').value==='old';
+  const data=brainRows.filter(item=>
+    (!category||(item.category||'general')===category)&&matches(item.content)&&
+    (!onlyDuplicates||copies(item)>1)
+  ).sort((a,b)=>oldest?a.created_at.localeCompare(b.created_at):b.created_at.localeCompare(a.created_at));
+  const groups=[...counts.values()].filter(n=>n>1).length;
+  $('brain-summary').textContent=memoryCopy('Zobrazeno ','Showing ')+data.length+' / '+brainRows.length+
+    memoryCopy(' · Skupiny duplicit celkem: ',' · Duplicate groups in total: ')+groups;
   renderKnowledge();
-  if(!data.length){$('memories').textContent=tr('Zatím tu nic není.');return;}
+  if(onlyDuplicates&&!groups){$('memories').textContent=memoryCopy('V paměti nejsou duplicity.','No duplicate memories.');return}
+  if(!data.length){$('memories').textContent=brainRows.length?memoryCopy('Nic neodpovídá filtrům. Zkus reset filtrů.','No matches. Try resetting filters.'):tr('Zatím tu nic není.');return;}
   $('memories').innerHTML = data.map(item=>`
     <div class="item">
       <div>${escapeHTML(item.content)}</div>
       <small>
         ${escapeHTML(item.category || 'general')}
+        ${copies(item)>1?' · '+copies(item)+memoryCopy('× v paměti','× in memory'):''}
         · ${escapeHTML(formatDate(item.created_at))}
       </small>
       <div class="item-actions"><button class="secondary" data-edit-memory="${escapeHTML(item.id)}">${escapeHTML(tr("Upravit"))}</button><button class="secondary" data-category-memory="${escapeHTML(item.id)}">${escapeHTML(tr("Změnit kategorii"))}</button>
@@ -618,60 +673,75 @@ function renderBrain(){
   `).join('');
 }
 
-$('saveBtn').addEventListener('click',async()=>{
-  const content = $('memoryText').value.trim();
-
-  if(!content){
-    setStatus('Nejdřív napiš informaci.');
-    return;
-  }
-
-  if(!currentUserId) return;
-
-  $('saveBtn').disabled = true;
-
+// One write at a time across the editor and chat. Recheck context after each read.
+async function writeMemory(valid,old,next){
+  if(!valid())return;
+  if(memoryWrite)return 'busy';
+  const token={};
+  memoryWrite=token;
   try{
-    const {error} = await db.from('memories').insert({
-      content,
-      category:$('category').value,
-      user_id:currentUserId
+    // Check the currently visible snapshot first, then verify under a database lock.
+    if(next&&brainOwner===currentUserId&&(!old||next.content!==old.content)){
+      const key=memoryKey(next.content);
+      if(brainRows.some(row=>row.id!==old?.id&&memoryKey(row.content)===key))return 'duplicate';
+    }
+    if(!valid())return;
+    const {data,error}=await db.rpc('elio_memory_write',{
+      p_action:old?(next?'update':'delete'):'insert',
+      p_id:old?.id??null,p_before:old?.content??null,p_category_before:old?.category??null,
+      p_content:next?.content??null,p_category:next?(next.category||'general'):null
     });
-
-    if(error) throw error;
-
-    $('memoryText').value = '';
-    setStatus('Informace uložena do paměti.');
-    await loadMemories();
-
-  }catch(error){
-    setStatus('Chyba ukládání: '+error.message);
-  }finally{
-    $('saveBtn').disabled = false;
-  }
+    if(!valid())return;
+    if(error||!['duplicate','conflict','saved','deleted'].includes(data))return 'error';
+    return data;
+  }catch{return 'error'}
+  finally{if(memoryWrite===token)memoryWrite=null}
+}
+function memoryFeedback(result){
+  return ({
+    busy:memoryCopy('Probíhá jiné ukládání. Zkus to za chvíli.','Another change is in progress. Try again shortly.'),
+    duplicate:memoryCopy('Stejná informace už v paměti je. Kopie nevznikla.','Already in memory. No copy created.'),
+    saved:memoryCopy('Informace uložena do paměti.','Memory saved.'),
+    deleted:memoryCopy('Vzpomínka smazána.','Memory deleted.'),
+    conflict:memoryCopy('Vzpomínka se mezitím změnila. Zkontroluj aktuální obsah.','Memory changed. Review the current version.'),
+    error:memoryCopy('Změnu se nepodařilo potvrdit. Obnov paměť před dalším pokusem.','Change not confirmed. Refresh memory before retrying.')
+  })[result];
+}
+$('saveBtn').addEventListener('click',async()=>{
+  const input=$('memoryText'),button=$('saveBtn'),category=$('category').value;
+  const draft=input.value,content=draft.trim(),valid=memoryScope();
+  if(!valid()||button.disabled)return;
+  if(!content){memoryStatus(memoryCopy('Nejdřív napiš informaci.','Enter a memory first.'));return}
+  button.disabled=true;
+  try{
+    const result=await writeMemory(valid,null,{content,category});
+    if(!valid())return;
+    if(result==='saved'&&input.value===draft&&$('category').value===category)input.value='';
+    memoryStatus(memoryFeedback(result));
+    if(['saved','duplicate'].includes(result))void loadMemories();
+  }finally{if(valid())button.disabled=false}
 });
-
 $('memories').addEventListener('click',async event=>{
-  const catId=event.target.dataset.categoryMemory;if(catId&&currentUserId){const owner=currentUserId;const value=prompt('general / work / personal / plans');if(['general','work','personal','plans'].includes(value)&&owner===currentUserId){const {error}=await db.from('memories').update({category:value}).eq('id',catId).eq('user_id',owner);if(owner===currentUserId){if(error)setStatus(tr('Uložení selhalo'));else await loadMemories();}}return;}
-  const edit=event.target.dataset.editMemory;
-  if(edit&&currentUserId){const owner=currentUserId;const {data,error}=await db.from('memories').select('content').eq('id',edit).eq('user_id',owner).single();if(error||currentUserId!==owner)return;const value=prompt(tr('Upravit vzpomínku'),data.content);if(value?.trim()&&currentUserId===owner){const {error:e}=await db.from('memories').update({content:value.trim()}).eq('id',edit).eq('user_id',owner);if(e)setStatus(tr('Uložení selhalo'));else await loadMemories();}return;}
-  const id = event.target.dataset.deleteMemory;
-  if(!id) return;
-
-  if(!confirm(tr('Opravdu smazat tuto vzpomínku?'))) return;
-
-  const {error} = await db
-    .from('memories')
-    .delete()
-    .eq('id',id)
-    .eq('user_id',currentUserId);
-
-  if(error){
-    setStatus('Chyba mazání: '+error.message);
-    return;
-  }
-
-  await loadMemories();
-  setStatus('Vzpomínka smazána.');
+  const {categoryMemory,editMemory,deleteMemory}=event.target.dataset;
+  const id=categoryMemory||editMemory||deleteMemory;
+  const valid=memoryScope();
+  if(!id||!valid()||brainOwner!==currentUserId)return;
+  const old=brainRows.find(row=>row.id===id);
+  if(!old)return;
+  let next=null;
+  if(categoryMemory){
+    const category=prompt('general / work / personal / plans',old.category||'general');
+    if(!['general','work','personal','plans'].includes(category)||category===old.category)return;
+    next={category,content:old.content};
+  }else if(editMemory){
+    const content=prompt(tr('Upravit vzpomínku'),old.content)?.trim();
+    if(!content||content===old.content)return;
+    next={content,category:old.category};
+  }else if(!confirm(tr('Opravdu smazat tuto vzpomínku?')))return;
+  const result=await writeMemory(valid,old,next);
+  if(!valid())return;
+  memoryStatus(memoryFeedback(result));
+  if(result!=='busy')void loadMemories();
 });
 
 // POZNÁMKY
@@ -713,6 +783,7 @@ async function loadNotes(){
   if(!currentUserId) return;
   const owner=currentUserId,request=++notesRequest;
 
+  $('note-match-count').textContent='';
   $('notes-list').textContent = 'Načítám...';
 
   let data;
@@ -1052,7 +1123,8 @@ function showPlanTasks(content,parent){const owner=currentUserId,conversation=cu
 function showTaskProposal(title){const owner=currentUserId,conversation=currentConversationId;const panel=document.createElement('div');panel.className='item';const label=document.createElement('div');label.textContent=(lang.value==='en'?'Create task? ':'Vytvořit úkol? ')+title;const yes=document.createElement('button');yes.textContent=lang.value==='en'?'Add task':'Přidat úkol';const no=document.createElement('button');no.textContent=lang.value==='en'?'Dismiss':'Odmítnout';no.onclick=()=>panel.remove();yes.onclick=async()=>{if(!owner||owner!==currentUserId||conversation!==currentConversationId)return;yes.disabled=true;const {error}=await db.from('tasks').insert({title,user_id:owner});if(error){label.textContent=tr('Uložení selhalo');yes.disabled=false;return;}panel.remove();await refreshTasks();};panel.append(label,yes,no);$('chat-messages').append(panel);}
 function showMemoryProposal(content){
  const owner=currentUserId,conversation=currentConversationId;
- const valid=()=>owner&&owner===currentUserId&&conversation===currentConversationId&&$('privacy-memory').checked;
+ const sameAccount=memoryScope();
+ const valid=()=>sameAccount()&&conversation===currentConversationId&&panel.isConnected&&$('privacy-memory').checked;
  const panel=document.createElement('div');panel.className='item';
  const label=document.createElement('div');label.textContent=lang.value==='en'?'Review memory proposal':'Zkontroluj návrh vzpomínky';
  const edit=document.createElement('textarea');edit.maxLength=1000;edit.value=content;
@@ -1063,7 +1135,33 @@ function showMemoryProposal(content){
  const no=document.createElement('button');no.className='secondary';no.textContent=lang.value==='en'?'Dismiss':'Odmítnout';no.onclick=()=>panel.remove();
  const candidates=new Map();
  target.onchange=()=>{const old=candidates.get(target.value);previous.textContent=old?(lang.value==='en'?'Previous: ':'Původní: ')+old.content:'';if(old)category.value=old.category||'general';};
- yes.onclick=async()=>{if(!valid())return;const value=edit.value.trim();if(value.length<3||value.length>1000)return;const old=candidates.get(target.value);if(old&&!confirm(lang.value==='en'?'Replace selected memory?':'Nahradit vybranou vzpomínku?'))return;yes.disabled=true;no.disabled=true;try{if(old){const {data,error}=await db.from('memories').update({content:value,category:category.value}).eq('id',old.id).eq('user_id',owner).eq('content',old.content).select('id');if(error||!data?.length)throw Error('Memory changed');}else{const {data,error}=await db.from('memories').select('id').eq('user_id',owner).eq('content',value).limit(1);if(error)throw error;if(!valid())return;if(!data.length){const {error:e}=await db.from('memories').insert({content:value,category:category.value,user_id:owner});if(e)throw e;}}if(!valid())return;panel.replaceChildren(document.createTextNode(lang.value==='en'?'Memory saved':'Vzpomínka uložena'));await loadMemories();}catch{label.textContent=lang.value==='en'?'Save failed or memory changed':'Uložení selhalo nebo se vzpomínka změnila';yes.disabled=false;no.disabled=false;}};
+ yes.onclick=async()=>{
+   if(!valid()||yes.disabled)return;
+   const value=edit.value.trim();
+   if(value.length<3||value.length>1000){
+     label.textContent=memoryCopy('Zadej 3 až 1 000 znaků.','Enter 3 to 1,000 characters.');return;
+   }
+   const old=candidates.get(target.value);
+   if(old&&!confirm(memoryCopy('Nahradit vybranou vzpomínku?','Replace selected memory?')))return;
+   const controls=[edit,category,target,yes,no];
+   for(const el of controls)el.disabled=true;
+   try{
+     const result=await writeMemory(valid,old,{content:value,category:category.value});
+     if(!valid())return;
+     if(result==='saved'){
+       panel.replaceChildren(document.createTextNode(memoryFeedback(result)));
+       void loadMemories();
+     }else{
+       label.textContent=memoryFeedback(result);
+       if(result==='conflict'){
+         candidates.delete(old.id);
+         target.selectedOptions[0]?.remove();
+         target.value='';target.onchange();
+         void loadMemories();
+       }
+     }
+   }finally{for(const el of controls)el.disabled=false}
+ };
  panel.append(label,edit,category,target,previous,yes,no);$('chat-messages').append(panel);
  (async()=>{try{const {data,error}=await db.from('memories').select('id,content,category').eq('user_id',owner).order('created_at',{ascending:false}).limit(150);if(error||!valid()||!panel.isConnected)return;const words=new Set(foldSearch(content).match(/[a-z0-9]{3,}/g)||[]);const rows=(data||[]).map(x=>({x,score:[...new Set(foldSearch(x.content).match(/[a-z0-9]{3,}/g)||[])].filter(w=>words.has(w)).length})).sort((a,b)=>b.score-a.score).slice(0,20);for(const {x} of rows){candidates.set(x.id,x);const o=document.createElement('option');o.value=x.id;o.textContent=(lang.value==='en'?'Replace: ':'Nahradit: ')+x.content.slice(0,100);target.append(o);}}catch{}})();
  $('chat-messages').scrollTop=$('chat-messages').scrollHeight;
@@ -1265,7 +1363,8 @@ async function loadArchive(){
   let matched=new Set();
   if(search.length>=2){const {data:matches,error:searchError}=await db.from('messages').select('conversation_id').eq('user_id',owner).ilike('content','%'+search.replace(/[%_]/g,' ')+'%').limit(500);if(!searchError)matched=new Set((matches||[]).map(m=>m.conversation_id));}
   if(request!==archiveRequest||owner!==currentUserId)return;
-  const filtered=data.filter(item=>foldSearch(item.title||'Nový rozhovor').includes(foldSearch(search))||matched.has(item.id));
+  const matchesTitle=searchMatcher(search);
+  const filtered=data.filter(item=>matchesTitle(item.title||'Nový rozhovor')||matched.has(item.id));
 
   $('archive-count').textContent=filtered.length+' / '+data.length;
   if(!filtered.length){
@@ -2102,11 +2201,13 @@ function showLoggedOut(){
   stopVoiceLoop();voiceSpeaking=false;window.speechSynthesis?.cancel();$('voice-handsfree').checked=false;
   currentUserId = null;$('automation-list').replaceChildren();$('automation-panel').open=false;
   voiceEpoch++;voiceRate=1;voiceEnabled=true;updateVoiceButtons();$('voice-choice').value='';$('voice-volume').value='1';$('voice-pitch').value='1';$('voice-rate').value='1';
-  notesRequest++;finishNoteWrite(noteWrite);resetNoteEditor();$('studio-lines').textContent='';$('task-order').value='due';$('brain-filter').value='';$('brain-sort').value='new';$('prompt-search').value='';$('prompt-library').open=false;$('prompt-results').replaceChildren();$('note-search').value='';$('chat-count').textContent='';$('studio-count').textContent='';$('task-search').value='';
+  notesRequest++;$('note-match-count').textContent='';finishNoteWrite(noteWrite);resetNoteEditor();$('studio-lines').textContent='';$('task-order').value='due';$('brain-filter').value='';$('brain-sort').value='new';$('prompt-search').value='';$('prompt-library').open=false;$('prompt-results').replaceChildren();$('note-search').value='';$('chat-count').textContent='';$('studio-count').textContent='';$('task-search').value='';
   $('chat-input').value='';$('voice-input').value='';$('usage-summary').textContent='';$('memory-search').value='';
   $('studio-title').value='';$('studio-text').value='';$('studio-file').value='';refreshFileLabels();$('studio-status').textContent='';
   $('chat-attachment').value='';updateAttachmentInfo();archiveRequest++;clearTimeout(archiveTimer);$('archive-search').value='';$('archive-count').textContent='';
-  brainRows=[];brainOwner=null;brainRequest++;$('brain-summary').textContent='';
+  memorySession++;memoryWrite=null;$('saveBtn').disabled=false;memoryStatus('');
+  $('category').value='general';$('knowledge-source').replaceChildren();$('knowledge-links').replaceChildren();
+  brainRows=[];brainOwner=null;brainRequest++;duplicateFilter(false);$('brain-summary').textContent='';
   $('project-overview').replaceChildren();$('project-filter').replaceChildren(new Option(tr('Všechny projekty'),''));
   calendarSelected='';$('calendar-grid').replaceChildren();$('calendar-detail').replaceChildren();
   taskRequest++;taskCache=[];taskOwner=null;$('task-list').replaceChildren();$('notes-list').replaceChildren();$('memories').replaceChildren();$('archive-list').replaceChildren();$('note-title').value='';$('note-content').value='';$('memoryText').value='';$('task-title').value='';$('task-project').value='';$('task-due').value='';
@@ -2504,7 +2605,17 @@ for(const [a,b] of [['Projektové centrum','Project center'],['Všechny projekty
 $('task-search').oninput=renderTasks;$('task-refresh').onclick=refreshTasks;
 $('task-export-ics').onclick=()=>{if(!currentUserId)return;const esc=v=>String(v||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/[,;]/g,m=>'\\'+m);const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//ELIO//Tasks//EN'];for(const t of readTasks().filter(t=>t.due&&!t.done)){lines.push('BEGIN:VEVENT','UID:'+t.id+'@elio','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+t.due.replace(/-/g,''),'SUMMARY:'+esc(t.title),'DESCRIPTION:'+esc(t.project),'END:VEVENT');}lines.push('END:VCALENDAR');const url=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/calendar;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='elio-tasks.ics';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 for(const [a,b] of [['Hledat úkoly','Search tasks'],['Obnovit úkoly','Refresh tasks'],['Export kalendáře (.ics)','Export calendar (.ics)'],['Název úkolu','Task title'],['Projekt','Project'],['Termín (RRRR-MM-DD)','Deadline (YYYY-MM-DD)'],['Smazat úkol?','Delete task?']]){translations.set(a,b);reverseTranslations.set(b,a);}
-function filterNotes(){const q=$('note-search').value.trim().toLocaleLowerCase();for(const e of $('notes-list').querySelectorAll('.item'))e.hidden=!foldSearch(e.textContent).includes(foldSearch(q));}
+function filterNotes(){
+  const matches=searchMatcher($('note-search').value);
+  let count=0;
+  const items=$('notes-list').querySelectorAll('.item');
+  for(const item of items){
+    const text=[item.querySelector('strong'),item.querySelector('div')].map(el=>el?.textContent||'').join(' ');
+    item.hidden=!matches(text);
+    if(!item.hidden)count++;
+  }
+  $('note-match-count').textContent=items.length?count+' / '+items.length:'';
+}
 $('note-search').oninput=filterNotes;$('note-refresh').onclick=loadNotes;
 let metricsModule;
 function countLabel(value,limit,mode){
@@ -2535,7 +2646,7 @@ for(const [a,b] of [['Zrušit filtr projektu','Clear project filter'],['Zobrazit
 function foldSearch(v){return String(v??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase();}
 $('task-order').onchange=renderTasks;
 $('task-reset').onclick=()=>{$('task-search').value='';$('project-filter').value='';$('task-filter').value='all';$('task-order').value='due';renderTasks();};
-$('brain-reset').onclick=()=>{$('memory-search').value='';$('brain-filter').value='';$('brain-sort').value='new';renderBrain();};
+$('brain-reset').onclick=()=>{duplicateFilter(false);$('memory-search').value='';$('brain-filter').value='';$('brain-sort').value='new';renderBrain();};
 $('studio-select-all').onclick=()=>{$('studio-text').focus();$('studio-text').select();};
 $('studio-normalize').onclick=()=>{$('studio-text').value=$('studio-text').value.replace(/\r\n?/g,'\n');updateStudioCount();};
 for(const [a,b] of [['Podle termínu','By due date'],['Podle názvu','By title'],['Podle projektu','By project'],['Reset filtrů úkolů','Reset task filters'],['Reset filtrů paměti','Reset memory filters'],['Vybrat celý dokument','Select entire document'],['Sjednotit konce řádků','Normalize line endings'],['řádků','lines']]){translations.set(a,b);reverseTranslations.set(b,a);}
