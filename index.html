@@ -27,6 +27,8 @@
 #compare-dialog article{border:1px solid #2b456b;border-radius:14px;padding:16px;min-width:0;background:#112039;overflow-wrap:anywhere;line-height:1.55}
 #compare-dialog article+article{border-color:#594284}
 #compare-dialog article div{margin:12px 0;white-space:pre-wrap}
+#compare-vote button{margin:0 6px 6px 0}
+#compare-dialog #compare-reset{font-size:13px;margin:6px 0;background:transparent;color:#bfd6f1;text-decoration:underline}
 </style><style id="release-style"></style>
 <link rel="stylesheet" href="/Atlas-ia/css/owner.css">
 </head>
@@ -398,6 +400,8 @@
   <button class="primary" id="compare-run"></button>
   <p id="compare-status" role="status"></p>
   <div class="compare-grid" id="compare-results"></div>
+  <div id="compare-vote"></div>
+  <button type="button" id="compare-reset"></button>
 </dialog>
 <aside id="startup-retry" role="status" hidden style="margin:15vh auto;padding:24px;max-width:400px;text-align:center">
 <p id="startup-message"></p><button id="startup-reload"></button>
@@ -827,10 +831,60 @@ $('notes-list').addEventListener('click',async event=>{
 // Independent comparisons never invoke the chat composer or execute a command.
 const comparison=$('compare-dialog');
 let comparisonEpoch=0;
+const ratingTasks=['short','code','analysis','text'];
+function ratingKey(owner){return 'elio-pref:'+owner+':model-votes-v1'}
+function readVotes(owner){
+  const votes={};
+  if(!owner)return votes;
+  try{
+    const raw=JSON.parse(localStorage.getItem(ratingKey(owner))||'{}');
+    for(const task of ratingTasks)if(Array.isArray(raw?.[task])){
+      votes[task]=raw[task].slice(-20).filter(pair=>Array.isArray(pair)&&pair.length===2&&pair[0]!==pair[1]&&
+        pair.every(m=>typeof m==='string'&&/^[a-zA-Z0-9._-]{1,100}$/.test(m)));
+    }
+  }catch{}
+  return votes;
+}
+function ratingScores(owner){
+  const scores=Object.create(null);
+  for(const [task,votes] of Object.entries(readVotes(owner))){
+    const totals=scores[task]=Object.create(null);
+    for(const [win,lose] of votes){
+      totals[win]=(totals[win]||0)+1;
+      totals[lose]=(totals[lose]||0)-1;
+    }
+  }
+  return scores;
+}
+function comparisonVoting(data,owner,live,en,status){
+  const panel=$('compare-vote');
+  panel.replaceChildren();
+  if(!ratingTasks.includes(data.task)||data.answers.some(a=>a.state!=='ok'||!a.text)||
+    data.answers[0].model===data.answers[1].model)return;
+  const note=document.createElement('p');
+  note.textContent=en?'Which answer helped more? Your last 20 votes per task on this device guide model selection. Only scores are sent.':'Která odpověď pomohla víc? Výběr modelu ovlivní posledních 20 hodnocení pro tento typ úlohy na tomto zařízení. Na server se z hodnocení odešle jen skóre.';
+  panel.append(note);
+  let voted=false;
+  data.answers.forEach((a,i)=>{
+    const vote=document.createElement('button');vote.className='secondary';
+    vote.textContent=(en?'Prefer ':'Upřednostnit ')+modelLabel(a.model);
+    vote.onclick=()=>{
+      if(voted||!live())return;
+      const votes=readVotes(owner);
+      votes[data.task]=[...(votes[data.task]||[]),[a.model,data.answers[1-i].model]].slice(-20);
+      try{localStorage.setItem(ratingKey(owner),JSON.stringify(votes))}
+      catch{status.textContent=en?'Could not save your vote.':'Hodnocení se nepodařilo uložit.';return}
+      voted=true;panel.replaceChildren();
+      status.textContent=(en?'Preference saved for ':'Hodnocení uloženo pro ')+modelLabel(a.model)+'.';
+    };
+    panel.append(vote);
+  });
+}
+
 function closeComparison(){
   comparisonEpoch++;
   if(comparison.open)comparison.close();
-  $('compare-results').replaceChildren();
+  $('compare-results').replaceChildren();$('compare-vote').replaceChildren();
   $('compare-question').value='';
   $('compare-status').textContent='';
 }
@@ -856,15 +910,21 @@ function configureComparison(info){
     }
     left.onchange=()=>{
       right.disabled=!left.value;
-      for(const option of right.options)option.disabled=!!left.value&&option.value===left.value;
+      for(const option of right.options)option.disabled=!!left.value&&(!option.value||option.value===left.value);
       if(!left.value)right.value='';
       else if(!right.value||right.value===left.value)right.value=info.models.find(m=>m!==left.value);
     };
-    left.onchange();
     const question=$('compare-question');
     question.value=$('chat-input').value;
     question.placeholder=en?'Ask both models…':'Na co se chceš obou modelů zeptat?';
     question.setAttribute('aria-label',question.placeholder);
+    const reset=$('compare-reset');
+    reset.textContent=en?'Clear my model ratings':'Smazat moje hodnocení modelů';
+    reset.onclick=()=>{
+      if(!currentUserId||!confirm(en?'Clear all model ratings on this device?':'Smazat všechna tvoje hodnocení modelů v tomto zařízení?'))return;
+      try{localStorage.removeItem(ratingKey(currentUserId));$('compare-status').textContent=en?'Ratings cleared.':'Hodnocení smazána.'}
+      catch{$('compare-status').textContent=en?'Could not clear ratings.':'Hodnocení se nepodařilo smazat.'}
+    };
     $('compare-title').textContent=en?'Compare two models':'Porovnat dva modely';
     $('compare-info').textContent=en?'Only this text goes to two Google models. No history, saved memory or web. Uses two requests. Copy answers before closing.':'Dva modely Googlu dostanou jen tento text, bez historie, paměti a webu. Porovnání využije dva požadavky. Odpovědi si před zavřením zkopíruj.';
     $('compare-close').textContent=en?'Close':'Zavřít';
@@ -886,9 +946,9 @@ $('compare-run').onclick=async()=>{
   const live=()=>comparison.open&&comparisonEpoch===epoch&&currentUserId===owner&&currentConversationId===thread;
   const pair=left.value?[left.value,right.value]:'auto';
   for(const el of [question,left,right,run])el.disabled=true;
-  box.replaceChildren();status.textContent=en?'Waiting for both models…':'Čekám na oba modely…';
+  $('compare-vote').replaceChildren();box.replaceChildren();status.textContent=en?'Waiting for both models…':'Čekám na oba modely…';
   try{
-    const {data,error}=await db.functions.invoke('elio-chat',{body:{action:'compare',conversation_id:thread,message,pair,language:lang.value}});
+    const {data,error}=await db.functions.invoke('elio-chat',{body:{action:'compare',conversation_id:thread,message,pair,model_scores:ratingScores(owner),language:lang.value}});
     if(!live())return;
     if(error){
       status.textContent=error.context?.status===429?(en?'Check model availability and daily quota.':'Vybraný model nebo denní limit není dostupný. Zkus to později.'):(en?'Comparison unavailable.':'Porovnání se nezdařilo.');
@@ -911,6 +971,7 @@ $('compare-run').onclick=async()=>{
       }
       box.append(card);
     }
+    comparisonVoting(data,owner,live,en,status);
     box.scrollIntoView({block:'nearest'});
   }catch{if(live())status.textContent=en?'Comparison unavailable.':'Porovnání se nezdařilo.'}
   finally{if(live()){question.disabled=left.disabled=run.disabled=false;right.disabled=!left.value}}
@@ -983,7 +1044,7 @@ function addChatMessage(role,content,createdAt,routing){
       {short:'krátký dotaz',text:'práce s textem',analysis:'rozbor',code:'programování',context:'speciální kontext'};
     const label={'gemini-4-hydrogen':'Gemini 4 Hydrogen','gemini-3.8-flash':'Gemini 3.8 Flash','gemini-3.1-flash-lite':'Gemini 3.1 Flash-Lite','gemma-4-26b-a4b-it':'Gemma 4 26B','gemma-4-31b-it':'Gemma 4 31B'}[routing.model]||routing.model;
     time.textContent+=' · '+label+' · '+(descriptions[routing.task]||'chat')+
-      (routing.fallback?(en?' · fallback':' · náhradní model'):routing.adapted?(en?' · performance':' · podle provozu'):'');
+      (routing.fallback?(en?' · fallback':' · náhradní model'):routing.rated?(en?' · your ratings':' · podle hodnocení'):routing.adapted?(en?' · performance':' · podle provozu'):'');
   }
   p.appendChild(time);
   const copy=document.createElement('button');copy.className='secondary';copy.style.cssText='font-size:11px;padding:4px 8px;margin-left:8px;width:auto';copy.textContent=lang.value==='en'?'Copy':'Kopírovat';copy.onclick=async()=>{try{await navigator.clipboard.writeText(content);copy.textContent=lang.value==='en'?'Copied':'Zkopírováno';}catch{copy.textContent=lang.value==='en'?'Copy failed':'Kopírování selhalo';}};p.appendChild(copy);
@@ -1769,6 +1830,7 @@ async function sendChatMessage(message,voice=false){
         timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
         personality:personalityProfile.mode,
         traits:personalityProfile.traits,
+        model_scores:typeof ratingScores==='function'?ratingScores(usageOwner):{},
         allow_external:$('external-models')?.checked===true,
         use_memory:$('privacy-memory').checked,use_history:$('privacy-history').checked,use_web:$('privacy-web').checked,use_workspace:$('privacy-workspace').checked,
         response_mode:$('response-mode').value,work_mode:$('work-mode').value,

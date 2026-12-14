@@ -39,6 +39,7 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
    const item=results.shift();
    if(typeof item==='number')return Response.json({},{status:item});
    if(item==='timeout')throw Error('timeout');
+   if(item==='cut')return Response.json({candidates:[{finishReason:'MAX_TOKENS',content:{parts:[{text:'part'}]}}]});
    if(item==='blocked')return Response.json({promptFeedback:{blockReason:'SAFETY'}});
    return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{thought:true,text:'hidden'},{text:item}]}}]});
   }
@@ -117,3 +118,12 @@ const otherPaused=Object.fromEntries([base,deep,'gemini-4-hydrogen','cf-deepseek
 assert.deepEqual((await exercise('Porovnej možnosti',['yes'],otherPaused,external,false,cf)).called,['@cf/qwen/qwq-32b']);
 assert.deepEqual((await exercise('Porovnej možnosti',['yes'],otherPaused)).called,['gemini-3.8-flash']);
 assert.equal((await exercise('Ahoj',['yes'],{},{action:'model-options'},true,groq)).data.providers[0],'Groq');
+
+const preferred=await exercise('Ahoj',['yes'],{},{model_scores:{short:{[base]:-1,'gemini-3.1-flash-lite':1}}});
+assert.equal(preferred.data.routing.rated,true);
+assert.deepEqual(preferred.called,['gemini-3.1-flash-lite']);
+const shortened=await exercise('Ahoj',['cut','cut','cut']);
+assert.match(shortened.data.answer,/neúplná/);
+assert.deepEqual(shortened.metrics.map(m=>m.outcome),['invalid','invalid','invalid']);
+const complete=await exercise('Ahoj',['cut','done']);
+assert.equal(complete.data.answer,'done');assert.deepEqual(complete.saved,['user','assistant']);

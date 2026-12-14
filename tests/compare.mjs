@@ -121,3 +121,51 @@ assert.equal(field('compare-results').children[0].children[2].textContent,'<img 
 assert.equal(field('compare-status').textContent,'Přijaté odpovědi · 1/2');
 close();assert.equal(field('chat-input').value,'Draft');
 assert.equal(field('compare-results').children.length,0);
+
+// Exercise every combination of six measured states for six models across four tasks.
+const profiles=[
+ {paused:true},{n:0},{n:5,ms:100,ok:1},{n:5,ms:19000,ok:1},
+ {n:6,ms:4000,ok:0.1},{n:1,ms:1000,ok:0}
+];
+const priorities={code:[3,1,0,5,2,4],analysis:[1,0,3,5,2,4],short:[0,2,1,4,3,5],text:[4,0,2,1,3,5]};
+let checks=0;
+for(let n=0;n<6**6;n++){
+ const stats={},votes={};
+ let bits=n;
+ for(let i=0;i<6;i++){
+  stats[models[i]]=profiles[bits%6];bits=Math.floor(bits/6);
+  votes[models[i]]=(n+i*3)%11-5;
+ }
+ for(const [task,priority] of Object.entries(priorities)){
+  const expected=priority.map((i,position)=>{
+   const m=models[i],s=stats[m];
+   const cost=position*9+(s.n?Math.min(1,s.n/3)*((1-s.ok)*65+Math.min(s.ms,30000)/1000*(task==='short'?2:0.65)):0);
+   return {m,cost:cost-6*Math.max(-3,Math.min(votes[m],3))};
+  }).filter(x=>!stats[x.m].paused).sort((a,b)=>a.cost-b.cost);
+  const got=ctx.rankModels(task,stats,false,{[task]:votes}).order;
+  assert.equal(got.length,Math.min(3,expected.length));
+  for(let i=0;i<got.length;i++)assert.equal(got[i],expected[i].m);
+  checks++;
+ }
+}
+assert.equal(checks,186624);
+console.log('Rated routing cases:',checks);
+const storage=new Map();
+env.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+env.confirm=()=>true;
+const rated={data:{task:'short',answers:[{model:models[0],text:'one',ms:200,state:'ok'},{model:models[2],text:'two',ms:300,state:'ok'}]}};
+for(let i=0;i<21;i++){
+ open();const pending=run();resolve(rated);await pending;
+ const vote=field('compare-vote').children[2];
+ vote.onclick();vote.onclick();close();
+ assert.equal(env.ratingScores('owner').short[models[2]],Math.min(20,i+1));
+}
+assert.equal(env.ratingScores('other').short,undefined);
+assert.equal([...storage.values()][0].includes('Draft'),false);
+const scores=env.ratingScores('owner');
+assert.equal(ctx.rankModels('short',{},false,scores).order[0],models[2]);
+assert.equal(ctx.rankModels('short',{[models[2]]:{paused:true}},false,scores).order.includes(models[2]),false);
+assert.equal(ctx.rankModels('context',{},false,scores).order[0],models[0]);
+assert.equal(ctx.rankModels('analysis',{},false,scores).order[0],models[1]);
+assert.equal(ctx.rankModels('short',{},false,{short:{[models[2]]:'50',bad:5}}).order[0],models[0]);
+open();field('compare-reset').onclick();assert.equal(storage.size,0);close();

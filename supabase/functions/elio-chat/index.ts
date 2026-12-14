@@ -59,7 +59,7 @@ function externalResult(data:any){
 }
 
 const hydrogen='gemini-4-hydrogen',lite='gemini-3.1-flash-lite',flash='gemini-3.8-flash';
-function rankModels(task:string,stats:any,external=false){
+function rankModels(task:string,stats:any,external=false,ratings?:any){
  const preference=task==='context'?[modelName]:task==='short'?[modelName,lite,hydrogen,fastText,deepText,flash]:
   task==='text'?[fastText,modelName,lite,hydrogen,deepText,flash]:
   task==='analysis'?[hydrogen,modelName,deepText,flash,lite,fastText]:
@@ -73,15 +73,21 @@ function rankModels(task:string,stats:any,external=false){
   const penalty=(1-(s?.ok??1))*65+Math.min(30,(s?.ms||0)/1000)*(task==='short'?2:0.65);
   return models.indexOf(m)*9+evidence*penalty;
  };
- const order=available.sort((a,b)=>score(a)-score(b));
+ const votes=(m:string)=>{
+  const raw=ratings?.[task]?.[m];
+  if(task==='context'||externalModels[m]||!Number.isSafeInteger(raw))return 0;
+  return Math.max(-3,Math.min(3,raw))*6;
+ };
+ const normal=available.slice().sort((a,b)=>score(a)-score(b));
+ const order=available.sort((a,b)=>(score(a)-votes(a))-(score(b)-votes(b)));
  // Prefer an independent provider on the next attempt when possible.
  const different=order.findIndex(m=>externalModels[m]?.[0]!==externalModels[order[0]]?.[0]);
  if(different>1)order.splice(1,0,...order.splice(different,1));
- return {order:order.slice(0,3),adapted:order[0]!==models[0]};
+ return {order:order.slice(0,3),rated:order[0]!==normal[0],adapted:order[0]!==models[0]};
 }
 const comparisonModels=[...new Set([modelName,hydrogen,lite,deepText,fastText,flash])];
-function comparisonPair(choice:unknown,task:string,stats:any){
- if(choice===undefined||choice==='auto')return rankModels(task,stats).order.slice(0,2);
+function comparisonPair(choice:unknown,task:string,stats:any,ratings?:any){
+ if(choice===undefined||choice==='auto')return rankModels(task,stats,false,ratings).order.slice(0,2);
  if(!Array.isArray(choice)||choice.length!==2||choice[0]===choice[1]||
     !choice.every(m=>typeof m==='string'&&comparisonModels.includes(m)))return null;
  return choice.filter(m=>!stats?.[m]?.paused);
@@ -593,7 +599,7 @@ function asksHealth(text:string){
         return await safeJson(res);
       };
       const stats=await rpc('elio_model_perf',{category}).catch(()=>({}));
-      const pair=comparisonPair(body.pair,category,stats);
+      const pair=comparisonPair(body.pair,category,stats,body.model_scores);
       if(!pair)return respond({error:en?'Choose two different models.':'Vyber dva různé modely.'},400);
       if(pair.length!==2)return respond({error:en?'Model temporarily unavailable.':'Model je dočasně mimo provoz. Zkus automatický výběr později.'},429);
       const quota=await rpc('elio_compare_quota',{p_user:userId}).catch(()=>null);
@@ -624,7 +630,7 @@ function asksHealth(text:string){
       };
       const answers=await Promise.all(pair.map(compareOne));
       if(answers.some(item=>item.state==='blocked'))return respond({blocked:true,answers:[]});
-      return respond({answers});
+      return respond({answers,task:category});
     }
     // Exact read-only requests need no classifier. Keep ambiguous questions in chat.
     if(body.semantic===true&&!body.action&&!attachment&&userMessage.length<=160){
@@ -831,7 +837,7 @@ odpověz přímo těmito hodnotami.
     // 8. KOMUNIKACE S GEMINI
     // --------------------------------------------------
 
-    let routing:{model:string,task:string,adapted:boolean,fallback:boolean}|undefined;
+    let routing:{model:string,task:string,adapted:boolean,rated:boolean,fallback:boolean}|undefined;
     const generateRouted = async (system:string,contents:any[]):Promise<string>=>{
       const pinned=!!attachment||sensitiveQuery||privateRecall||needsSearch||sources.length>0||
         route!=='chat'||system.length+JSON.stringify(contents).length>60000||
@@ -850,7 +856,7 @@ odpověz přímo těmito hodnotami.
       const independent=body.allow_external===true&&!pinned&&!personalNarrative&&!previousContents.length&&
         !workspaceTasks.length&&!taskProposal&&!proposedMemory&&!explicitWeb&&!localClock&&
         !/(?:\d[ -]?){8,}|\b(?:token|secret|pin|password|heslo|adresa|zdravi|diagnoza|account|bank|iban)\b|(?:sk-|sbp_|ghp_|AIza|Bearer\s)/i.test(normalizedMessage);
-      const {order,adapted}=rankModels(task,pinned?{}:await perf(),independent);
+      const {order,adapted,rated}=rankModels(task,pinned?{}:await perf(),independent,body.model_scores);
       if(!order.length)throw new ProviderError(429);
       const deadline=Date.now()+40000;
       for(const [index,model] of order.entries()){
@@ -902,7 +908,7 @@ odpověz přímo těmito hodnotami.
         }
         recordModelUsage(result,'chat',model);
         const candidate=result.candidates?.[0];
-        routing={model,task,adapted,fallback:index>0};
+        routing={model,task,adapted,rated:rated&&index===0,fallback:index>0};
         // A provider policy decision must not be retried on another model.
         if(result.promptFeedback?.blockReason||['SAFETY','BLOCKLIST','PROHIBITED_CONTENT','SPII','RECITATION','IMAGE_SAFETY'].includes(candidate?.finishReason)){
           return language==='en'?'I cannot safely provide that answer.':'Tuhle odpověď nemohu bezpečně poskytnout.';
@@ -914,6 +920,10 @@ odpověz přímo těmito hodnotami.
           observe('invalid');
           if(retry&&candidate?.finishReason==='MAX_TOKENS'&&Date.now()<deadline)continue;
           throw new ProviderError(502);
+        }
+        if(candidate?.finishReason==='MAX_TOKENS'){
+          observe('invalid');
+          return answer+(language==='en'?'\n\n[Incomplete answer — output limit reached.]':'\n\n[Odpověď je neúplná kvůli limitu délky.]');
         }
         observe('ok');
         return answer;
