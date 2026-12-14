@@ -889,3 +889,111 @@ button:focus-visible{outline:2px solid #a8d8ff;outline-offset:3px}
   #app .chat-input-area .controls button{flex:1 1 88px}
   #app #view-memory .memory-categories{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* The voice controls determine how much room is left for the animation.
+   Keep the navigation in flow so it never covers an action. */
+body:has(#view-voice.active){min-height:100dvh}
+#app:has(#view-voice.active){min-height:100dvh}
+#app:has(#view-voice.active) .main{
+  display:flex;
+  flex-direction:column;
+  align-self:stretch;
+  margin:0 auto;
+  padding-block:12px;
+}
+#app:has(#view-voice.active) .topbar{margin-bottom:6px;min-height:0;padding-bottom:6px}
+#app:has(#view-voice.active) #app-status:not(:empty){
+  margin-bottom:6px;font-size:13px;line-height:1.3;overflow-wrap:anywhere;
+}
+#app #view-voice.active,#app #view-voice .voice-screen{
+  display:flex;
+  flex:1 0 auto;
+  flex-direction:column;
+  min-height:0;
+}
+#app #view-voice .voice-screen{
+  align-items:center;
+  gap:8px;
+  padding:12px;
+  margin:0;
+  overflow:visible;
+}
+#app .voice-visual{
+  width:100%;
+  flex:1 0 0px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:space-evenly;
+  container:voice-stage / size;
+  overflow:clip;
+}
+#app .voice-visual .voice-orb{
+  margin:0;
+  width:min(42vw,21vh);
+  width:min(64cqw,76cqh,295px);
+  height:auto;
+  flex:none;
+}
+#app .voice-visual .voice-orb::after{
+  font-size:clamp(12px,8cqh,24px);
+  letter-spacing:clamp(2px,1.3cqh,5px);
+}
+#app .voice-visual .voice-wave{height:28px;flex:none;margin:0}
+#app .voice-visual .voice-wave i{height:calc(var(--h) * .65)}
+@container voice-stage (max-height:160px){
+  #app .voice-visual .voice-wave{display:none}
+}
+@container voice-stage (max-height:92px){
+  #app .voice-visual .voice-orb{display:none}
+}
+#app #voice-status{
+  line-height:1.35;
+  margin:0;
+  font-size:15px;
+  max-width:100%;
+  overflow-wrap:anywhere;
+  max-height:4.05em;
+  overflow-y:auto;
+}
+#app #view-voice label{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  min-height:40px;font-size:14px;line-height:1.25;
+}
+#app #view-voice #voice-handsfree{flex:none;width:21px;height:21px;margin:0;accent-color:#58dffe}
+#app #view-voice .voice-actions{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+  width:min(100%,520px);
+}
+#app #view-voice button{
+  margin:0;
+  min-width:0;
+  min-height:44px;
+  padding:8px 5px;
+  font-size:14px;
+  line-height:1.2;
+  white-space:normal;
+}
+#app #view-voice #voice-manual{margin:0;width:min(100%,520px)}
+#app #view-voice #voice-manual>summary{min-height:44px;padding-block:8px}
+#app #view-voice #voice-manual[open]>summary{margin-bottom:0}
+#app #view-voice #voice-input{min-height:54px;height:68px;font-size:16px;margin:4px 0}
+@media(max-width:760px){
+  #app:has(#view-voice.active){display:flex;flex-direction:column}
+  #app:has(#view-voice.active) .main{flex:1 0 auto;padding:6px 10px 0}
+  #app:has(#view-voice.active) #mobile-nav{
+    position:static;
+    flex:none;
+    margin:8px 9px calc(9px + env(safe-area-inset-bottom));
+  }
+  #app:has(#view-voice.active) #mobile-nav button{min-width:0;padding:5px 1px;font-size:clamp(8px,2.55vw,10px)}
+  #app #view-voice .voice-screen{padding:10px;gap:6px}
+}
+@media(max-height:640px){
+  #app #view-voice .voice-screen{gap:4px;padding:7px}
+  #app #view-voice .voice-actions{gap:5px}
+  #app #view-voice button{font-size:13px}
+  #app #view-voice label{font-size:13px;min-height:34px}
+}

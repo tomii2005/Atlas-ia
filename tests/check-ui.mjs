@@ -370,3 +370,65 @@ for(const mode of ['privacy','thread','remove']){
   assert.equal((before.match(/<details\b/g)||[]).length,(before.match(/<\/details>/g)||[]).length,id);
  }
 }
+
+// Use the actual voice markup and stylesheet, without loading the signed-in app.
+{
+ const voice=html.slice(html.indexOf('<section class="view" id="view-voice"'),html.indexOf('<!-- NASTAVENÍ -->'));
+ const sheet=readFileSync('css/style.css','utf8');
+ assert.match(voice,/class="voice-visual"[\s\S]*id="voice-orb"/);
+ assert.equal(voice.match(/class="voice-actions">([\s\S]*?)<\/div>/)[1].match(/<button/g).length,4);
+ assert.match(sheet,/#app:has\(#view-voice\.active\) #mobile-nav\{\s*position:static/);
+ assert.ok(readFileSync('service-worker.js','utf8').includes(html.match(/href="([^"]+style\.css\?[^"]+)"/)[1]));
+ // Hosted Linux checks have Chrome. The isolated Node-only build runs the
+ // structural checks above and does not need a browser or external resources.
+ if(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_EVENT_NAME==='pull_request'){
+  const temp=mkdtempSync(join(tmpdir(),'voice-layout-'));
+  try{
+   const section=html.slice(html.indexOf('<section id="app"'),html.indexOf('<dialog id="compare-dialog"'))
+    .replace('id="app" class="hidden"','id="app"')
+    .replace('class="view active" id="view-chat"','class="view" id="view-chat"')
+    .replace('class="view" id="view-voice"','class="view active" id="view-voice"')
+    .replace('id="page-title">Konverzace','id="page-title">Hlasový režim')
+    .replace('id="app-status"></div>','id="app-status">E.L.IO. je připraveno.</div>');
+   const fixture='<!doctype html><meta charset="utf-8"><style>'+sheet.replaceAll('env(safe-area-inset-bottom)','34px')+'</style>'+section;
+   function checkLayout(){
+    const errors=[];
+    for(const [w,h] of [[320,568],[355,725],[375,667],[390,760],[393,852],[430,932]]){
+     const frame=document.createElement('iframe');
+     frame.width=w;frame.height=h;document.body.append(frame);
+     const d=frame.contentDocument;
+     d.open();d.write(fixture);d.close();
+     const get=id=>d.getElementById(id);
+     const rect=id=>get(id).getBoundingClientRect();
+     for(const mode of ['ready','manual','retry']){
+      get('voice-manual').open=mode==='manual';
+      if(mode==='retry'){
+       const retry=get('voice-replay');
+       retry.hidden=false;retry.style.display='inline-block';retry.textContent='Přehrát odpověď';
+       get('voice-status').textContent='Přehrávání není dostupné. Zkus to znovu.';
+      }
+      const root=d.documentElement,nav=rect('mobile-nav');
+      const controls=['voice-start','voice-stop','voice-interrupt','voice-preferences','voice-manual'];
+      if(mode==='manual')controls.push('voice-send');
+      if(mode==='retry')controls.push('voice-replay');
+      if(root.scrollHeight>h+1||root.scrollWidth>w+1||nav.bottom>h||nav.height<44)
+       errors.push([w,h,mode,root.scrollWidth,root.scrollHeight,nav.bottom]);
+      for(const id of controls){
+       const box=rect(id);
+       if(box.bottom>nav.top||box.height<43||box.left<0||box.right>w)errors.push([w,h,mode,id,box.bottom,nav.top]);
+      }
+      if(mode==='ready'&&rect('voice-orb').height<80)errors.push([w,h,'orb']);
+     }
+     frame.remove();
+    }
+    document.body.textContent=errors.length?JSON.stringify(errors):'LAYOUT_OK';
+   }
+   const path=join(temp,'test.html');
+   writeFileSync(path,'<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'nonce-test\'; frame-src about:"><body><script nonce="test">const fixture='+JSON.stringify(fixture).replaceAll('<','\\u003c')+';('+checkLayout.toString()+')()</script>');
+   const result=execFileSync('google-chrome',['--headless','--disable-gpu','--disable-background-networking','--no-first-run','--user-data-dir='+temp,'--dump-dom','file://'+path],
+    {encoding:'utf8',timeout:20000,env:{PATH:process.env.PATH,HOME:temp},stdio:['ignore','pipe','pipe']});
+   assert.ok(result.includes('<body>LAYOUT_OK</body>'),result.slice(-600));
+   console.log('Chrome voice layout passed for six viewport sizes and three states');
+  }finally{rmSync(temp,{recursive:true,force:true})}
+ }
+}
