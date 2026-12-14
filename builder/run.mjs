@@ -24,16 +24,20 @@ async function invoke(data){
   return runnerResult(response,data.op);
 }
 function verify(){
-  let scenarios,microphone;
+  let scenarios,microphone,pairs;
   for(const name of suites){
     const output=run(process.execPath,'tests/'+name+'.mjs');
+    if(name==='compare'){
+      pairs=Number(output.match(/^Model pair cases: (\d+)\b/m)?.[1]);
+      if(!Number.isSafeInteger(pairs)||pairs<10080)throw Error('Missing tests/compare.mjs coverage');
+    }
     if(name==='matrix'){
       scenarios=Number(output.match(/^Scenarios passed: (\d+)\b/m)?.[1]);
       microphone=Number(output.match(/^Voice scenarios: (\d+)\b/m)?.[1]);
       if(!(microphone>=2388&&scenarios>=microphone))throw Error('Missing tests/matrix.mjs voice coverage');
     }
   }
-  return {scenarios,microphone};
+  return {scenarios,microphone,pairs};
 }
 function rollback(){
   const commit=git('log','-1','--format=%H','--grep=^ELIO auto ','--',...files);
