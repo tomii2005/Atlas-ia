@@ -54,7 +54,7 @@ function sourceLookup(snapshot:SourceSnapshot, query:string,en:boolean){
  if(query.includes('../'))return miss;
  if(!explicit.length&&/^[\w./-]+\.\w{1,8}(?::\d+)?$/.test(query))return miss;
  const terms=new Set((q.match(/[a-z_][a-z0-9_]{2,}/g)||[]).filter(t=>!('jak kde mam kod kodu kody svuj sve svem tvem tvuj tve tvou tvuj funguje zdrojovy vysvetli elio does how your the code source what'.split(' ').includes(t))));
- for(const [key,words] of Object.entries({pamet:'memories memory recall',hlas:'speech voice recognition',model:'model routing answerpolicy',email:'gmail mail',gmail:'gmail inbox',identit:'identityinstruction answerpolicy',prihlas:'signIn auth',konverzac:'conversations messages',databaz:'create table supabase',nasaz:'deploy',test:'tests assert',architektur:'generateRouted Deno.serve functions.invoke',naprogramovan:'Deno.serve functions.invoke',postaven:'Deno.serve functions.invoke',histor:'history messages',vyhled:'search tavily',objektiv:'answerPolicy evidence'}))
+ /* Source lookup synonyms */ for(const [key,words] of Object.entries({pamet:'memories memory recall selectedmemory usermemories memoryparams memorycontext',hlas:'speech voice recognition',model:'model routing answerpolicy generaterouted taskclass externals modelorder',email:'gmail mail',gmail:'gmail inbox',identit:'identityinstruction answerpolicy',prihlas:'signIn auth',konverzac:'conversations messages',databaz:'create table supabase',nasaz:'deploy',test:'tests assert',architektur:'generateRouted Deno.serve functions.invoke',naprogramovan:'Deno.serve functions.invoke',postaven:'Deno.serve functions.invoke',histor:'history messages',vyhled:'search tavily',objektiv:'answerPolicy evidence'}))
   if(q.includes(key))for(const word of words.toLowerCase().split(' '))terms.add(word);
  const hits:{path:string,start:number,end:number,score:number,text:string}[]=[];
  for(const path of explicit.length?explicit:paths){
@@ -67,7 +67,12 @@ function sourceLookup(snapshot:SourceSnapshot, query:string,en:boolean){
    const raw=norm(block.join('\n'));
    let score=pathScore+(explicit.length?1:0);
    for(const t of terms)if(raw.includes(t))score+=t.length>=7?5:2;
-   if(!explicit.length&&/^(tests|builder)\//.test(path)&&!/(test|builder)/.test(q))score-=3;
+   if(!explicit.length&&/^(tests|builder)\//.test(path)&&!/(test|builder)/.test(q))score-=8;
+   if(!explicit.length&&block.some(l=>l.trim().startsWith('/* Source lookup synonyms */'))&&!/sourcelookup|zdrojak|source snapshot/.test(q))continue;
+   if(!explicit.length&&/\b(?:function|const|class)\s+\w+/.test(raw)){
+    for(const t of terms)if(t.length>5&&(raw.includes('function '+t+'(')||raw.includes('const '+t+' ')||raw.includes('const '+t+'=')))score+=6;
+   }
+   if(score>0&&!explicit.length&&/function |const |async |\.invoke\(/.test(raw))score+=1;
    if(score>0)hits.push({path,start:i+1,end:i+block.length,score,text:block.map((s,n)=>(i+n+1)+' '+(s.length>1800?excerptLine(s,terms):s)).join('\n')});
    if(line)break;
   }

@@ -181,3 +181,11 @@ const section=await ask('Zdroják: src/memory.ts:65');
 assert.match(JSON.stringify(section.payloads),/memory line 65/);
 assert.doesNotMatch(JSON.stringify(section.payloads),/fixture mailbox/);
 console.log('Read-only source snapshot access, isolation and citations passed');
+
+const liveLayout=compile(embed(sourceText,{sha:'b'.repeat(40),files:{
+ 'supabase/functions/elio-chat/index.ts':scrub(sourceText)
+}}));
+const lookup=await exercise('Zdroják: jak vybíráš model?',['ok'],{},{semantic:true},true,{},[],liveLayout);
+const snippets=lookup.payloads[0].contents.at(-1).parts[0].text;
+assert.match(snippets,/const generateRouted|function taskClass/);
+assert.doesNotMatch(snippets,/Object.entries\(\{pamet:/);
