@@ -42,6 +42,17 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
    if(body.observation)metrics.push(body.observation);
    return Response.json(stats);
   }
+  if(url.includes('/memories?')||url.endsWith('/rpc/elio_memory_matches')){
+   const auth=options.headers.Authorization;
+   if(url.includes('/memories?')){
+    keys.reads?.push({auth,query:new URL(url).searchParams.get('user_id')});
+    if(keys.unavailable)throw Error('offline');
+    return Response.json(keys.recent||[]);
+   }
+   keys.reads?.push({auth,body:JSON.parse(options.body)});
+   if(keys.archiveOffline)throw Error('archive offline');
+   return Response.json(keys.older||[]);
+  }
   if(url.includes('/conversations?'))return Response.json([{id,title:'Test'}]);
   if(url.includes('/messages?'))return Response.json(history);
   if(url.endsWith('/messages')){
@@ -309,3 +320,50 @@ assert.match(overview.data.answer,/Pouze návrh: 2/);
 assert.match(overview.data.answer,/a123456789ab/);
 assert.match((await ask('Zdroják: statistiky',false)).data.answer,/správci/);
 console.log('Founder-only automation metrics passed');
+
+const note=content=>({content,category:'general',created_at:'2026-12-01T10:00:00Z'});
+const distractors=Array.from({length:150},(_,i)=>note('UNRELATED_'+i));
+const hints=memoryTerms=>JSON.stringify({intent:'chat',memoryTerms});
+const enabled={use_memory:true};
+for(const [query,stored] of [
+ ['Čím jezdím?','Moje auto je stříbrné.'],['Kde bydlím?','Bydliště je Kutná Hora.'],
+ ['What is my occupation?','Moje povolání je elektrikář.'],['Kdy mám schůzku?','Setkání v úterý.']
+]){
+ const r=await exercise(query,['ok'],{},enabled,false,{recent:[...distractors.slice(0,12),note(stored),note(stored)]});
+ assert.equal(r.data.answer,'ok');
+ assert.equal(r.prompts[0].split(stored).length,2);
+ assert.doesNotMatch(r.prompts[0],/UNRELATED/);
+}
+const reads=[];
+const old='Můj koníček je keramika.';
+const distant=await exercise('Čemu se věnuji ve volném čase?',[hints(['záliba','koníček']), 'ok'],{},
+ {...enabled,semantic:true,allow_external:true},false,{...groq,reads,recent:distractors,older:[note(old)]});
+assert.equal(distant.called.length,2);
+assert.doesNotMatch(JSON.stringify(distant.payloads[0]),/keramika|UNRELATED/);
+assert.ok(distant.prompts[1].includes(old));
+assert.doesNotMatch(distant.prompts[1],/UNRELATED/);
+assert.equal(reads.length,2);
+assert.deepEqual(reads[0],{auth:'Bearer fake',query:'eq.owner'});
+assert.equal(reads[1].auth,'Bearer fake');
+assert.deepEqual(Object.keys(reads[1].body),['terms']);
+assert.ok(reads[1].body.terms.includes('konicek'));
+const disabledReads=[];
+const off=await exercise('Čím jezdím?',[hints(['auto']),'ok'],{},{semantic:true},false,{reads:disabledReads,recent:[note('auto tajné')]});
+assert.equal(disabledReads.length,0);
+assert.doesNotMatch(off.prompts[1],/auto tajné/);
+const outage=await exercise('Čím jezdím?',['ok'],{},enabled,false,{unavailable:true});
+assert.equal(outage.data.answer,'ok');assert.match(outage.prompts[0],/nedostupná/);
+const partial=await exercise('Čím jezdím?',['ok'],{},enabled,false,{archiveOffline:true,recent:[note('auto modré'),...distractors]});
+assert.match(partial.prompts[0],/auto modré/);
+const noMatch=await exercise('Kolik je 7 + 4?',['11'],{},enabled,false,{recent:distractors});
+assert.doesNotMatch(noMatch.prompts[0],/UNRELATED/);
+const lexical=await exercise('Které auto je moje?',['ok'],{},enabled,false,{recent:[note('Vozidlo synonymum'),note('Auto shoda')]});
+assert.ok(lexical.prompts[0].indexOf('Auto shoda')<lexical.prompts[0].indexOf('Vozidlo synonymum'));
+console.log('Bilingual paraphrases, query expansion, older results, isolation, opt-out and fallbacks passed');
+
+const family=await exercise('Jak se jmenuje moje dcera?',['ok'],{},enabled,false,{recent:[note('Syn je Pavel.'),note('Dcera je Anna.')]});
+assert.match(family.prompts[0],/Dcera je Anna/);assert.doesNotMatch(family.prompts[0],/Syn je Pavel/);
+const bulk=await exercise('Co o mně víš?',['ok'],{},enabled,false,{recent:distractors});
+assert.equal(bulk.prompts[0].match(/UNRELATED_/g)?.length,30);
+const budget=await exercise('Čím jezdím?',['ok'],{},enabled,false,{recent:Array.from({length:10},(_,i)=>note('auto '+i+' '+ 'z'.repeat(3500)))});
+assert.equal(budget.prompts[0].match(/"content":"auto /g)?.length,4);
