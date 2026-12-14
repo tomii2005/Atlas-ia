@@ -269,6 +269,7 @@
           Hlasový režim připraven.
         </p>
 
+        <button type="button" class="secondary" id="voice-replay" hidden style="display:none"></button>
         <label><input type="checkbox" id="voice-handsfree"> Automaticky pokračovat v poslechu</label><button class="secondary" id="voice-interrupt">Přerušit odpověď</button><button class="primary" id="voice-start">
           🎙 Začít mluvit
         </button>
@@ -867,7 +868,7 @@ function addChatMessage(role,content,createdAt,routing){
   p.appendChild(time);
   const copy=document.createElement('button');copy.className='secondary';copy.style.cssText='font-size:11px;padding:4px 8px;margin-left:8px;width:auto';copy.textContent=lang.value==='en'?'Copy':'Kopírovat';copy.onclick=async()=>{try{await navigator.clipboard.writeText(content);copy.textContent=lang.value==='en'?'Copied':'Zkopírováno';}catch{copy.textContent=lang.value==='en'?'Copy failed':'Kopírování selhalo';}};p.appendChild(copy);
 
-  if(role==='assistant'&&'speechSynthesis' in window){const play=document.createElement('button');play.className='secondary';play.style.cssText='font-size:11px;padding:4px 8px;margin-left:8px;width:auto';play.textContent=lang.value==='en'?'Read aloud':'Přečíst';play.onclick=()=>speakText(content,true);const stop=document.createElement('button');stop.className='secondary';stop.style.cssText=play.style.cssText;stop.textContent=lang.value==='en'?'Stop':'Zastavit';stop.onclick=()=>window.speechSynthesis.cancel();p.append(play,stop);}
+  if(role==='assistant'&&'speechSynthesis' in window){const play=document.createElement('button');play.className='secondary';play.style.cssText='font-size:11px;padding:4px 8px;margin-left:8px;width:auto';play.textContent=lang.value==='en'?'Read aloud':'Přečíst';play.onclick=()=>speakText(content,true);const stop=document.createElement('button');stop.className='secondary';stop.style.cssText=play.style.cssText;stop.textContent=lang.value==='en'?'Stop':'Zastavit';stop.onclick=()=>stopVoiceLoop();p.append(play,stop);}
   if(role==='assistant'&&createdAt||role==='assistant'&&content!==tr('Ahoj. Jsem E.L.IO. Co dnes potřebuješ?')){const owner=currentUserId;const studio=document.createElement('button');studio.className='secondary';studio.style.cssText=copy.style.cssText;studio.textContent=lang.value==='en'?'Open in Studio':'Otevřít ve Studiu';studio.onclick=()=>{if(!owner||owner!==currentUserId)return;if($('studio-text').value.trim()&&!confirm(lang.value==='en'?'Replace current editor content?':'Nahradit obsah editoru?'))return;$('studio-text').value=content.slice(0,100000);$('studio-title').value=$('conversation-title').textContent.slice(0,100);updateStudioCount();showView('notes');$('studio-text').scrollIntoView({block:'center'});};const plan=document.createElement('button');plan.className='secondary';plan.style.cssText=copy.style.cssText;plan.textContent=lang.value==='en'?'Extract tasks':'Vybrat úkoly';plan.onclick=()=>{if(!owner||owner!==currentUserId)return;showPlanTasks(content,p);};p.append(studio,plan);}
   $('chat-messages').appendChild(p);
 
@@ -1139,7 +1140,13 @@ function resetMic(){
   $('voice-orb').classList.remove('active');
   if(old)try{old.abort()}catch{}
 }
+function clearPlayback(){
+  if(typeof speakText==='function')speakText.dispose?.();
+  const button=$('voice-replay');
+  if(button?.style){button.hidden=true;button.style.display='none';button.onclick=null}
+}
 function stopVoiceLoop(){
+  clearPlayback();
   quietCount=networkCount=0;voiceLoop=false;voiceSpeaking=false;voiceEpoch++;
   clearTimeout(voiceTimer);resetMic();window.speechSynthesis?.cancel();
 }
@@ -1164,16 +1171,34 @@ function speakText(text,force=false){
   const en=lang.value==='en',locale=en?'en-GB':'cs-CZ';
   const cleaned=text.replace(/```[\s\S]*?```/g,en?' Code block. ':' Blok kódu. ').replace(/[*#`]/g,'').trim();
   if(!cleaned)return;
-  const epoch=++voiceEpoch,owner=currentUserId;
-  let offset=0,active=null;
+  clearPlayback();
+  const epoch=++voiceEpoch,owner=currentUserId,thread=currentConversationId;
+  let offset=0,active=null,timer=null;
+  const valid=()=>epoch===voiceEpoch&&owner===currentUserId&&thread===currentConversationId&&!document.hidden;
+  function dispose(){
+    clearTimeout(timer);active=null;
+    if(speakText.dispose===dispose)speakText.dispose=null;
+  }
+  speakText.dispose=dispose;
   function failed(){
     if(epoch!==voiceEpoch)return;
-    active=null;
+    const visible=valid();
+    dispose();
     stopVoiceLoop();
-    $('voice-status').textContent=en?'Playback unavailable. The answer is in chat.':'Hlas nelze přehrát. Odpověď najdeš v chatu.';
+    if(!visible)return;
+    $('voice-status').textContent=en?'Playback unavailable. Tap Play answer.':'Přehrávání se nespustilo. Klepni na Přehrát odpověď.';
+    $('chat-status').textContent=en?'Playback unavailable. Tap Read aloud.':'Zvuk se nepodařilo přehrát. Klepni na Přečíst u odpovědi.';
+    const replay=$('voice-replay'),retryEpoch=voiceEpoch;
+    replay.textContent=en?'Play answer':'Přehrát odpověď';
+    replay.hidden=false;replay.style.display='';
+    replay.onclick=()=>{
+      if(retryEpoch!==voiceEpoch||document.hidden||currentUserId!==owner||currentConversationId!==thread)return;
+      $('voice-status').textContent='';$('chat-status').textContent='';
+      speakText(text,true);
+    };
   }
   try{
-    synth.cancel();
+    if(synth.speaking||synth.pending)synth.cancel();
     if(recognition)resetMic();
     const voices=synth.getVoices();
     const voice=voices.find(v=>v.voiceURI===$('voice-choice').value)||
@@ -1184,8 +1209,9 @@ function speakText(text,force=false){
     voiceSpeaking=true;
     function next(){
       if(epoch!==voiceEpoch)return;
-      if(document.hidden||owner!==currentUserId){stopVoiceLoop();return}
+      if(!valid()){dispose();stopVoiceLoop();return}
       if(offset>=cleaned.length){
+        dispose();
         voiceSpeaking=false;
         if(voiceLoop)resumeVoice();
         return;
@@ -1200,18 +1226,58 @@ function speakText(text,force=false){
         if(/[\uD800-\uDBFF]$/.test(part))part=part.slice(0,-1);
       }
       offset+=part.length;
-      try{
-        const utterance=active=new SpeechSynthesisUtterance(part);
-        utterance.lang=locale;utterance.rate=rate;utterance.pitch=pitch;
-        utterance.volume=Number.isFinite(volume)?Math.max(0,Math.min(1,volume)):1;
-        if(voice)utterance.voice=voice;
-        utterance.onend=()=>{
-          if(active!==utterance||epoch!==voiceEpoch)return;
-          active=null;next();
-        };
-        utterance.onerror=()=>{if(active===utterance)failed()};
-        synth.speak(utterance);
-      }catch{failed()}
+      function play(retried){
+        if(epoch!==voiceEpoch)return;
+        if(!valid()){dispose();stopVoiceLoop();return}
+        try{
+          const utterance=active=new SpeechSynthesisUtterance(part);
+          utterance.lang=locale;utterance.rate=rate;utterance.pitch=pitch;
+          utterance.volume=Number.isFinite(volume)?Math.max(0,Math.min(1,volume)):1;
+          if(voice&&!retried)utterance.voice=voice;
+          let started=false;
+          function current(){
+            if(active!==utterance||epoch!==voiceEpoch)return false;
+            if(valid())return true;
+            dispose();stopVoiceLoop();return false;
+          }
+          function retry(){
+            if(!current())return;
+            if(started||retried){failed();return}
+            clearTimeout(timer);active=null;
+            try{synth.cancel()}catch{failed();return}
+            // Let the browser finish cancelling before submitting the same chunk.
+            timer=setTimeout(()=>play(true),180);
+          }
+          function start(){
+            if(!current()||started)return;
+            started=true;clearTimeout(timer);
+            timer=setTimeout(()=>{
+              if(!current())return;
+              if(!synth.speaking&&!synth.pending)utterance.onend();
+              else failed();
+            },Math.max(30000,part.length*350/rate));
+          }
+          utterance.onstart=start;
+          utterance.onboundary=start;
+          utterance.onend=()=>{
+            if(!current())return;
+            clearTimeout(timer);active=null;next();
+          };
+          utterance.onerror=event=>{
+            if(!current())return;
+            if(['voice-unavailable','language-unavailable','synthesis-failed','audio-busy','network','synthesis-unavailable'].includes(event?.error))retry();
+            else failed();
+          };
+          timer=setTimeout(()=>{
+            if(!current()||started)return;
+            if(synth.speaking&&!synth.paused)start();
+            else retry();
+          },3000);
+          if(synth.paused)synth.resume();
+          synth.speak(utterance);
+        }catch{failed()}
+      }
+      play(false);
     }
     next();
   }catch{failed()}
@@ -1636,7 +1702,7 @@ function startListening(){
     status(!SpeechRecognition?(en?'Speech recognition unavailable.':'Hlasové rozpoznávání není podporováno.'):(en?'Offline.':'Bez připojení.'));
     return;
   }
-  if(voiceSpeaking){voiceEpoch++;voiceSpeaking=false;window.speechSynthesis?.cancel()}
+  if(voiceSpeaking){clearPlayback();voiceEpoch++;voiceSpeaking=false;window.speechSynthesis?.cancel()}
   clearTimeout(voiceTimer);voiceTimer=null;
   const owner=currentUserId,thread=currentConversationId;
   try{
@@ -1710,7 +1776,7 @@ function startListening(){
 $('chat-mic').addEventListener('click',startListening);
 $('voice-start').addEventListener('click',()=>{voiceLoop=$('voice-handsfree').checked;startListening();});
 $('voice-handsfree').onchange=()=>{if(!$('voice-handsfree').checked)stopVoiceLoop();};
-$('voice-interrupt').onclick=()=>{voiceEpoch++;voiceSpeaking=false;window.speechSynthesis?.cancel();if(voiceLoop)resumeVoice();};
+$('voice-interrupt').onclick=()=>{clearPlayback();voiceEpoch++;voiceSpeaking=false;window.speechSynthesis?.cancel();if(voiceLoop)resumeVoice();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoiceLoop();});
 
 $('voice-stop').addEventListener('click',()=>{

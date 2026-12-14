@@ -92,11 +92,11 @@ export async function playbackScenarios(html,scenario){
      if(event==='throw')throw Error('Unavailable');
      spoken.push(item);
     }};
-    const env={window:{speechSynthesis:synth},SpeechSynthesisUtterance:class{constructor(text){this.text=text}},
+    const env={currentConversationId:'thread',clearPlayback(){},setTimeout(){},clearTimeout(){},window:{speechSynthesis:synth},SpeechSynthesisUtterance:class{constructor(text){this.text=text}},
      currentUserId:'first',voiceEpoch:0,document:{hidden:false},recognition:null,voiceEnabled:true,voiceRate:1.1,
      voiceSpeaking:false,lang:{value:language},voiceLoop:event!=='manual',resumeVoice(){resumed++},
      stopVoiceLoop(){env.voiceEpoch++;env.voiceLoop=false;env.voiceSpeaking=false;stopped++},
-     $:id=>({value:id==='voice-volume'?0.8:id==='voice-pitch'?1.1:''})};
+     $:id=>({style:{},value:id==='voice-volume'?0.8:id==='voice-pitch'?1.1:''})};
     code.runInNewContext(env);
     env.speakText(input);
     if(event==='throw'){assert.equal(stopped,1);assert.equal(spoken.length,0);return}

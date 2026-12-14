@@ -76,10 +76,11 @@ for(const status of [401,403,404])assert.equal((await requestWith(async()=>cache
 assert.equal((await requestWith(async()=>cache,new Response('',{status:503}),'?code=test')).status,503);
 assert.equal((await requestWith(async()=>({match:unavailable}),new Response('',{status:503}))).status,503);
 
-const speechEnv={...env,voiceEnabled:true,voiceRate:1,voiceSpeaking:false,voiceEpoch:0,recognition:null,
+const speechEnv={...env,clearPlayback(){},voiceEnabled:true,voiceRate:1,voiceSpeaking:false,voiceEpoch:0,recognition:null,
  SpeechSynthesisUtterance:class {},window:{speechSynthesis:{cancel(){},getVoices(){return []},speak(){throw Error('Playback unavailable')}}},
  stopVoiceLoop(){speechEnv.voiceSpeaking=false; speechEnv.stopped=true}};
 runInNewContext(parts('function speakText(','function updateVoiceButtons('),speechEnv);
+field('voice-replay').style={};
 speechEnv.speakText('Test');
 assert.equal(speechEnv.voiceSpeaking,false);
 assert.ok(speechEnv.stopped);
@@ -110,3 +111,74 @@ await requestEnv.sendChatMessage('Unsent message');
 assert.equal(requests[1].attachment.data,'QQ==');
 assert.equal(requestFields['chat-input'].value,'');
 assert.equal(requestFields['chat-attachment'].value,'');
+
+// Simulate an engine accepting speak() but never signalling start or failure.
+function playback(){
+ const queue=new Map(),items=[],fields={};
+ const field=id=>fields[id]??={style:{},classList:{remove(){}},value:'1'};
+ let id=0;
+ const synth={paused:true,speaking:false,pending:false,cancel(){this.speaking=this.pending=false},
+  resume(){this.paused=false},getVoices:()=>[{voiceURI:'local',lang:'cs-CZ'}],
+  speak(item){assert.equal(this.paused,false);items.push(item)}};
+ const ctx={window:{speechSynthesis:synth},SpeechSynthesisUtterance:class{constructor(text){this.text=text}},
+  voiceEnabled:true,voiceRate:1,lang:{value:'cs'},currentUserId:'user',currentConversationId:'thread',
+  document:{hidden:false},recognition:null,isListening:false,$:field,
+  setTimeout(fn,delay){queue.set(++id,{fn,delay});return id},clearTimeout(key){queue.delete(key)}};
+ runInNewContext(parts('let voiceLoop=','function updateVoiceButtons('),ctx);
+ const advance=delay=>{
+  const [key,job]=queue.entries().next().value;
+  assert.equal(job.delay,delay);queue.delete(key);job.fn();
+ };
+ ctx.speakText('Ahoj');
+ return {advance,ctx,items,synth,queue,field};
+}
+{
+ const {advance,items,queue,field}=playback();
+ advance(3000);advance(180);
+ assert.equal(items.length,2);
+ assert.equal(items[0].text,items[1].text);
+ assert.ok(items[0].voice);assert.equal(items[1].voice,undefined);
+ items[0].onend();items[0].onerror({error:'canceled'});
+ advance(3000);
+ assert.equal(queue.size,0);
+ assert.equal(field('voice-replay').hidden,false);
+ field('voice-replay').onclick();
+ assert.equal(field('voice-replay').hidden,true);
+ assert.equal(items.length,3);items[2].onstart();items[2].onend();
+ assert.equal(queue.size,0);
+}
+for(const action of ['stop','hide','owner','thread','replace']){
+ const {ctx,items,advance,queue}=playback();
+ advance(3000);
+ if(action==='stop')ctx.stopVoiceLoop();
+ if(action==='hide')ctx.document.hidden=true;
+ if(action==='owner')ctx.currentUserId='new';
+ if(action==='thread')ctx.currentConversationId='new';
+ if(action==='replace')ctx.speakText('Nová');
+ if(['hide','owner','thread'].includes(action))advance(180);
+ if(action==='replace'){assert.equal(items[1].text,'Nová');items[1].onend()}
+ assert.equal(items.length,action==='replace'?2:1);
+ assert.equal(queue.size,0);
+}
+{
+ const {advance,synth,items,queue}=playback();
+ synth.speaking=true;advance(3000);
+ assert.equal(items.length,1);
+ synth.speaking=false;advance(30000);
+ assert.equal(queue.size,0);
+}
+{
+ const {items,advance,field,queue}=playback();
+ items[0].onerror({error:'voice-unavailable'});advance(180);
+ items[1].onerror({error:'not-allowed'});
+ assert.equal(queue.size,0);assert.equal(field('voice-replay').hidden,false);
+}
+{
+ const {items,advance,queue,ctx}=playback();
+ ctx.speakText('A'.repeat(310));
+ items[1].onstart();items[1].onend();
+ advance(3000);advance(180);
+ assert.equal(items[3].text,'A'.repeat(70));
+ items[3].onstart();items[3].onerror({error:'network'});
+ assert.equal(queue.size,0);
+}
