@@ -136,3 +136,10 @@ assert.equal(objective.audit.goal,'Ověřit');
 assert.equal(objective.audit.impact,undefined);
 const service=snapshot(plannedFiles,()=>long,1,{area:1,goal:'Měřit',impact:{signal:'slower',versions:[]}});
 assert.equal(service.audit.impact.signal,'slower');
+
+const resumedPaths=['supabase/functions/elio-chat/index.ts','tests/editor.mjs','index.html','js/metrics.mjs'];
+const resumed=snapshot(resumedPaths,()=> 'x'.repeat(120000),1,{area:1,id:'a'.repeat(36),outcome:'failed'});
+assert.deepEqual(Object.keys(resumed.source).slice(0,2),resumedPaths.slice(0,2));
+assert.ok(Object.values(resumed.source).reduce((n,s)=>n+s.length,0)<=64000);
+assert.equal(resumed.source[resumedPaths[0]].length,41000);
+assert.match(resumed.audit.recovery,/Previous generation/);

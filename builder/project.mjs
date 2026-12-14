@@ -58,9 +58,11 @@ export function snapshot(paths,read,day,priority){
  const test='tests/'+checks[index]+'.mjs';
  // Visit one additional file per day, independently of the focus rotation.
  const rotation=planned?safe.filter(p=>p!==primary):safe;
- const other=rotation.length?rotation[day%rotation.length]:undefined;
+ // A resumed audit prioritizes the affected code and its tests over daily exploration.
+ const resumed=planned&&/^[a-f0-9-]{36}$/.test(priority?.id)&&priority.outcome==='failed';
+ const other=!resumed&&rotation.length?rotation[day%rotation.length]:undefined;
  const round=Math.floor(day/Math.max(1,rotation.length));
- let budget=108000;
+ let budget=resumed?64000:108000;
  for(const p of new Set([primary,other,test,'js/experience.json','css/owner.css','js/studio-tools.mjs','tests/autonomy.mjs','index.html','supabase/functions/elio-chat/index.ts',...safe])){
   if(!safe.includes(p)||budget<500)continue;
   const raw=protectedSource(read(p));
@@ -73,6 +75,7 @@ export function snapshot(paths,read,day,priority){
   budget-=source[p].length;
  }
  const audit=planned?{area:index,reason:priority.reason,last:priority.last,outcome:priority.outcome}:undefined;
+ if(resumed)audit.recovery='Previous generation failed. Focus on the primary file and its tests. Prefer one small verifiable change, or an empty change list when evidence is insufficient.';
  if(audit&&typeof priority.goal==='string'){
   audit.goal=priority.goal.slice(0,200);
   audit.comparison='Define a reproducible before/after check against the goal. Distinguish observed results from expectations. Release statistics are aggregate signals, never proof of causation.';
