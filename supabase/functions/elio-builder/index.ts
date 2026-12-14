@@ -14,23 +14,26 @@ async function rpc(name:string,args:unknown){
   return res.json();
 }
 // A fixed capability check, only for authenticated release jobs. No chat data.
+const candidates=['gemini-3.8-flash','gemini-4-hydrogen','gemini-3.1-flash-lite'];
 async function probeFreeModels(){
  const key=Deno.env.get('GEMINI_API_KEY');
  if(!key)return 'missing key';
- const outcomes=[];
- for(const model of ['gemma-4-31b-it','gemma-4-26b-a4b-it']){
+ if(Deno.env.get('ELIO_SINGLE_MODEL')==='true')return 'single model';
+ const checks=await Promise.all(candidates.map(async model=>{
   try{
    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{
-    method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:AbortSignal.timeout(model.includes('31b')?30000:18000),
+    method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:AbortSignal.timeout(22000),
     body:JSON.stringify({system_instruction:{parts:[{text:'Answer with only the requested word.'}]},
       contents:[{role:'user',parts:[{text:'Reply with the word OK'}]}],
-      generationConfig:{temperature:0.2,topP:0.9,maxOutputTokens:256}})});
+      generationConfig:{maxOutputTokens:512}})});
+   if(!r.ok)return model+' '+r.status;
    const data=await r.json();
    const answer=data.candidates?.[0]?.content?.parts?.filter((p:any)=>!p.thought).map((p:any)=>p.text).join('').trim();
-   outcomes.push(model.slice(8,11)+' '+(r.ok?(/^OK[.!]?$/i.test(answer||'')?'OK':'unexpected'):r.status));
-  }catch(error){outcomes.push(model.slice(8,11)+(error instanceof Error&&error.name==='TimeoutError'?' timeout':' unavailable'))}
- }
- return outcomes.join(', ');
+   return model+(/^OK[.!]?$/i.test(answer||'')?' OK':' unexpected');
+  }catch{return model+' timeout'}
+ }));
+ const credentials=[['Groq','GROQ_API_KEY'],['CF','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ACCOUNT_ID'],['OR','OPENROUTER_API_KEY']];
+ return [...checks,...credentials.map(([name,...keys])=>name+(keys.every(k=>Deno.env.get(k))?' configured':' off'))].join(', ');
 }
 type DraftResult={proposal?:any,reason:string,retry:boolean};
 async function generateDraft(model:string,key:string,instructions:string,input:any,kind:string,timeout:number):Promise<DraftResult>{
@@ -79,7 +82,7 @@ Deno.serve(async req=>{
     if(body.op==='monitor'){
       if(body.checkModels===true&&body.sample?.ok){
         const result=await probeFreeModels();
-        body.sample.detail='Gemma 4 · '+result+'\n'+body.sample.detail;
+        body.sample.detail='Modely · '+result+'\n'+body.sample.detail;
       }
       return send(await rpc('elio_health',{sample:body.sample}));
     }
