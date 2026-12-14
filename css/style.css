@@ -774,3 +774,73 @@ button:focus-visible{outline:2px solid #a8d8ff;outline-offset:3px}
 #app .chat-input-area textarea{background:transparent}
 @media(max-width:760px){#app #mobile-nav{background:linear-gradient(145deg,#b9eaff36,#11243b9c 50%,#a18bff36);border:1px solid #c4eaff99;box-shadow:inset 0 2px 1px #fff7,inset 0 -1px 2px #bba0ff77,0 8px 30px #0007;-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%)}}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#app .panel,#app .sidebar,#app .section-hero,#app #mobile-nav{background:#102139ed}}
+
+/* Workspace sections share the same tap target on phones and desktops. */
+#app #view-notes{grid-template-columns:minmax(0,1fr);gap:12px}
+#app #view-notes>.workspace-group{
+  --inset:clamp(14px,3vw,22px);
+  padding:0 var(--inset);
+  border-radius:18px;
+  overflow-wrap:anywhere;
+  scroll-margin-top:14px;
+}
+#app #view-notes>.workspace-group[open]{padding-bottom:var(--inset)}
+#view-notes .workspace-group>summary,#view-notes .studio-menu>summary{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  list-style:none;
+  color:#d5f3ff;
+  font-size:16px;
+  font-weight:600;
+  line-height:1.35;
+  cursor:pointer;
+  min-height:56px;
+  padding:10px var(--inset);
+  margin:0 calc(-1 * var(--inset));
+  border-radius:inherit;
+}
+#view-notes summary:focus-visible{outline:2px solid #82e1ff;outline-offset:-3px}
+#view-notes .workspace-group>summary::-webkit-details-marker,
+#view-notes .studio-menu>summary::-webkit-details-marker{display:none}
+#view-notes .workspace-group>summary svg{width:21px;height:21px;flex:none;color:#80deff}
+#view-notes .workspace-group>summary::after,#view-notes .studio-menu>summary::after{
+  content:"";
+  margin-left:auto;
+  margin-right:4px;
+  flex:none;
+  width:8px;
+  height:8px;
+  border-right:2px solid #94dfff;
+  border-bottom:2px solid #94dfff;
+  transform:rotate(45deg) translate(-2px,-2px);
+}
+#view-notes .workspace-group[open]>summary::after,#view-notes .studio-menu[open]>summary::after{
+  transform:rotate(225deg) translate(-2px,-2px);
+}
+#view-notes .workspace-group[open]>summary{
+  color:#91e7ff;
+  margin-bottom:12px;
+  border-radius:18px 18px 0 0;
+  border-bottom:1px solid #95d7ff33;
+}
+#view-notes .studio-area{margin-top:20px;padding-top:16px;border-top:1px solid #95d7ff33}
+#view-notes .studio-menu{margin-top:8px;border:1px solid #8cc9ef44;background:#0611254d;border-radius:13px}
+#view-notes .studio-menu>summary{margin:0;min-height:46px;font-size:14px;padding:10px 12px}
+#view-notes .studio-menu[open]{padding-bottom:10px}
+#view-notes .studio-menu>div{margin:0 10px;flex-wrap:wrap}
+#view-notes #studio-tools,#view-notes .studio-actions{display:flex;flex-wrap:wrap;gap:8px}
+#app #view-notes .studio-menu button{min-height:44px;margin:0;font-size:14px;white-space:normal}
+#app #view-notes :is(button,input,textarea,select,.due-field){min-width:0;max-width:100%;box-sizing:border-box}
+#app #view-notes .due-field{display:block;width:100%}
+#app #view-notes #task-due{display:block;width:100%;min-height:46px}
+#view-notes #task-due::-webkit-date-and-time-value{text-align:left}
+#view-notes .controls{flex-wrap:wrap}
+#view-notes :is(input,textarea,summary,button){scroll-margin-bottom:120px}
+@media(max-width:760px){
+  #app #view-notes{gap:10px}
+  #app #view-notes .section-hero{min-height:0;padding:14px 16px}
+  #app #view-notes .section-hero h2{font-size:20px}
+  #app #view-notes .section-art{width:66px}
+  #app #view-notes .studio-menu button{width:100%}
+}
