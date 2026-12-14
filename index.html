@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#080A12">
 <title>E.L.IO. – Intelligence Ecosystem</title>
 
-<link rel="stylesheet" href="/Atlas-ia/css/style.css?v=cosmic-glass-v19">
+<link rel="stylesheet" href="/Atlas-ia/css/style.css?v=cosmic-glass-v20">
 <style>
 #app .elio-thinking{display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;margin:12px 0;padding:12px 16px;border:1px solid #a6eaff88;border-radius:20px;background:linear-gradient(130deg,#a8eaff20,#152b4c66,#c18aff22);box-shadow:inset 0 1px 1px #e5ffff55,0 0 18px #00bfff22;color:#e5f6ff;font-size:13px}
 #app .thinking-orb{width:26px;height:26px;flex:none;border-radius:50%;background:radial-gradient(circle at 30% 25%,#e0ffff,#00baff 25%,#16459a 55%,#7d38c8);box-shadow:0 0 12px #00cfff88;animation:elio-think-pulse 1.8s ease-in-out infinite}
@@ -162,7 +162,7 @@
 
           <div id="custom-tools" style="display:none;max-height:35vh;overflow:auto;padding:6px"></div><div id="release-shortcuts" style="display:none;gap:6px;max-width:100%;overflow-x:auto;padding:3px"></div><div id="view-buttons" style="display:flex;gap:6px;overflow-x:auto"></div><textarea id="chat-input"
             placeholder="Napiš zprávu..."
-            maxlength="8000"></textarea><div id="connection-state" role="status" class="muted"></div><div id="chat-count" class="muted" aria-live="polite"></div><div id="attachment-info" role="status" class="muted"></div>
+            maxlength="8000"></textarea><div id="connection-state" role="status" class="muted"></div><small id="active-mode"></small><div id="chat-count" class="muted" aria-live="polite"></div><div id="attachment-info" role="status" class="muted"></div>
 
           <div class="controls">
             <button class="primary" id="chat-send">
@@ -179,18 +179,20 @@
             </button>
           </div>
 
-          <details class="studio-menu" id="chat-files">
+          <div class="chat-extras">
+          <details class="studio-menu" name="chat-extra" id="chat-files">
         <summary><span>Příloha</span></summary>
         <label class="muted">Příloha pro AI (obrázek / PDF, max. 2 MB)<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" id="chat-attachment-choose">Vybrat soubor</button><span class="muted" id="chat-attachment-filename">Není vybrán žádný soubor</span><input hidden style="display:none" id="chat-attachment" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"></div></label><button id="attachment-clear" class="secondary">Odebrat přílohu</button><div class="muted">Soubor bude odeslán poskytovateli AI, originál se neukládá do archivu.</div>
       </details>
-          <details class="studio-menu" id="prompt-library">
-        <summary><span>Šablony zpráv</span></summary>
+          <details class="studio-menu" name="chat-extra" id="prompt-library">
+        <summary><span>Šablony</span></summary>
         <input id="prompt-search" placeholder="Hledat šablonu"><select id="prompt-category"></select><div id="prompt-count" class="muted" role="status"></div><div id="prompt-results" style="max-height:240px;overflow:auto"></div>
       </details>
-          <details class="studio-menu" id="chat-options">
-        <summary><span>Režim práce a koncept</span><small id="active-mode"></small></summary>
+          <details class="studio-menu" name="chat-extra" id="chat-options">
+        <summary><span>Režim</span></summary>
         <label>Režim práce<select id="work-mode"><option value="chat">Konverzace</option><option value="plan">Plánování</option><option value="review">Kontrola výsledku</option><option value="team">Týmová analýza</option></select></label><button id="chat-clear-draft" class="secondary">Vymazat koncept</button>
-      </details><div id="chat-status"></div>
+      </details>
+          </div><div id="chat-status"></div>
 
         </div>
 
@@ -566,7 +568,7 @@ function localizeLogin(){
   document.querySelectorAll('.entry button').forEach(b=>b.setAttribute('aria-label',en?'Show password':'Zobrazit heslo'));
   setStatus('');
 }
-const translations=new Map([
+const translations=new Map([['Šablony','Templates'],['Režim','Mode'],
  ['Najít funkci','Find a feature'],['Např. kalendář, hlas, export','Try calendar, voice, export'],
  ['Příloha','Attachment'],['Šablony zpráv','Message templates'],['Režim práce a koncept','Work mode and draft'],
  ['Historie rozhovorů','Conversation history'],['Správa archivu','Archive tools'],
@@ -736,6 +738,35 @@ $('find-panel').onkeydown=event=>{
 $('voice-preferences').onclick=()=>jumpFeature('settings-voice-box');
 finderLanguage();
 // End feature finder
+// Mobile Safari can resize the visual viewport without resizing the layout viewport.
+const chatMenus=document.querySelectorAll('.chat-extras details');
+for(const menu of chatMenus)menu.addEventListener('toggle',()=>{
+  if(menu.open)for(const other of chatMenus)if(other!==menu)other.open=false;
+});
+function fitChatViewport(){
+  const viewport=window.visualViewport;
+  const app=$('app');
+  const writing=$('view-chat').classList.contains('active')&&
+    $('view-chat').contains(document.activeElement)&&document.activeElement.matches('textarea,input');
+  const compact=!!(writing&&viewport&&viewport.scale===1&&window.innerHeight-viewport.height>100);
+  app.classList.toggle('chat-keyboard',compact);
+  if(compact)app.style.setProperty('--chat-height',Math.floor(viewport.height)+'px');
+  else app.style.removeProperty('--chat-height');
+}
+window.visualViewport?.addEventListener('resize',fitChatViewport);
+$('view-chat').addEventListener('focusin',fitChatViewport);
+$('view-chat').addEventListener('focusout',()=>requestAnimationFrame(fitChatViewport));
+
+// Follow the latest reply through resizes, unless the reader scrolled back.
+const chatLog=$('chat-messages');
+let followReplies=true;
+chatLog.addEventListener('scroll',()=>{
+  if(chatLog.clientHeight)followReplies=chatLog.scrollHeight-chatLog.clientHeight-chatLog.scrollTop<24;
+},{passive:true});
+if(window.ResizeObserver)new ResizeObserver(()=>{
+  if(followReplies&&chatLog.clientHeight)chatLog.scrollTop=chatLog.scrollHeight;
+}).observe(chatLog);
+
 function showView(name,fromFinder=false){
   if(!$('find-panel').hidden)closeFinder();
   if(!pageTitles[name]) return;
@@ -747,6 +778,7 @@ function showView(name,fromFinder=false){
   });
 
   $('view-'+name).classList.add('active');
+  fitChatViewport();
 
   document.querySelectorAll('[data-view]').forEach(button=>{
     button.classList.toggle(
@@ -2562,6 +2594,8 @@ function renderPhrases(reset=false){
 $('elio-lang').addEventListener('change',()=>queueMicrotask(()=>renderPhrases()));
 // End shortcut editor
 function showLoggedOut(){
+  $('app').classList.remove('chat-keyboard');
+  $('app').style.removeProperty('--chat-height');
   resetMail();
   closeFinder();
   document.querySelectorAll('#app .view details[open]').forEach(section=>section.open=false);
