@@ -120,7 +120,7 @@ export function digest(rows,now=Date.now()){
   suspect:rows.filter(r=>r.group==='suspect').length};
 }
 
-export function mountMail(root,isEnglish){
+export function mountMail(root,isEnglish,gmail={enabled:gmailEnabled,loadIdentity,authorize,readInbox}){
  let rows=[],generation=0,busy=false,filter='all',notice='';
  const el=(tag,text,parent=root)=>{
   const node=document.createElement(tag);
@@ -132,6 +132,12 @@ export function mountMail(root,isEnglish){
  const button=(parent,fn,primary=false)=>{
   const b=el('button','',parent);b.type='button';b.className=primary?'primary':'secondary';b.onclick=fn;return b;
  };
+ const accounts=el('details');accounts.className='studio-menu';
+ const heading=el('summary','',accounts),content=el('div','',accounts);
+ const provider=el('select','',content);
+ for(const name of ['Gmail','Seznam','iCloud','Outlook'])provider.add(new Option(name,name));
+ provider.value='Gmail';
+ const info=el('p','',content),state=el('p','',content);state.setAttribute('role','status');
  const intro=el('p');intro.className='muted';
  const subject=el('input'),body=el('textarea');
  subject.maxLength=240;body.maxLength=50000;body.rows=4;
@@ -140,10 +146,11 @@ export function mountMail(root,isEnglish){
  }
  const controls=el('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:10px 0';
  const file=el('input');file.type='file';file.multiple=true;file.accept='.eml,.mbox,message/rfc822,application/mbox';file.style.display='none';
- function add(mail){
+ function add(mail,fromInbox=null){
+  if(fromInbox&&rows.some(row=>row.fromInbox===fromInbox))return false;
   const {subject,sender,body,messageId}=mail;
   if(messageId&&Number.isFinite(mail.date)&&rows.some(r=>r.messageId===messageId&&r.sender===sender&&r.subject===subject&&r.date===mail.date))return false;
-  rows.push({subject,sender,messageId,date:mail.date,preview:body.replace(/\s+/g,' ').slice(0,300),...classify(subject,body)});
+  rows.push({fromInbox,subject,sender,messageId,date:mail.date,preview:body.replace(/\s+/g,' ').slice(0,300),...classify(subject,body)});
   return true;
  }
  const submit=button(controls,()=>{
@@ -158,7 +165,7 @@ export function mountMail(root,isEnglish){
   filter='all';notice='';render();
  });
  function clear(){
-  generation++;controller?.abort();controller=null;busy=false;rows=[];notice='';filter='all';subject.value=body.value=file.value='';render();
+  generation++;forget();provider.value="Gmail";accounts.open=false;controller?.abort();controller=null;busy=false;rows=[];notice='';filter='all';subject.value=body.value=file.value='';render();
  }
  const reset=button(controls,clear);
  const status=el('p');status.setAttribute('role','status');
@@ -166,33 +173,62 @@ export function mountMail(root,isEnglish){
  list.style.cssText='max-height:58vh;overflow-y:auto;overscroll-behavior:contain';
  select.onchange=()=>{filter=select.value;render();list.scrollTop=0};
  summary.style.cssText='margin:12px 0;overflow-wrap:anywhere';
- let authReady=false,controller=null;
- const google=button(controls,async()=>{
-  if(!gmailEnabled||busy||rows.length>=50)return;
+ let authReady=false,controller=null,session=null,expiry=null,issue='';
+ function expire(){
+  forget();issue='expired';filter='all';rows=rows.filter(row=>!row.fromInbox);
+ }
+ function forget(){
+  clearTimeout(expiry);session=null;issue='';
+ }
+ provider.onchange=()=>{issue='';render()};
+ const disconnect=button(content,clear);
+ const manage=el('a','',content);
+ manage.href='https://myaccount.google.com/connections';
+ manage.target='_blank';manage.rel='noopener noreferrer';
+ manage.style.color='#9deaff';
+ const google=button(content,async()=>{
+  if(provider.value!=='Gmail'||!gmail.enabled||busy||rows.length>=50)return;
   const token=++generation;
   const task=controller=new AbortController();
-  busy=true;notice='';render();
+  busy=true;notice=issue='';render();
   const timeout=setTimeout(()=>task.abort(),90000);
   try{
-   if(!authReady){await loadIdentity();authReady=true;return}
-   const access=await authorize(task.signal);
-   if(token!==generation)return;
+   if(!authReady){
+    await gmail.loadIdentity(task.signal);
+    if(token===generation&&!task.signal.aborted)authReady=true;
+    return;
+   }
+   if(session&&session.expires<=Date.now()){expire();return}
+   if(!session){
+    const grant=await gmail.authorize(task.signal);
+    if(token!==generation||task.signal.aborted)return;
+    session=grant;
+    expiry=setTimeout(()=>{
+     if(session!==grant)return;
+     expire();render();
+    },Math.max(0,grant.expires-Date.now()));
+   }
    const before=rows.length;
-   const skipped=await readInbox(access,task.signal,Math.min(20,50-before),data=>{
-    if(token===generation)add(parseMail(data));
+   const skipped=await gmail.readInbox(session.token,task.signal,Math.min(20,50-before),(data,id)=>{
+    if(token===generation&&session&&!task.signal.aborted)add(parseMail(data),id);
    });
    if(token===generation){
     notice=skipped||(before===rows.length?'none':'');
     filter='all';
    }
-  }catch{if(token===generation)notice='google'}
-  finally{
+  }catch(error){
+   if(token===generation){
+    if(error.message==='expired')expire();
+    issue=error.message||'google';
+   }
+  }finally{
    clearTimeout(timeout);
-   if(token===generation){controller=null;busy=false;render()}
+   if(token===generation){
+    if(task.signal.aborted)issue='timeout';
+    controller=null;busy=false;render();
+   }
   }
- });
- google.hidden=!gmailEnabled;
- if(!gmailEnabled)google.style.display='none';
+ },true);
  file.onchange=async()=>{
   const files=Array.from(file.files);file.value='';
   if(!files.length||busy)return;
@@ -222,10 +258,32 @@ export function mountMail(root,isEnglish){
   busy=false;filter='all';notice=limited?'partial':errors;render();
  };
  function render(){
-  intro.textContent=t('Gmail, Seznam, iCloud · Vlož text nebo načti až 20 souborů EML (2 MB) či MBOX (16 MB). Nejvýše 50 zpráv. Třídění podle pravidel probíhá jen zde. Po zavření panelu se zprávy vymažou.','Gmail, Seznam, iCloud · Paste text or select up to 20 EML (2 MB) or MBOX (16 MB) files. Up to 50 messages. Local rules only. Closing this panel clears messages.');
-  intro.textContent+=gmailEnabled?t(' Gmail načte na vyžádání až 20 zpráv z posledního dne.',' Gmail reads up to 20 inbox messages from the last day on request.'):t(' Bez připojení ke schránce.',' No inbox connection.');
-  google.textContent=authReady?t('Povolit čtení Gmailu','Allow Gmail reading'):t('Připravit Gmail','Set up Gmail');
-  google.disabled=busy||rows.length>=50;
+  const available=provider.value==='Gmail'&&gmail.enabled;
+  heading.textContent=t('Poštovní účty','Mail accounts')+(session?' · Gmail':'');
+  provider.setAttribute('aria-label',t('Poskytovatel e-mailu','Email provider'));
+  provider.disabled=busy||!!session;
+  info.textContent=available?
+   t('Google povolí čtení celé schránky. E.L.IO. načte na vyžádání až 20 doručených zpráv za poslední den. Nic neodesílá ani nemaže. Zavření panelu ukončí připojení v aplikaci.','Google grants read access to the entire mailbox. E.L.IO. reads up to 20 inbox messages from the last day on request. No sending or deleting. Closing the panel ends the local connection.'):
+   provider.value+t(' · Přímé připojení zatím není dostupné. Níže můžeš vložit text nebo načíst soubor.',' · Direct connection is not available yet. Paste text or import a file below.');
+  const problems={
+   popup_closed:t('Přihlášení bylo zavřeno.','Sign-in closed.'),
+   popup_failed_to_open:t('Povol vyskakovací okna pro E.L.IO. a zkus to znovu.','Allow pop-ups for E.L.IO. and retry.'),
+   denied:t('Přístup nebyl povolen.','Access was denied.'),
+   expired:t('Připojení vypršelo. Přihlas se znovu.','Connection expired. Sign in again.'),
+   timeout:t('Čas vypršel. Zkus to znovu.','Timed out. Try again.')
+  };
+  state.textContent=!available?'':busy?t('Načítám…','Loading…'):
+   issue?(Object.hasOwn(problems,issue)?problems[issue]:t('Gmail se nepodařilo načíst. Zkus to znovu.','Could not load Gmail. Retry.')):
+   rows.length>=50?t('Panel je plný. Vymaž ho pro další načtení.','Panel full. Clear it to load more.'):
+   session?t('Gmail připojen pro tento panel.','Gmail connected for this panel.'):'';
+  google.textContent=session?t('Obnovit poštu','Refresh inbox'):authReady?t('Připojit přes Google','Connect with Google'):t('Pokračovat ke Googlu','Continue to Google');
+  google.style.display=available?'block':'none';
+  google.disabled=!available||busy||rows.length>=50;
+  disconnect.style.display=session||controller?'block':'none';
+  disconnect.textContent=t('Odpojit a vymazat panel','Disconnect and clear panel');
+  manage.style.display=available?'block':'none';
+  manage.textContent=t('Spravovat oprávnění u Googlu ↗','Manage Google permissions ↗');
+  intro.textContent=t('Vlož text nebo načti až 20 souborů EML (2 MB) či MBOX (16 MB). Nejvýše 50 zpráv. Třídění probíhá v zařízení. Zavřením panelu se místní kopie zpráv vymažou.','Paste text or import up to 20 EML (2 MB) or MBOX (16 MB) files. Up to 50 messages. Sorting stays on this device. Closing this panel clears local copies.');
   subject.placeholder=t('Předmět','Subject');body.placeholder=t('Text e-mailu','Message text');
   for(const n of [subject,body])n.setAttribute('aria-label',n.placeholder);
   submit.textContent=t('Roztřídit','Classify');load.textContent=t('Načíst EML / MBOX','Import EML / MBOX');
@@ -233,7 +291,6 @@ export function mountMail(root,isEnglish){
   submit.disabled=load.disabled=busy||rows.length>=50;demo.disabled=busy||rows.length>45;
   status.textContent=busy?t('Načítám…','Loading…'):notice==='empty'?t('Vlož předmět nebo text.','Enter a subject or text.'):
    notice==='partial'?t('Načtena jen část výběru. Limit je 50 zpráv po 2 MB nebo 150 pokusů a 40 MB na výběr.','Partial import. Limit of 50 messages of 2 MB each or 150 attempts and 40 MB per selection.'):
-   notice==='google'?t('Čtení Gmailu se nepodařilo dokončit.','Gmail read did not complete.'):
    notice==='none'?t('Žádné další zprávy za poslední den.','No additional messages in the last day.'):
    notice==='limit'?t('Nejvýše 20 souborů naráz a 50 zpráv v panelu.','Limit of 20 files at once and 50 messages in the panel.'):
    (notice?t('Přeskočeno kvůli formátu, velikosti nebo duplicitě: ','Skipped due to format, size or duplication: ')+notice+'. ':'')+

@@ -150,8 +150,49 @@ import {mountMail} from '../js/mail.mjs';
   const root=new Element('div');
   let english=false;
   const panel=mountMail(root,()=>english);
-  const [,subject,input,controls,file,status,summaryPanel,filter,list]=root.children;
+  const [accounts,,subject,input,controls,file,status,summaryPanel,filter,list]=root.children;
   const [submit,,demo,reset]=controls.children;
+  const [provider,info]=accounts.children[1].children;
+  for(const name of ['Seznam','iCloud','Outlook']){
+   provider.value=name;provider.onchange();
+   assert.ok(info.textContent.includes(name)&&info.textContent.includes('není dostupné'));
+  }
+  panel.clear();
+  assert.equal(provider.value,'Gmail');
+  const simulated=new Element('div');
+  let authCalls=0,reads=0,late,fail='';
+  const connection=mountMail(simulated,()=>false,{
+   enabled:true,loadIdentity:async()=>{},
+   authorize:async()=>{
+    authCalls++;
+    if(fail==='wait')return new Promise(resolve=>late=resolve);
+    if(fail)throw Error(fail);
+    return {token:'mock',expires:Date.now()+60000};
+   },
+   readInbox:async(token,signal,limit,consume)=>{
+    assert.equal(token,'mock');assert.ok(limit<=20);
+    if(fail==='expired')throw Error('expired');
+    reads++;consume(new TextEncoder().encode('Subject: Example\n\nTest'),'same-id');
+    return 0;
+   }
+  });
+  const accountMenu=simulated.children[0];
+  const [picker,,message,disconnect,,connect]=accountMenu.children[1].children;
+  const messages=simulated.children.at(-1);
+  assert.equal(authCalls,0);
+  await connect.onclick();assert.equal(authCalls,0);
+  fail='popup_failed_to_open';await connect.onclick();assert.match(message.textContent,/vyskakovací/);
+  fail='';await connect.onclick();await connect.onclick();
+  assert.equal(reads,2);assert.equal(authCalls,2);assert.ok(picker.disabled);
+  assert.equal(messages.children.length,1);
+  fail='expired';await connect.onclick();assert.equal(messages.children.length,0);
+  assert.match(message.textContent,/vypršelo/);
+  fail='';await connect.onclick();disconnect.onclick();
+  assert.equal(messages.children.length,0);assert.ok(!picker.disabled);
+  fail='wait';const pendingLogin=connect.onclick();connection.clear();
+  late({token:'mock',expires:Date.now()+60000});await pendingLogin;
+  assert.equal(reads,3);assert.equal(messages.children.length,0);
+  assert.ok(!accountMenu.open&&!picker.disabled);
   demo.onclick();
   assert.equal(list.children.length,5);
   assert.match(summaryPanel.children[0].textContent,/Přehled.*5/);
@@ -241,3 +282,30 @@ await assert.rejects(readInbox('demo',controller.signal,1,()=>{},async()=>new Re
 controller.abort();
 await assert.rejects(readInbox('demo',controller.signal,1,()=>{},fake));
 assert.equal(calls.length,4);
+
+// Exercise the authorization callbacks without loading Google or any real account.
+{
+ const source=readFileSync('js/gmail.mjs','utf8').replace(/const clientId='[^']*';/,"const clientId='123-demo.apps.googleusercontent.com';");
+ const auth=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ let args,granted=true;
+ globalThis.window={google:{accounts:{oauth2:{
+  initTokenClient(options){args=options;return {requestAccessToken(){}}},
+  hasGrantedAllScopes(){return granted}
+ }}}};
+ try{
+  const begin=()=>auth.authorize(new AbortController().signal);
+  const grant=begin();
+  assert.equal(args.scope,'https://www.googleapis.com/auth/gmail.readonly');
+  assert.equal(args.include_granted_scopes,false);
+  args.callback({access_token:'example',expires_in:3600});
+  assert.ok((await grant).expires>Date.now());
+  const denied=begin();args.callback({error:'access_denied'});
+  await assert.rejects(denied,/denied/);
+  granted=false;
+  const missing=begin();args.callback({access_token:'example',expires_in:3600});
+  await assert.rejects(missing,/authorization/);
+  const closed=begin();args.error_callback({type:'popup_closed'});
+  await assert.rejects(closed,/popup_closed/);
+ }finally{delete globalThis.window}
+}
+console.log('Mail account controls and simulated Gmail authorization passed');
