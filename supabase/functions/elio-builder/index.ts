@@ -38,8 +38,45 @@ async function probeFreeModels(){
  const credentials=[['Groq','GROQ_API_KEY'],['CF','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ACCOUNT_ID'],['OR','OPENROUTER_API_KEY']];
  return [...checks,...credentials.map(([name,...keys])=>name+(keys.every(k=>Deno.env.get(k))?' configured':' off'))].join(', ');
 }
+function draftSchema(project:boolean){
+ const fields=project?['file','before','after']:['file','code'];
+ return {type:'OBJECT',required:['report','changes'],properties:{
+  report:{type:'STRING'},changes:{type:'ARRAY',maxItems:3,items:{type:'OBJECT',required:fields,
+   properties:Object.fromEntries(fields.map(k=>[k,{type:'STRING'}]))}}
+ }};
+}
+// Recover only the JSON envelope. Never rewrite a patch string or infer missing edits.
+function parseDraft(raw:string,kind:string,project:boolean){
+ const text=raw.trim().replace(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/i,'$1');
+ let value:any,normalized=false;
+ try{value=JSON.parse(text)}catch{
+  if(kind!=='code')throw Error('format');
+  // Drop only trailing commas outside strings. Invalid or truncated JSON still fails.
+  const clean=text.replace(/"(?:\\.|[^"\\])*"|,(?=\s*[}\]])/g,part=>part===','?'':part);
+  value=JSON.parse(clean);normalized=true;
+ }
+ if(kind==='code'){
+  if(typeof value==='string'){value=JSON.parse(value);normalized=true}
+  if(typeof value?.changes==='string'){value.changes=JSON.parse(value.changes);normalized=true}
+  if(value?.changes&&typeof value.changes==='object'&&!Array.isArray(value.changes)&&typeof value.changes.file==='string'){
+   value.changes=[value.changes];normalized=true;
+  }
+  if(!Array.isArray(value?.changes)||value.changes.length>3)return null;
+  const seen=new Set<string>();
+  for(const item of value.changes){
+   if(!item||typeof item.file!=='string'||!item.file.trim()||seen.has(item.file))return null;
+   seen.add(item.file);
+   if(project){
+    if(typeof item.before!=='string'||typeof item.after!=='string'||!item.after.trim()||
+      item.before===item.after||item.before.length>2500||item.after.length>2500)return null;
+   }else if(typeof item.code!=='string')return null;
+  }
+ }
+ if(typeof value?.report!=='string'||!value.report.trim())return null;
+ return {value,normalized};
+}
 type DraftResult={proposal?:any,reason:string,retry:boolean};
-async function generateDraft(model:string,key:string,instructions:string,input:any,kind:string,timeout:number):Promise<DraftResult>{
+async function generateDraft(model:string,key:string,instructions:string,input:any,kind:string,timeout:number,project=false):Promise<DraftResult>{
   const fail=(reason:string,retry=false)=>({reason,retry});
   const gemma=model.startsWith('gemma-');
   let data;
@@ -48,8 +85,12 @@ async function generateDraft(model:string,key:string,instructions:string,input:a
       method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:AbortSignal.timeout(timeout),
       body:JSON.stringify({system_instruction:{parts:[{text:instructions+'\nReturn a single valid JSON object, without Markdown fences.'}]},
         contents:[{role:'user',parts:[{text:JSON.stringify(input)}]}],
-        generationConfig:{...(model==='gemini-4-hydrogen'?{}:{temperature:0.1}),...(gemma?{}:{responseMimeType:'application/json'}),maxOutputTokens:kind==='analysis'?2500:6000}})
+        generationConfig:{...(model==='gemini-4-hydrogen'?{}:{temperature:0.1}),...(gemma?{}:{responseMimeType:'application/json',...(kind==='code'?{responseSchema:draftSchema(project)}:{})}),maxOutputTokens:kind==='analysis'?2500:6000}})
     });
+    if(response.status===400&&!gemma&&kind==='code'){
+      const problem=await response.json().catch(()=>null);
+      if(/response.?schema|response.?mime.?type/i.test(String(problem?.error?.message)))return fail('nepodporované schéma',true);
+    }
     if(!response.ok)return fail('HTTP '+response.status,[404,408,429,500,502,503,504].includes(response.status));
     data=await response.json();
   }catch(e){
@@ -61,10 +102,9 @@ async function generateDraft(model:string,key:string,instructions:string,input:a
   if(c.finishReason==='MAX_TOKENS')return fail('neúplný výstup',true);
   try{
     const raw=c.content.parts.filter((p:any)=>!p.thought&&typeof p.text==='string').map((p:any)=>p.text).join('').trim();
-    const proposal=JSON.parse(raw.replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,'$1'));
-    if(typeof proposal?.report!=='string'||!proposal.report.trim()||
-       (kind==='code'&&(!Array.isArray(proposal.changes)||proposal.changes.length>3)))return fail('neplatná struktura návrhu',true);
-    return {proposal,reason:'OK',retry:false};
+    const parsed=parseDraft(raw,kind,project);
+    if(!parsed)return fail('neplatná struktura návrhu',true);
+    return {proposal:parsed.value,reason:parsed.normalized?'opraven formát JSON':'OK',retry:false};
   }catch{return fail('neplatný JSON návrhu',true)}
 }
 
@@ -184,10 +224,18 @@ Deno.serve(async req=>{
       const alternative=kind==='analysis'?'gemma-4-26b-a4b-it':'gemma-4-31b-it';
       const reserve=kind==='analysis'?'gemini-3.1-flash-lite':'gemini-4-hydrogen';
       const models=Deno.env.get('ELIO_SINGLE_MODEL')==='true'?[model]:[...new Set([model,reserve,alternative])];
+      let correction='';
       for(const [i,name] of models.entries()){
         recoverable=false;
         if(await rpc('elio_reserve_quota',{p_user:job.owner})!==true){trace.push('Vyčerpán denní limit');break}
-        const result=await generateDraft(name,apiKey,instructions,input,kind,[32000,22000,18000][i]);
+        const result=await generateDraft(name,apiKey,instructions+correction,input,kind,[32000,22000,18000][i],job.project===true);
+        if(kind==='code'&&/neplatn|neúpln/.test(result.reason)){
+          correction='\nThe previous draft was invalid. Generate fresh, compact JSON with a nonempty report and a changes array. Each entry must carry '+(job.project?'file, before, after':'file, code')+' as strings. If no justified edit, use {"report":"No verified fix","changes":[]}.';
+        }
+        // Keep the existing three-call cap. After capacity failures use a small
+        // structured-output model in the remaining slot instead of plain text.
+        if(kind==='code'&&i<2&&models.length===3&&/^HTTP (429|503)$/.test(result.reason)
+          &&!models.includes('gemini-3.1-flash-lite'))models[2]='gemini-3.1-flash-lite';
         trace.push(name+' · '+result.reason);
         if(result.proposal){
           const proposal=result.proposal;

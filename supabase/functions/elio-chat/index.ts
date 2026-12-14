@@ -130,7 +130,7 @@ function sourceLookup(snapshot:SourceSnapshot, query:string,en:boolean){
  const list=query.match(/^(?:soubory|files|seznam)(?:\s+(\d{1,5}))?$/i);
  if(!query||list){
   const page=Math.max(1,Number(list?.[1]||1));
-  const help=en?'Ask e.g. Elio source: how does memory work? Or specify path:line.':'Zkus „Zdroják: plán“, „Zdroják: dopad“, „Zdroják: mapa“ nebo „Zdroják: historie“.';
+  const help=en?'Ask e.g. Elio source: how does memory work? Or specify path:line.':'Zkus „Zdroják: statistiky“, „Zdroják: plán“, „Zdroják: dopad“, „Zdroják: mapa“ nebo „Zdroják: historie“.';
   return {answer:[version+' · '+paths.length+' '+(en?'files':'souborů'),help,...paths.slice((page-1)*40,page*40),...(paths.length>page*40?['Zdroják: soubory '+(page+1)]:[])].join('\n')};
  }
  const norm=(s:string)=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -964,6 +964,30 @@ function asksHealth(text:string){
         }
         const snapshot=deployedSources();
         if(!snapshot)return respond({answer:en?'Source snapshot unavailable.':'Kopie zdrojového kódu není dostupná.'});
+        if(/^(?:statistiky(?: v[yý]voje)?|[uú]sp[eě][sš]nost(?: v[yý]voje)?|autonomie|autonomy stats)[.!?]*$/i.test(sourceQuery)){
+          try{
+            const key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+            const r=await fetchWithTimeout(supabaseUrl+'/rest/v1/rpc/elio_autonomy_report',{
+              method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
+              body:JSON.stringify({actor:userId})
+            },4500);
+            const stats=r.ok?await safeJson(r):null;
+            if(!Number.isSafeInteger(stats?.total)||!Array.isArray(stats.commits))throw Error('Missing metrics');
+            const rate=stats.finished>0?' ('+stats.rate+' %)':'';
+            return respond({answer:[
+              en?'Automatic project audits · last 30 days':'Automatické audity projektu · posledních 30 dní',
+              (en?'Finished / total: ':'Ukončené úlohy / celkem: ')+stats.finished+' / '+stats.total,
+              (en?'Verified deployments / finished: ':'Ověřená nasazení / ukončené úlohy: ')+stats.published+' / '+stats.finished+rate,
+              (en?'Proposals only: ':'Pouze návrh: ')+stats.proposed+(en?' · Pending confirmation: ':' · Čeká na ověření: ')+stats.unconfirmed,
+              (en?'Failed: ':'Neúspěšné: ')+stats.failed+(en?' · Generation failures: ':' · Z toho při generování: ')+stats.generation_failures,
+              (en?'Blocked: ':'Zastaveno kontrolou: ')+stats.blocked+(en?' · Unchanged: ':' · Beze změny: ')+stats.unchanged,
+              (en?'Retried: ':'Opakované pokusy: ')+stats.retried+(en?' · Subsequently deployed: ':' · Z toho nasazeno: ')+stats.recovered,
+              (en?'Reverted or reverting: ':'Vrácené nebo vracené změny: ')+stats.reverted,
+              ...(stats.commits.length?['Git · '+stats.commits.join(', ')]:[]),
+              en?'Delivery rate alone does not measure user benefit.':'Podíl nasazení sám o sobě neříká, jestli se aplikace zlepšila.'
+            ].join('\n')});
+          }catch{return respond({answer:en?'Statistics unavailable.':'Statistiky teď nejsou dostupné.'})}
+        }
         const technical=/^(?:technick[aá] pam[eě][tť]|technical memory)[.!?]*$/i.test(sourceQuery);
         let lessons=null;
         if(technical||/automat|builder|v[yý]vo|vyv[ií]j|audit|opravy|chyb|failur|proposals/i.test(sourceQuery)){

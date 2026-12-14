@@ -10,7 +10,7 @@ const payload={repository,repository_id:'1482754302',repository_owner_id:'364597
 const ok='{"report":"Test","changes":[]}';
 async function test(answers,kind='code',quota=3,single=false,recent=[],snapshot='test'){
  let handler,finish,count=0;
- const calls=[];
+ const calls=[],requests=[];
  runInNewContext(code,{crypto,TextEncoder,URL,Response,AbortSignal,createRemoteJWKSet:()=>({}),jwtVerify:async()=>({payload}),
  Deno:{serve:f=>handler=f,env:{get:k=>({GEMINI_API_KEY:'fake',ELIO_SINGLE_MODEL:String(single),SUPABASE_URL:'https://test'})[k]}},
  fetch:async(url,options)=>{
@@ -20,6 +20,7 @@ async function test(answers,kind='code',quota=3,single=false,recent=[],snapshot=
     return Response.json({id:'job',kind,owner:'user',recent,project:kind==='code',resumed:true});
    }
    if(url.endsWith('/elio_reserve_quota'))return Response.json(++count<=quota);
+   requests.push(body);
    calls.push(url.split('/models/')[1].split(':')[0]);
    const a=answers.shift();
    if(typeof a==='number')return new Response('private',{status:a});
@@ -30,7 +31,7 @@ async function test(answers,kind='code',quota=3,single=false,recent=[],snapshot=
  assert.equal(response.status,finish?502:200);
  assert.equal(calls.length,Math.min(count,quota));
  assert.ok(!JSON.stringify(finish||{}).includes('private'));
- return {calls,finish,count,result:await response.json()};
+ return {calls,requests,finish,count,result:await response.json()};
 }
 for(const first of [503,429,408,'bad','{}',{candidates:[{finishReason:'MAX_TOKENS'}]}]){
  const x=await test([first,'```json\n'+ok+'\n```']);
@@ -60,7 +61,7 @@ for(const op of ['claim','retry']){
 await assert.rejects(runnerResult(Response.json({failed:true},{status:502}),'finish'),/Runner HTTP 502/);
 assert.deepEqual(await runnerResult(Response.json({empty:true}),'claim'),{empty:true});
 
-assert.deepEqual((await test([503,429,ok])).calls,['gemini-3.5-flash-lite','gemini-4-hydrogen','gemma-4-31b-it']);
+assert.deepEqual((await test([503,429,ok])).calls,['gemini-3.5-flash-lite','gemini-4-hydrogen','gemini-3.1-flash-lite']);
 assert.equal((await test([503,429,ok],'analysis')).calls[2],'gemma-4-26b-a4b-it');
 assert.equal((await test([503,403,ok])).calls.length,2);
 
@@ -94,3 +95,28 @@ const duplicate=await test([redundant],'code',3,false,[],JSON.stringify({source:
 assert.equal(duplicate.result.stopped,'duplicate');
 assert.deepEqual(duplicate.result.changes,[]);
 assert.equal((await test([draft,vote],'code',3,false,[{status:'failed',diagnostic:'[patch '+'0'.repeat(20)+' risk]'}])).result.review.decision,'approve');
+
+assert.deepEqual(agreed.requests[0].generationConfig.responseSchema.properties.changes.items.required,['file','before','after']);
+assert.ok(!agreed.requests[1].generationConfig.responseSchema);
+const patch={file:'index.html',before:'before',after:'const x = ",]"; /* ,} */'};
+for(const answer of [
+ JSON.stringify({report:'Test',changes:patch}),
+ JSON.stringify({report:'Test',changes:JSON.stringify([patch])}),
+ JSON.stringify(JSON.stringify({report:'Test',changes:[patch]})),
+ '{"report":"Test","changes":['+JSON.stringify(patch)+',],}'
+]){
+ const repaired=await test([answer,vote]);
+ assert.deepEqual(repaired.result.changes,[patch]);
+ assert.equal(repaired.result.review.decision,'approve');
+ assert.match(repaired.result.report,/opraven formát/);
+}
+for(const answer of ['{"report":"test"}','{"report":"test","changes":[{"file":"index.html"}]}',ok+ok,ok.slice(0,-1)]){
+ const retry=await test([answer,ok]);
+ assert.equal(retry.calls.length,2);
+ assert.match(retry.requests[1].system_instruction.parts[0].text,/previous draft was invalid/);
+}
+const limited=await test([429,503,ok]);
+assert.equal(limited.calls.length,3);
+assert.equal(limited.calls[2],'gemini-3.1-flash-lite');
+assert.equal((await test([400,ok])).calls.length,1);
+console.log('Draft schema, non-destructive JSON repair, review and bounded fallback passed');

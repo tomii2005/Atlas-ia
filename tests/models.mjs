@@ -18,6 +18,10 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
    assert.equal(JSON.parse(options.body).actor,'owner');
    return Response.json({settings:{},editor,founder:keys.otherEditor?false:editor});
   }
+  if(url.endsWith('/rpc/elio_autonomy_report')){
+   assert.deepEqual(JSON.parse(options.body),{actor:'owner'});
+   return Response.json({total:5,finished:4,published:1,rate:25,commits:['a123456789ab'],failed:1,proposed:2,unconfirmed:0,generation_failures:1,blocked:0,unchanged:0,retried:1,recovered:0,reverted:0});
+  }
   if(url.endsWith('/rpc/elio_build')){
    const body=JSON.parse(options.body);
    assert.equal(body.actor,'owner');assert.equal(body.op,'history');
@@ -297,3 +301,11 @@ for(const q of ['Můžu ti poslat svůj kód?','Vysvětli můj zdroják v Python
  const r=await exercise(q,['ok']);
  assert.equal(r.data.answer,'ok',q);
 }
+
+const overview=await inspectSources('statistiky');
+assert.equal(overview.called.length,0);
+assert.match(overview.data.answer,/1 \/ 4 \(25 %\)/);
+assert.match(overview.data.answer,/Pouze návrh: 2/);
+assert.match(overview.data.answer,/a123456789ab/);
+assert.match((await ask('Zdroják: statistiky',false)).data.answer,/správci/);
+console.log('Founder-only automation metrics passed');
