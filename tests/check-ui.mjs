@@ -316,3 +316,57 @@ for(const mode of ['privacy','thread','remove']){
  assert.equal(get('tasks-box').open,true);
  assert.equal(get('task-due').value,'2026-12-15');
 }
+
+// Exercise the real feature finder against the sections declared in the page.
+{
+ const elements={},views={},navigation=[];
+ const get=id=>elements[id]??={value:'',children:[],setAttribute(k,v){this[k]=v},
+  focus(){this.focused=true},scrollIntoView(){this.visible=true},
+  replaceChildren(){this.children=[]},append(el){this.children.push(el)},
+  get childElementCount(){return this.children.length}};
+ for(const match of html.matchAll(/<section class="view[^"]*" id="view-([a-z]+)">([\s\S]*?)<\/section>/g)){
+  const view=views[match[1]]={id:'view-'+match[1],classList:{contains:()=>false}};
+  const stack=[view];
+  for(const entry of match[2].matchAll(/<details\b([^>]*)>\s*<summary[^>]*>([\s\S]*?)<\/summary>|<\/details>/g)){
+   if(!entry[1]){stack.pop();continue}
+   const id=entry[1].match(/id="([^"]+)"/)?.[1];
+   const heading={...get('summary-'+id),textContent:entry[2].replace(/<[^>]+>/g,'')};
+   const node=Object.assign(get(id),{tagName:'DETAILS',parentElement:stack.at(-1),closest:selector=>selector==='details'?node:view,querySelector:()=>heading});
+   stack.push(node);
+  }
+  assert.equal(stack.length,1);
+ }
+ const ctx={$:get,currentUserId:'test',lang:{value:'cs'},tr:s=>s,document:{createElement:()=>({})},
+  showView:(...args)=>navigation.push(args)};
+ get('find-panel').hidden=true;
+ const code=html.slice(html.indexOf('const pageTitles ='),html.indexOf('// End feature finder'));
+ runInNewContext(html.match(/function foldSearch[^\n]+/)[0]+'\n'+code+'\nthis.hints=featureHints',ctx);
+ for(const id of Object.keys(ctx.hints))assert.equal(get(id).tagName,'DETAILS',id);
+ function find(query){
+  if(get('find-panel').hidden)get('find-toggle').onclick();
+  get('find-input').value=query;get('find-input').oninput();
+  return get('find-results').children;
+ }
+ for(const [query,target,view] of [
+  ['hlasu rychlost','settings-voice-box','settings'],['odstranit duplicity','studio-transform-menu','notes'],
+  ['kalendář','calendar-box','notes'],['gmail','mail-box','notes'],['archiv historie','archive-box','archive'],
+  ['duplicity pamet','memory-filters','memory'],['napsat zpravu','voice-manual','voice'],
+  ['attachment','chat-files','chat'],['odhlasit','account-box','settings']
+ ]){
+  const found=find(query);
+  assert.ok(found.length,query);found[0].onclick();
+  assert.equal(get(target).open,true,target);
+  assert.deepEqual(navigation.at(-1),[view,true]);
+  assert.equal(get('find-panel').hidden,true);
+  assert.equal(get('find-input').value,'');
+ }
+ assert.ok(get('editor-box').open&&get('memory-saved').open);
+ assert.equal(find('xyz123missing').length,0);
+ get('find-panel').onkeydown({key:'Escape',preventDefault(){}});
+ assert.equal(get('find-panel').hidden,true);
+ assert.match(html,/if\(!fromFinder && name==='voice'/);
+ for(const id of ['chat-send','chat-input','chat-mic','voice-start','voice-stop','voice-interrupt','voice-replay','attachment-info']){
+  const before=html.slice(0,html.indexOf('id="'+id+'"'));
+  assert.equal((before.match(/<details\b/g)||[]).length,(before.match(/<\/details>/g)||[]).length,id);
+ }
+}
