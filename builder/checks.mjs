@@ -46,7 +46,7 @@ export async function repair(job,context,reason,invoke){
  return next;
 }
 
-export function healthDetail({web,matching,revision,sandbox,scenarios,microphone,pairs,ratings}){
+export function healthDetail({web,matching,revision,sandbox,scenarios,microphone,pairs,ratings,replacements}){
  const page=!web?'Web nebo jeho rozhraní není dostupné.':
   matching?'Úvodní stránka odpovídá kontrolované verzi.':
   'Web je dostupný, ale úvodní stránka se liší. Může probíhat nasazení.';
@@ -56,6 +56,7 @@ export function healthDetail({web,matching,revision,sandbox,scenarios,microphone
   Number.isSafeInteger(microphone)&&microphone>0?'Z toho hlasový režim: '+microphone+'.':'',
   Number.isSafeInteger(pairs)&&pairs>0?'Výběr modelů · dalších scénářů: '+pairs+'.':'',
   Number.isSafeInteger(ratings)&&ratings>0?'Výběr podle hodnocení: '+ratings+'.':'',
+  Number.isSafeInteger(replacements)&&replacements>0?'Náhradní model: '+replacements+'.':'',
   sandbox?'Docker · '+sandbox+'.':''].filter(Boolean).join('\n').slice(0,320);
 }
 

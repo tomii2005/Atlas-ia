@@ -78,8 +78,10 @@ function rankModels(task:string,stats:any,external=false,ratings?:any){
   if(task==='context'||externalModels[m]||!Number.isSafeInteger(raw))return 0;
   return Math.max(-3,Math.min(3,raw))*6;
  };
- const normal=available.slice().sort((a,b)=>score(a)-score(b));
- const order=available.sort((a,b)=>(score(a)-votes(a))-(score(b)-votes(b)));
+ // Keep task priority on mathematical ties despite floating-point noise.
+ const points=(value:number)=>Math.round(value*1e8);
+ const normal=available.slice().sort((a,b)=>points(score(a))-points(score(b)));
+ const order=available.sort((a,b)=>points(score(a)-votes(a))-points(score(b)-votes(b)));
  // Prefer an independent provider on the next attempt when possible.
  const different=order.findIndex(m=>externalModels[m]?.[0]!==externalModels[order[0]]?.[0]);
  if(different>1)order.splice(1,0,...order.splice(different,1));
@@ -91,6 +93,11 @@ function comparisonPair(choice:unknown,task:string,stats:any,ratings?:any){
  if(!Array.isArray(choice)||choice.length!==2||choice[0]===choice[1]||
     !choice.every(m=>typeof m==='string'&&comparisonModels.includes(m)))return null;
  return choice.filter(m=>!stats?.[m]?.paused);
+}
+function replacementModel(previous:unknown,task:string,stats:any,ratings?:any){
+ if(!Array.isArray(previous)||!comparisonPair(previous,task,{}))return null;
+ // Only two entries can be excluded, so the top three always suffice.
+ return rankModels(task,stats,false,ratings).order.filter(m=>!previous.includes(m)).slice(0,1);
 }
 function comparisonAnswer(data:any){
  const c=data?.candidates?.[0];
@@ -599,10 +606,11 @@ function asksHealth(text:string){
         return await safeJson(res);
       };
       const stats=await rpc('elio_model_perf',{category}).catch(()=>({}));
-      const pair=comparisonPair(body.pair,category,stats,body.model_scores);
+      const replace=body.replace===true;
+      const pair=(replace?replacementModel:comparisonPair)(body.pair,category,stats,body.model_scores);
       if(!pair)return respond({error:en?'Choose two different models.':'Vyber dva různé modely.'},400);
-      if(pair.length!==2)return respond({error:en?'Model temporarily unavailable.':'Model je dočasně mimo provoz. Zkus automatický výběr později.'},429);
-      const quota=await rpc('elio_compare_quota',{p_user:userId}).catch(()=>null);
+      if(pair.length!==(replace?1:2))return respond({error:en?'Model temporarily unavailable.':'Model je dočasně mimo provoz. Zkus automatický výběr později.'},429);
+      const quota=await rpc(replace?'elio_reserve_quota':'elio_compare_quota',{p_user:userId}).catch(()=>null);
       if(quota!==true)return respond({error:quota===false?(en?'Daily limit reached.':'Na porovnání nezbývá dost denního limitu.'):'Service unavailable'},quota===false?429:503);
       const compareOne=async(model:string)=>{
         const started=Date.now();
@@ -613,7 +621,7 @@ function asksHealth(text:string){
             body:JSON.stringify({system_instruction:{parts:[{text:'Answer in '+(en?'English':'Czech')+'. Give an independent, concise answer. State uncertainty. No live web, memory or tools are available. Never claim actions or reveal private reasoning.'}]},
               contents:[{role:'user',parts:[{text:userMessage}]}],generationConfig:{maxOutputTokens:1800}})
           },25000);
-          if(!r.ok)result={state:r.status===429?'limited':r.status===404?'unavailable':r.status===403?'blocked':'error'};
+          if(!r.ok)result={state:r.status===429?'limited':r.status===404?'unavailable':[400,401,403].includes(r.status)?'blocked':'error'};
           else{
             const data=await safeJson(r);
             recordModelUsage(data,'comparison',model);

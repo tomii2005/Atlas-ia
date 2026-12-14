@@ -24,11 +24,13 @@ async function invoke(data){
   return runnerResult(response,data.op);
 }
 function verify(){
-  let scenarios,microphone,pairs,ratings;
+  let scenarios,microphone,pairs,ratings,replacements;
   for(const name of suites){
     const output=run(process.execPath,'tests/'+name+'.mjs');
     if(name==='compare'){
       pairs=Number(output.match(/^Model pair cases: (\d+)\b/m)?.[1]);
+      replacements=Number(output.match(/^Replacement cases: (\d+)\b/m)?.[1]);
+      if(!Number.isSafeInteger(replacements)||replacements<155520)throw Error('Missing replacement coverage');
       ratings=Number(output.match(/^Rated routing cases: (\d+)\b/m)?.[1]);
       if(!Number.isSafeInteger(ratings)||ratings<186624)throw Error('Missing rating coverage');
       if(!Number.isSafeInteger(pairs)||pairs<10080)throw Error('Missing tests/compare.mjs coverage');
@@ -39,7 +41,7 @@ function verify(){
       if(!(microphone>=2388&&scenarios>=microphone))throw Error('Missing tests/matrix.mjs voice coverage');
     }
   }
-  return {scenarios,microphone,pairs,ratings};
+  return {scenarios,microphone,pairs,ratings,replacements};
 }
 function rollback(){
   const commit=git('log','-1','--format=%H','--grep=^ELIO auto ','--',...files);

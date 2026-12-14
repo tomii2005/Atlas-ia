@@ -4,16 +4,18 @@ import {runInNewContext} from 'node:vm';
 import assert from 'node:assert/strict';
 const source=readFileSync('supabase/functions/elio-chat/index.ts','utf8');
 const models=['gemini-3.5-flash-lite','gemini-4-hydrogen','gemini-3.1-flash-lite','gemma-4-31b-it','gemma-4-26b-a4b-it','gemini-3.8-flash'];
+let singles=0,lastBody;
 let handler,inputs,quota,owned,limit,single,outputs,user=0;
 const fetch=async(url,options)=>{
  if(url.endsWith('/auth/v1/user'))return Response.json({id:'owner'+user});
  if(url.includes('/conversations?'))return Response.json(owned?[{id:'one'}]:[]);
+ if(url.endsWith('/rpc/elio_reserve_quota')){singles++;return Response.json(limit)}
  if(url.endsWith('/rpc/elio_compare_quota')){quota++;return Response.json(limit)}
  if(url.endsWith('/rpc/elio_model_perf'))return Response.json({});
  if(url.includes(':generateContent')){
   inputs.push(JSON.parse(options.body));
   const result=outputs.shift();
-  if(result===503)return new Response('private',{status:503});
+  if(typeof result==='number')return new Response('private',{status:result});
   if(result==='blocked')return Response.json({promptFeedback:{blockReason:'SAFETY'}});
   if(result==='timeout')throw Error('timeout');
   return Response.json({candidates:[{finishReason:result==='partial'?'MAX_TOKENS':'STOP',content:{parts:[{thought:true,text:'hidden'},{text:result}]}}]});
@@ -98,7 +100,7 @@ let resolve,requests=0;
 const env={$:field,lang:{value:'cs'},currentUserId:'owner',currentConversationId:id,
  document:{createElement:()=>new Field()},Option:class{constructor(label,value){this.value=value}},
  db:{functions:{invoke:async(url,{body})=>{
-  requests++;
+  requests++;lastBody=body;
   assert.equal(body.action,'compare');
   assert.equal(body.message,'Draft');
   return new Promise(done=>resolve=done);
@@ -141,7 +143,7 @@ for(let n=0;n<6**6;n++){
    const m=models[i],s=stats[m];
    const cost=position*9+(s.n?Math.min(1,s.n/3)*((1-s.ok)*65+Math.min(s.ms,30000)/1000*(task==='short'?2:0.65)):0);
    return {m,cost:cost-6*Math.max(-3,Math.min(votes[m],3))};
-  }).filter(x=>!stats[x.m].paused).sort((a,b)=>a.cost-b.cost);
+  }).filter(x=>!stats[x.m].paused).sort((a,b)=>Math.abs(a.cost-b.cost)<1e-9?0:a.cost-b.cost);
   const got=ctx.rankModels(task,stats,false,{[task]:votes}).order;
   assert.equal(got.length,Math.min(3,expected.length));
   for(let i=0;i<got.length;i++)assert.equal(got[i],expected[i].m);
@@ -169,3 +171,82 @@ assert.equal(ctx.rankModels('context',{},false,scores).order[0],models[0]);
 assert.equal(ctx.rankModels('analysis',{},false,scores).order[0],models[1]);
 assert.equal(ctx.rankModels('short',{},false,{short:{[models[2]]:'50',bad:5}}).order[0],models[0]);
 open();field('compare-reset').onclick();assert.equal(storage.size,0);close();
+
+// Every ordered original pair, every combination of four remaining profiles.
+let replacements=0;
+for(const a of models)for(const b of models)if(a!==b){
+ const rest=models.filter(m=>m!==a&&m!==b);
+ for(let n=0;n<6**4;n++){
+  const stats={},votes={};
+  rest.forEach((m,i)=>{
+   stats[m]=profiles[Math.floor(n/6**i)%6];
+   votes[m]=(n+3*i)%7-3;
+  });
+  for(const [task,priority] of Object.entries(priorities)){
+   const expected=priority.map(i=>models[i]).filter(m=>rest.includes(m)&&!stats[m].paused);
+   const cost=m=>{
+    const {n,ok,ms}=stats[m];
+    return 9*priority.indexOf(models.indexOf(m))-6*votes[m]+
+     (n?Math.min(n/3,1)*(65*(1-ok)+ms/1000*(task==='short'?2:0.65)):0);
+   };
+   expected.sort((x,y)=>Math.abs(cost(x)-cost(y))<1e-9?0:cost(x)-cost(y));
+   const actual=ctx.replacementModel([a,b],task,stats,{[task]:votes});
+   assert.equal(actual.length,Math.min(expected.length,1));
+   assert.equal(actual[0],expected[0]);
+   replacements++;
+  }
+ }
+}
+assert.equal(replacements,155520);
+console.log('Replacement cases:',replacements);
+const replace={replace:true,pair:models.slice(0,2)};
+for(const pair of [undefined,'auto',[models[1]],['bad',models[0]],[models[0],models[0]]]){
+ assert.equal((await request({...replace,pair})).status,400);
+}
+assert.equal((await request(replace,[],false)).status,403);
+assert.equal(singles,0);
+assert.equal((await request(replace,[],true,false)).status,429);
+assert.equal(inputs.length,0);
+const third=await request(replace,['third']);
+assert.equal(singles,2);assert.equal(quota,0);assert.equal(inputs.length,1);
+assert.ok(!JSON.stringify(inputs).includes('secret'));
+assert.equal(third.data.answers.length,1);
+assert.ok(!replace.pair.includes(third.data.answers[0].model));
+for(const result of [400,401,403,'blocked'])assert.equal((await request(replace,[result])).data.blocked,true);
+
+const cards=field('compare-results'),panel=field('compare-vote'),status=field('compare-status');
+env.navigator={onLine:true};
+async function setupRetry(){
+ open();const pending=run();resolve({...response,data:{...response.data,task:'short'}});await pending;
+ assert.equal(panel.children.length,0);
+ return cards.children[1].children.at(-1);
+}
+const success={data:{task:'short',answers:[rated.data.answers[1]]}};
+const retry=await setupRetry(),before=requests;
+env.navigator.onLine=false;await retry.onclick();assert.match(status.textContent,/offline/);
+env.navigator.onLine=true;field('compare-question').value='changed';await retry.onclick();
+assert.equal(requests,before);
+field('compare-question').value='Draft';
+const pending=retry.onclick();await retry.onclick();await run();
+assert.equal(requests,before+1);
+assert.equal(lastBody.replace,true);assert.deepEqual([...lastBody.pair],replace.pair);
+resolve(success);await pending;
+assert.equal(cards.children[0].children[2].textContent,'<img src=x>');
+assert.equal(cards.children[1].children[2].textContent,'two');
+assert.equal(panel.children.length,3);close();
+for(const failure of [{error:{context:{status:429}}},{error:{}},{data:{answers:[]}},{data:{task:'short',answers:[response.data.answers[0]]}}]){
+ const button=await setupRetry(),waiting=button.onclick();resolve(failure);await waiting;
+ assert.equal(cards.children.length,2);assert.equal(panel.children.length,0);
+ assert.equal(button.disabled,true);assert.equal(field('compare-run').disabled,false);close();
+}
+for(const change of ['close','account','thread','block']){
+ const button=await setupRetry(),waiting=button.onclick();
+ if(change==='close'){close();open()}
+ if(change==='account')env.currentUserId='other';
+ if(change==='thread')env.currentConversationId='another';
+ resolve(change==='block'?{data:{blocked:true}}:success);await waiting;
+ assert.equal(panel.children.length,0);
+ if(change==='block'||change==='close')assert.equal(cards.children.length,0);
+ else assert.equal(cards.children[1].children[2].textContent,'Tento model neodpověděl.');
+ env.currentUserId='owner';env.currentConversationId=id;close();
+}

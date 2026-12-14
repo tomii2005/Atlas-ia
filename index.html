@@ -942,20 +942,20 @@ $('compare-run').onclick=async()=>{
   const en=lang.value==='en';
   if(!comparison.open||run.disabled||!owner||!thread)return;
   if(!message||message.startsWith('/')){status.textContent=en?'Enter a question, not a command.':'Zadej otázku bez příkazu.';return}
-  const epoch=++comparisonEpoch;
-  const live=()=>comparison.open&&comparisonEpoch===epoch&&currentUserId===owner&&currentConversationId===thread;
-  const pair=left.value?[left.value,right.value]:'auto';
-  for(const el of [question,left,right,run])el.disabled=true;
-  $('compare-vote').replaceChildren();box.replaceChildren();status.textContent=en?'Waiting for both models…':'Čekám na oba modely…';
-  try{
-    const {data,error}=await db.functions.invoke('elio-chat',{body:{action:'compare',conversation_id:thread,message,pair,model_scores:ratingScores(owner),language:lang.value}});
-    if(!live())return;
-    if(error){
-      status.textContent=error.context?.status===429?(en?'Check model availability and daily quota.':'Vybraný model nebo denní limit není dostupný. Zkus to později.'):(en?'Comparison unavailable.':'Porovnání se nezdařilo.');
-      return;
-    }
-    if(data?.blocked){status.textContent=en?'Comparison blocked.':'Porovnání bylo zablokováno.';return}
-    if(data?.answers?.length!==2)throw Error();
+  function offline(){
+    if(typeof navigator==='undefined'||navigator.onLine!==false)return false;
+    status.textContent=en?'Offline. Reconnect and try again.':'Jsi offline. Po připojení to zkus znovu.';
+    return true;
+  }
+  if(offline())return;
+  const initialLeft=left.value,initialRight=right.value,language=lang.value;
+  function lock(busy){
+    question.disabled=left.disabled=run.disabled=busy;
+    right.disabled=busy||!left.value;
+  }
+  const invoke=(pair,replace)=>db.functions.invoke('elio-chat',{body:{action:'compare',conversation_id:thread,message,pair,replace,model_scores:ratingScores(owner),language}});
+  function render(data,allowRetry){
+    box.replaceChildren();$('compare-vote').replaceChildren();
     const count=data.answers.filter(a=>a.text).length;
     status.textContent=(en?'Responses received · ':'Přijaté odpovědi · ')+count+'/2';
     for(const answer of data.answers){
@@ -969,12 +969,66 @@ $('compare-run').onclick=async()=>{
         copy.onclick=async()=>{if(!live())return;try{await navigator.clipboard.writeText(answer.text);copy.textContent=en?'Copied':'Zkopírováno'}catch{copy.textContent=en?'Select the text manually':'Označ text ručně'}};
         card.append(copy);
       }
+      if(allowRetry&&['limited','unavailable','error','invalid','partial'].includes(answer.state)&&
+         data.answers.some(a=>a.state==='ok'&&a.text)){
+        const retry=document.createElement('button');
+        retry.className='secondary';
+        retry.textContent=en?'Try another Google model · 1 request':'Zkusit jiný model Googlu · 1 požadavek';
+        retry.onclick=async()=>{
+          if(!live()||run.disabled||retry.disabled||offline())return;
+          if(question.value.trim()!==message||left.value!==initialLeft||right.value!==initialRight||lang.value!==language){
+            status.textContent=en?'Inputs changed. Start a new comparison.':'Zadání se změnilo. Spusť nové porovnání.';
+            return;
+          }
+          retry.disabled=true;
+          lock(true);
+          status.textContent=en?'Waiting for another model…':'Čekám na jiný model…';
+          try{
+            const previous=data.answers.map(a=>a.model);
+            const result=await invoke(previous,true);
+            if(!live())return;
+            if(result.error?.context?.status===429){
+              status.textContent=en?'No spare model or daily quota available.':'Chybí dostupný model nebo zbývající denní limit.';
+              return;
+            }
+            if(result.error)throw Error();
+            if(result.data?.blocked){
+              box.replaceChildren();$('compare-vote').replaceChildren();
+              status.textContent=en?'Comparison blocked.':'Porovnání bylo zablokováno.';
+              return;
+            }
+            const next=result.data?.answers?.[0];
+            if(result.data?.answers?.length!==1||!next?.model||previous.includes(next.model)||
+               next.state!=='ok'||!next.text||result.data.task!==data.task)throw Error();
+            render({...data,answers:data.answers.map(a=>a===answer?next:a)},false);
+          }catch{
+            if(live())status.textContent=en?'No complete replacement. Original results retained.':'Jiný model nedodal úplnou odpověď. Původní výsledky zůstaly zachované.';
+          }finally{if(live())lock(false)}
+        };
+        card.append(retry);
+      }
       box.append(card);
     }
     comparisonVoting(data,owner,live,en,status);
     box.scrollIntoView({block:'nearest'});
+  }
+  const epoch=++comparisonEpoch;
+  const live=()=>comparison.open&&comparisonEpoch===epoch&&currentUserId===owner&&currentConversationId===thread;
+  const pair=left.value?[left.value,right.value]:'auto';
+  lock(true);
+  $('compare-vote').replaceChildren();box.replaceChildren();status.textContent=en?'Waiting for both models…':'Čekám na oba modely…';
+  try{
+    const {data,error}=await invoke(pair,false);
+    if(!live())return;
+    if(error){
+      status.textContent=error.context?.status===429?(en?'Check model availability and daily quota.':'Vybraný model nebo denní limit není dostupný. Zkus to později.'):(en?'Comparison unavailable.':'Porovnání se nezdařilo.');
+      return;
+    }
+    if(data?.blocked){status.textContent=en?'Comparison blocked.':'Porovnání bylo zablokováno.';return}
+    if(data?.answers?.length!==2)throw Error();
+    render(data,true);
   }catch{if(live())status.textContent=en?'Comparison unavailable.':'Porovnání se nezdařilo.'}
-  finally{if(live()){question.disabled=left.disabled=run.disabled=false;right.disabled=!left.value}}
+  finally{if(live())lock(false)}
 };
 // End comparison
 
