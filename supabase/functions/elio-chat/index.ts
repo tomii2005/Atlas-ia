@@ -79,6 +79,21 @@ function rankModels(task:string,stats:any,external=false){
  if(different>1)order.splice(1,0,...order.splice(different,1));
  return {order:order.slice(0,3),adapted:order[0]!==models[0]};
 }
+const comparisonModels=[...new Set([modelName,hydrogen,lite,deepText,fastText,flash])];
+function comparisonPair(choice:unknown,task:string,stats:any){
+ if(choice===undefined||choice==='auto')return rankModels(task,stats).order.slice(0,2);
+ if(!Array.isArray(choice)||choice.length!==2||choice[0]===choice[1]||
+    !choice.every(m=>typeof m==='string'&&comparisonModels.includes(m)))return null;
+ return choice.filter(m=>!stats?.[m]?.paused);
+}
+function comparisonAnswer(data:any){
+ const c=data?.candidates?.[0];
+ if(data?.promptFeedback?.blockReason||c?.finishReason&&!['STOP','MAX_TOKENS'].includes(c.finishReason))return {state:'blocked'};
+ if(!Array.isArray(c?.content?.parts))return {state:'invalid'};
+ const text=c.content.parts.filter((p:any)=>p&&!p.thought&&typeof p.text==='string').map((p:any)=>p.text).join('').trim();
+ if(!text||/<\/?think>/i.test(text))return {state:'invalid'};
+ return {state:c.finishReason==='MAX_TOKENS'?'partial':'ok',text};
+}
 // Best-effort per-isolate throttling; not a distributed quota.
 const requestWindows=new Map<string,{minute:number,count:number}>();
 function allowRequest(user:string){const minute=Math.floor(Date.now()/60000);for(const [id,w] of requestWindows){if(w.minute<minute)requestWindows.delete(id);}const w=requestWindows.get(user);if(w&&w.count>=8)return false;if(!w&&requestWindows.size>=2000)return false;requestWindows.set(user,{minute,count:(w?.count||0)+1});return true;}
@@ -429,7 +444,7 @@ function asksHealth(text:string){
 }
     const statusQuestion=body.semantic!==true&&!body.action&&typeof body.message==='string'&&!body.attachment&&(asksHealth(body.message)||body.message.trim()==='/diag');
     if(body.action==='model-options'){
-      return respond({providers:[...new Set(externals('text').map(m=>externalModels[m][0]))],single:Deno.env.get('ELIO_SINGLE_MODEL')==='true'});
+      return respond({models:comparisonModels,providers:[...new Set(externals('text').map(m=>externalModels[m][0]))],single:Deno.env.get('ELIO_SINGLE_MODEL')==='true'});
     }
     if(body.action==='health'||statusQuestion){
       const key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -563,6 +578,54 @@ function asksHealth(text:string){
     }
 
     const conversation = conversations[0];
+    if(body.action==='compare'){
+      const en=language==='en';
+      if(attachment||userMessage.startsWith('/'))return respond({error:en?'Text only, no commands.':'Použij text bez příloh a příkazů.'},400);
+      if(Deno.env.get('ELIO_SINGLE_MODEL')==='true')return respond({error:en?'Single-model mode.':'Je zapnutý režim jediného modelu.'},409);
+      const key=Deno.env.get('GEMINI_API_KEY'),service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+      if(!key||!service)return respond({error:'Service unavailable'},503);
+      const category=taskClass(normalizeText(userMessage),complexRequest,false);
+      const rpc=async(name:string,args:any)=>{
+        const res=await fetchWithTimeout(supabaseUrl+'/rest/v1/rpc/'+name,{method:'POST',
+          headers:{apikey:service,Authorization:'Bearer '+service,'Content-Type':'application/json'},
+          body:JSON.stringify(args)},3500);
+        if(!res.ok)throw Error('RPC unavailable');
+        return await safeJson(res);
+      };
+      const stats=await rpc('elio_model_perf',{category}).catch(()=>({}));
+      const pair=comparisonPair(body.pair,category,stats);
+      if(!pair)return respond({error:en?'Choose two different models.':'Vyber dva různé modely.'},400);
+      if(pair.length!==2)return respond({error:en?'Model temporarily unavailable.':'Model je dočasně mimo provoz. Zkus automatický výběr později.'},429);
+      const quota=await rpc('elio_compare_quota',{p_user:userId}).catch(()=>null);
+      if(quota!==true)return respond({error:quota===false?(en?'Daily limit reached.':'Na porovnání nezbývá dost denního limitu.'):'Service unavailable'},quota===false?429:503);
+      const compareOne=async(model:string)=>{
+        const started=Date.now();
+        let result:{state:string,text?:string};
+        try{
+          const r=await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{
+            method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
+            body:JSON.stringify({system_instruction:{parts:[{text:'Answer in '+(en?'English':'Czech')+'. Give an independent, concise answer. State uncertainty. No live web, memory or tools are available. Never claim actions or reveal private reasoning.'}]},
+              contents:[{role:'user',parts:[{text:userMessage}]}],generationConfig:{maxOutputTokens:1800}})
+          },25000);
+          if(!r.ok)result={state:r.status===429?'limited':r.status===404?'unavailable':r.status===403?'blocked':'error'};
+          else{
+            const data=await safeJson(r);
+            recordModelUsage(data,'comparison',model);
+            result=comparisonAnswer(data);
+          }
+        }catch{result={state:'error'}}
+        const ms=Math.max(0,Date.now()-started);
+        if(result.state!=='blocked'){
+          const outcome=result.state==='partial'?'invalid':result.state;
+          const record=rpc('elio_model_perf',{category,observation:{model,ms,outcome}}).catch(()=>{});
+          (globalThis as any).EdgeRuntime?.waitUntil(record);
+        }
+        return {model,ms,...result};
+      };
+      const answers=await Promise.all(pair.map(compareOne));
+      if(answers.some(item=>item.state==='blocked'))return respond({blocked:true,answers:[]});
+      return respond({answers});
+    }
     // Exact read-only requests need no classifier. Keep ambiguous questions in chat.
     if(body.semantic===true&&!body.action&&!attachment&&userMessage.length<=160){
       const question=userMessage.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')

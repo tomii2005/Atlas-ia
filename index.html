@@ -15,6 +15,18 @@
 #app .thinking-orb{width:26px;height:26px;flex:none;border-radius:50%;background:radial-gradient(circle at 30% 25%,#e0ffff,#00baff 25%,#16459a 55%,#7d38c8);box-shadow:0 0 12px #00cfff88;animation:elio-think-pulse 1.8s ease-in-out infinite}
 #app .thinking-dots{display:flex;gap:4px}#app .thinking-dots i{width:5px;height:5px;border-radius:50%;background:#a6eaff;animation:elio-think-pulse 1.2s ease-in-out infinite}#app .thinking-dots i:nth-child(2){animation-delay:.2s}#app .thinking-dots i:nth-child(3){animation-delay:.4s}
 @keyframes elio-think-pulse{0%,100%{opacity:.5;transform:scale(.85)}50%{opacity:1;transform:scale(1.12)}}@media(prefers-reduced-motion:reduce){#app .thinking-orb,#app .thinking-dots i{animation:none}}
+#compare-dialog{background:#0b1528;color:#eef6ff;padding:clamp(14px,3vw,26px);border:1px solid #365372;border-radius:20px;width:min(94vw,940px);max-height:88vh;max-height:88dvh;overflow:auto;overscroll-behavior:contain;margin:auto}
+#compare-dialog:not([open]){display:none}
+#compare-dialog::backdrop{background:#010610b8}
+#compare-dialog header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#compare-dialog h2,#compare-dialog h3{margin:0;font-size:18px}
+#compare-dialog p,#compare-dialog small{color:#bbd3ed;font-size:14px;line-height:1.55}
+#compare-dialog textarea,#compare-dialog select{width:100%;margin:0;min-width:0;font-size:16px;background:#101f36;color:#fff;border:1px solid #3c597e;border-radius:10px;padding:10px}
+#compare-dialog button{width:auto;min-height:42px}
+#compare-dialog .compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px;margin:12px 0}
+#compare-dialog article{border:1px solid #2b456b;border-radius:14px;padding:16px;min-width:0;background:#112039;overflow-wrap:anywhere;line-height:1.55}
+#compare-dialog article+article{border-color:#594284}
+#compare-dialog article div{margin:12px 0;white-space:pre-wrap}
 </style><style id="release-style"></style>
 <link rel="stylesheet" href="/Atlas-ia/css/owner.css">
 </head>
@@ -149,6 +161,7 @@
               Odeslat
             </button>
 
+            <button class="secondary" id="compare-open" hidden style="display:none">Porovnat modely</button>
             <button class="secondary" id="chat-mic">
               🎙 Mikrofon
             </button>
@@ -374,6 +387,18 @@
 
 </section>
 
+<dialog id="compare-dialog" aria-labelledby="compare-title">
+  <header><h2 id="compare-title"></h2><button class="secondary" id="compare-close"></button></header>
+  <p id="compare-info"></p>
+  <textarea id="compare-question" rows="3" maxlength="8000"></textarea>
+  <div class="compare-grid">
+    <select id="compare-left" aria-label="Model A"></select>
+    <select id="compare-right" aria-label="Model B"></select>
+  </div>
+  <button class="primary" id="compare-run"></button>
+  <p id="compare-status" role="status"></p>
+  <div class="compare-grid" id="compare-results"></div>
+</dialog>
 <aside id="startup-retry" role="status" hidden style="margin:15vh auto;padding:24px;max-width:400px;text-align:center">
 <p id="startup-message"></p><button id="startup-reload"></button>
 </aside>
@@ -465,7 +490,7 @@ function localizeLogin(){
   document.querySelectorAll('.entry button').forEach(b=>b.setAttribute('aria-label',en?'Show password':'Zobrazit heslo'));
   setStatus('');
 }
-const translations=new Map([["HLAVNÍ PROSTŘEDÍ","MAIN WORKSPACE"],["OSOBNÍ PROSTOR","PERSONAL SPACE"],["ROZHRANÍ","INTERFACE"],["Konverzace","Conversations"],["Archiv","Archive"],["Poznámky","Notes"],["Dlouhodobá paměť","Long-term memory"],["Paměť","Memory"],["Hlasový režim","Voice mode"],["Hlas","Voice"],["Nastavení","Settings"],["↪ Odhlásit se","↪ Sign out"],["Osobní inteligence","Personal intelligence"],["Ukázková konverzace","Demo conversation"],["＋ Nový rozhovor","+ New chat"],["Jak ti dnes mohu pomoci?","How can I help you today?"],["Tvůj prostor pro myšlenky, práci a objevování.","Your space for ideas, work and discovery."],["Začni rozhovor","Start a conversation"],["Moje paměť","My memory"],["Osobní kontext","Personal context"],["Zachyť myšlenku","Capture an idea"],["Ahoj. Jsem E.L.IO. Jak ti dnes mohu pomoci?","Hello. I am E.L.IO. How can I help you today?"],["Napiš zprávu...","Write a message..."],["Odeslat","Send"],["🎙 Mikrofon","🎙 Microphone"],["🔊 Hlas zapnutý","🔊 Voice on"],["Archiv konverzací","Conversation archive"],["Všechny rozhovory na jednom místě.","All conversations in one place."],["Tvoje předchozí rozhovory na jednom místě.","Your previous conversations in one place."],["Hledat v názvech rozhovorů...","Search conversation titles..."],["Ukázkový archiv","Demo archive"],["Osobní pracovní prostor","Personal workspace"],["Nápady, úkoly a myšlenky.","Ideas, tasks and thoughts."],["Moje poznámky","My notes"],["Samostatný prostor pro nápady, úkoly a informace. Poznámky nejsou totéž co dlouhodobá paměť.","A separate space for ideas, tasks and information. Notes are not long-term memory."],["Název poznámky","Note title"],["Obsah poznámky...","Note content..."],["Uložit poznámku","Save note"],["Zrušit úpravu","Cancel editing"],["Uložené poznámky","Saved notes"],["Načítám...","Loading..."],["Propojený osobní kontext E.L.IO.","Connected personal context for E.L.IO."],["Obecné","General"],["Práce","Work"],["Osobní","Personal"],["Plány","Plans"],["Informace, které má E.L.IO. používat jako dlouhodobý osobní kontext.","Information E.L.IO. should use as long-term personal context."],["Co si mám zapamatovat?","What should I remember?"],["Uložit do paměti","Save to memory"],["Uložené vzpomínky","Saved memories"],["Komunikuj s E.L.IO. pomocí hlasu.","Talk to E.L.IO. using your voice."],["Hlasový režim připraven.","Voice mode ready."],["🎙 Začít mluvit","🎙 Start speaking"],["Zastavit poslech","Stop listening"],["Zde se zobrazí rozpoznaná řeč...","Recognized speech appears here..."],["Odeslat zprávu","Send message"],["Nastavení systému","System settings"],["Přizpůsob si vlastní inteligenci.","Customize your personal intelligence."],["Nastavení E.L.IO.","E.L.IO. settings"],["Hlasový výstup","Voice output"],["Čtení odpovědí nahlas","Read responses aloud"],["Zapnuto","On"],["Vypnuto","Off"],["Rychlost hlasu","Voice speed"],["Tempo hlasového výstupu","Speech playback speed"],["Účet","Account"],["Odhlášení z aplikace","Sign out of the app"],["Odhlásit","Sign out"],["O E.L.IO.","About E.L.IO."],["Smazat","Delete"],["Ukázka animace poslechu","Listening animation demo"],["Pouze vizuální náhled – bez připojení k produkci.","Visual preview only — not connected to production."],["Toto je ukázková odpověď. Náhled není připojen k AI ani databázi.","This is a demo response. The preview is not connected to AI or a database."],["Ukázková archivovaná konverzace.","Demo archived conversation."],["Návrh rozhraní","Interface design"],["Plán projektu","Project plan"],["Nové nápady","New ideas"],["Nový nápad","New idea"],["Ukázková poznámka pro pracovní prostor.","Demo workspace note."],["Preference designu","Design preferences"],["general","General"]]);const extra=[['Nový rozhovor','New chat'],['🔇 Hlas vypnutý','🔇 Voice off'],['Uložit změny','Save changes'],['Upravit','Edit'],['E.L.IO. přemýšlí...','E.L.IO. is thinking...'],['Načítám archiv...','Loading archive...'],['Zatím tu nic není.','Nothing here yet.'],['Zatím nemáš žádné poznámky.','No notes yet.'],['Žádné odpovídající konverzace.','No matching conversations.'],['E.L.IO. je připraveno.','E.L.IO. is ready.'],['Načítám osobní prostředí E.L.IO...','Loading your E.L.IO. workspace...'],['Informace uložena do paměti.','Saved to memory.'],['Poznámka byla uložena.','Note saved.'],['Vzpomínka smazána.','Memory deleted.'],['Poznámka smazána.','Note deleted.'],['Opravdu smazat tuto vzpomínku?','Delete this memory?'],['Opravdu smazat tuto poznámku?','Delete this note?'],['Poslouchám...','Listening...'],['🔴 Poslouchám...','🔴 Listening...'],['Poslech zastaven.','Listening stopped.'],['Ahoj. Jsem E.L.IO. Co dnes potřebuješ?','Hello. I am E.L.IO. What do you need today?']];extra.forEach(([a,b])=>translations.set(a,b));function tr(s){return lang.value==='en'?(translations.get(s)||s):s;}const reverseTranslations=new Map([...translations].map(([a,b])=>[b,a]));const originals=new WeakMap();function localizeApp(){document.documentElement.lang=lang.value;$('elio-lang').value=lang.value;const w=document.createTreeWalker($('app'),NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const e=n.parentElement;if(!e||e.closest('svg,#elio-lang,#chat-messages,#conversation-title,#notes-list,#memories,#archive-list'))continue;const raw=n.nodeValue.trim().replace(/\s+/g,' ');const key=translations.has(raw)?raw:reverseTranslations.get(raw);if(key){const v=lang.value==='en'?translations.get(key):key;if(n.nodeValue!==v)n.nodeValue=v;}}document.querySelectorAll('#app [placeholder]').forEach(e=>{e.dataset.originalPlaceholder||=e.placeholder;const v=lang.value==='en'?(translations.get(e.dataset.originalPlaceholder)||e.dataset.originalPlaceholder):e.dataset.originalPlaceholder;if(e.placeholder!==v)e.placeholder=v;});}function changeLanguage(){try{localStorage.setItem('elio-language',lang.value)}catch(e){}localizeLogin();localizeApp();if(currentUserId){const active=document.querySelector('.view.active');if(active){const name=active.id.replace('view-','');if(pageTitles[name])$('page-title').textContent=tr(pageTitles[name]);}renderTasks();renderBrain();renderPromptLibrary();updateVoiceSupport();updateConnection();}}try{lang.value=localStorage.getItem('elio-language')==='en'?'en':'cs'}catch(e){}lang.onchange=changeLanguage;$('elio-lang').onchange=()=>{lang.value=$('elio-lang').value;changeLanguage()};localizeLogin();localizeApp();new MutationObserver(()=>localizeApp()).observe($('app'),{childList:true,subtree:true,characterData:true});document.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{$('category').value=b.dataset.category;document.querySelectorAll('[data-category]').forEach(e=>e.classList.toggle('selected',e===b));$('memoryText').focus()});
+const translations=new Map([['Porovnat modely','Compare models'],["HLAVNÍ PROSTŘEDÍ","MAIN WORKSPACE"],["OSOBNÍ PROSTOR","PERSONAL SPACE"],["ROZHRANÍ","INTERFACE"],["Konverzace","Conversations"],["Archiv","Archive"],["Poznámky","Notes"],["Dlouhodobá paměť","Long-term memory"],["Paměť","Memory"],["Hlasový režim","Voice mode"],["Hlas","Voice"],["Nastavení","Settings"],["↪ Odhlásit se","↪ Sign out"],["Osobní inteligence","Personal intelligence"],["Ukázková konverzace","Demo conversation"],["＋ Nový rozhovor","+ New chat"],["Jak ti dnes mohu pomoci?","How can I help you today?"],["Tvůj prostor pro myšlenky, práci a objevování.","Your space for ideas, work and discovery."],["Začni rozhovor","Start a conversation"],["Moje paměť","My memory"],["Osobní kontext","Personal context"],["Zachyť myšlenku","Capture an idea"],["Ahoj. Jsem E.L.IO. Jak ti dnes mohu pomoci?","Hello. I am E.L.IO. How can I help you today?"],["Napiš zprávu...","Write a message..."],["Odeslat","Send"],["🎙 Mikrofon","🎙 Microphone"],["🔊 Hlas zapnutý","🔊 Voice on"],["Archiv konverzací","Conversation archive"],["Všechny rozhovory na jednom místě.","All conversations in one place."],["Tvoje předchozí rozhovory na jednom místě.","Your previous conversations in one place."],["Hledat v názvech rozhovorů...","Search conversation titles..."],["Ukázkový archiv","Demo archive"],["Osobní pracovní prostor","Personal workspace"],["Nápady, úkoly a myšlenky.","Ideas, tasks and thoughts."],["Moje poznámky","My notes"],["Samostatný prostor pro nápady, úkoly a informace. Poznámky nejsou totéž co dlouhodobá paměť.","A separate space for ideas, tasks and information. Notes are not long-term memory."],["Název poznámky","Note title"],["Obsah poznámky...","Note content..."],["Uložit poznámku","Save note"],["Zrušit úpravu","Cancel editing"],["Uložené poznámky","Saved notes"],["Načítám...","Loading..."],["Propojený osobní kontext E.L.IO.","Connected personal context for E.L.IO."],["Obecné","General"],["Práce","Work"],["Osobní","Personal"],["Plány","Plans"],["Informace, které má E.L.IO. používat jako dlouhodobý osobní kontext.","Information E.L.IO. should use as long-term personal context."],["Co si mám zapamatovat?","What should I remember?"],["Uložit do paměti","Save to memory"],["Uložené vzpomínky","Saved memories"],["Komunikuj s E.L.IO. pomocí hlasu.","Talk to E.L.IO. using your voice."],["Hlasový režim připraven.","Voice mode ready."],["🎙 Začít mluvit","🎙 Start speaking"],["Zastavit poslech","Stop listening"],["Zde se zobrazí rozpoznaná řeč...","Recognized speech appears here..."],["Odeslat zprávu","Send message"],["Nastavení systému","System settings"],["Přizpůsob si vlastní inteligenci.","Customize your personal intelligence."],["Nastavení E.L.IO.","E.L.IO. settings"],["Hlasový výstup","Voice output"],["Čtení odpovědí nahlas","Read responses aloud"],["Zapnuto","On"],["Vypnuto","Off"],["Rychlost hlasu","Voice speed"],["Tempo hlasového výstupu","Speech playback speed"],["Účet","Account"],["Odhlášení z aplikace","Sign out of the app"],["Odhlásit","Sign out"],["O E.L.IO.","About E.L.IO."],["Smazat","Delete"],["Ukázka animace poslechu","Listening animation demo"],["Pouze vizuální náhled – bez připojení k produkci.","Visual preview only — not connected to production."],["Toto je ukázková odpověď. Náhled není připojen k AI ani databázi.","This is a demo response. The preview is not connected to AI or a database."],["Ukázková archivovaná konverzace.","Demo archived conversation."],["Návrh rozhraní","Interface design"],["Plán projektu","Project plan"],["Nové nápady","New ideas"],["Nový nápad","New idea"],["Ukázková poznámka pro pracovní prostor.","Demo workspace note."],["Preference designu","Design preferences"],["general","General"]]);const extra=[['Nový rozhovor','New chat'],['🔇 Hlas vypnutý','🔇 Voice off'],['Uložit změny','Save changes'],['Upravit','Edit'],['E.L.IO. přemýšlí...','E.L.IO. is thinking...'],['Načítám archiv...','Loading archive...'],['Zatím tu nic není.','Nothing here yet.'],['Zatím nemáš žádné poznámky.','No notes yet.'],['Žádné odpovídající konverzace.','No matching conversations.'],['E.L.IO. je připraveno.','E.L.IO. is ready.'],['Načítám osobní prostředí E.L.IO...','Loading your E.L.IO. workspace...'],['Informace uložena do paměti.','Saved to memory.'],['Poznámka byla uložena.','Note saved.'],['Vzpomínka smazána.','Memory deleted.'],['Poznámka smazána.','Note deleted.'],['Opravdu smazat tuto vzpomínku?','Delete this memory?'],['Opravdu smazat tuto poznámku?','Delete this note?'],['Poslouchám...','Listening...'],['🔴 Poslouchám...','🔴 Listening...'],['Poslech zastaven.','Listening stopped.'],['Ahoj. Jsem E.L.IO. Co dnes potřebuješ?','Hello. I am E.L.IO. What do you need today?']];extra.forEach(([a,b])=>translations.set(a,b));function tr(s){return lang.value==='en'?(translations.get(s)||s):s;}const reverseTranslations=new Map([...translations].map(([a,b])=>[b,a]));const originals=new WeakMap();function localizeApp(){document.documentElement.lang=lang.value;$('elio-lang').value=lang.value;const w=document.createTreeWalker($('app'),NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const e=n.parentElement;if(!e||e.closest('svg,#elio-lang,#chat-messages,#conversation-title,#notes-list,#memories,#archive-list'))continue;const raw=n.nodeValue.trim().replace(/\s+/g,' ');const key=translations.has(raw)?raw:reverseTranslations.get(raw);if(key){const v=lang.value==='en'?translations.get(key):key;if(n.nodeValue!==v)n.nodeValue=v;}}document.querySelectorAll('#app [placeholder]').forEach(e=>{e.dataset.originalPlaceholder||=e.placeholder;const v=lang.value==='en'?(translations.get(e.dataset.originalPlaceholder)||e.dataset.originalPlaceholder):e.dataset.originalPlaceholder;if(e.placeholder!==v)e.placeholder=v;});}function changeLanguage(){try{localStorage.setItem('elio-language',lang.value)}catch(e){}localizeLogin();localizeApp();if(currentUserId){const active=document.querySelector('.view.active');if(active){const name=active.id.replace('view-','');if(pageTitles[name])$('page-title').textContent=tr(pageTitles[name]);}renderTasks();renderBrain();renderPromptLibrary();updateVoiceSupport();updateConnection();}}try{lang.value=localStorage.getItem('elio-language')==='en'?'en':'cs'}catch(e){}lang.onchange=changeLanguage;$('elio-lang').onchange=()=>{lang.value=$('elio-lang').value;changeLanguage()};localizeLogin();localizeApp();new MutationObserver(()=>localizeApp()).observe($('app'),{childList:true,subtree:true,characterData:true});document.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{$('category').value=b.dataset.category;document.querySelectorAll('[data-category]').forEach(e=>e.classList.toggle('selected',e===b));$('memoryText').focus()});
 document.querySelectorAll('.entry button').forEach(b=>{
   b.onclick=()=>{
     const input=$(b.getAttribute('aria-controls'));
@@ -799,9 +824,103 @@ $('notes-list').addEventListener('click',async event=>{
   }
 });
 
+// Independent comparisons never invoke the chat composer or execute a command.
+const comparison=$('compare-dialog');
+let comparisonEpoch=0;
+function closeComparison(){
+  comparisonEpoch++;
+  if(comparison.open)comparison.close();
+  $('compare-results').replaceChildren();
+  $('compare-question').value='';
+  $('compare-status').textContent='';
+}
+function modelLabel(model){
+  return ({'gemini-4-hydrogen':'Gemini 4 Hydrogen','gemini-3.8-flash':'Gemini 3.8 Flash',
+    'gemini-3.1-flash-lite':'Gemini 3.1 Flash-Lite','gemini-3.5-flash-lite':'Gemini 3.5 Flash-Lite',
+    'gemma-4-26b-a4b-it':'Gemma 4 26B','gemma-4-31b-it':'Gemma 4 31B'})[model]||model;
+}
+function configureComparison(info){
+  const button=$('compare-open');
+  button.hidden=true;button.style.display='none';
+  if(info.single||!Array.isArray(info.models)||info.models.length<2||!comparison.showModal)return;
+  button.hidden=false;button.style.display='';
+  button.onclick=()=>{
+    if(!currentUserId||!currentConversationId)return;
+    const en=lang.value==='en';
+    if($('chat-attachment').files.length){setStatus(en?'Remove the attachment first.':'Nejdřív odeber přílohu.');return}
+    const left=$('compare-left'),right=$('compare-right');
+    left.replaceChildren(new Option(en?'Automatic selection':'Automatický výběr',''));
+    right.replaceChildren(new Option(en?'Second model':'Druhý model',''));
+    for(const id of info.models){
+      left.add(new Option(modelLabel(id),id));right.add(new Option(modelLabel(id),id));
+    }
+    left.onchange=()=>{
+      right.disabled=!left.value;
+      for(const option of right.options)option.disabled=!!left.value&&option.value===left.value;
+      if(!left.value)right.value='';
+      else if(!right.value||right.value===left.value)right.value=info.models.find(m=>m!==left.value);
+    };
+    left.onchange();
+    const question=$('compare-question');
+    question.value=$('chat-input').value;
+    question.placeholder=en?'Ask both models…':'Na co se chceš obou modelů zeptat?';
+    question.setAttribute('aria-label',question.placeholder);
+    $('compare-title').textContent=en?'Compare two models':'Porovnat dva modely';
+    $('compare-info').textContent=en?'Only this text goes to two Google models. No history, saved memory or web. Uses two requests. Copy answers before closing.':'Dva modely Googlu dostanou jen tento text, bez historie, paměti a webu. Porovnání využije dva požadavky. Odpovědi si před zavřením zkopíruj.';
+    $('compare-close').textContent=en?'Close':'Zavřít';
+    $('compare-run').textContent=en?'Compare answers':'Porovnat odpovědi';
+    for(const el of [question,left,right,$('compare-run')])el.disabled=false;
+    left.onchange();
+    comparison.showModal();
+  };
+}
+$('compare-close').onclick=closeComparison;
+comparison.oncancel=e=>{e.preventDefault();closeComparison()};
+$('compare-run').onclick=async()=>{
+  const question=$('compare-question'),message=question.value.trim(),owner=currentUserId,thread=currentConversationId;
+  const left=$('compare-left'),right=$('compare-right'),run=$('compare-run'),status=$('compare-status'),box=$('compare-results');
+  const en=lang.value==='en';
+  if(!comparison.open||run.disabled||!owner||!thread)return;
+  if(!message||message.startsWith('/')){status.textContent=en?'Enter a question, not a command.':'Zadej otázku bez příkazu.';return}
+  const epoch=++comparisonEpoch;
+  const live=()=>comparison.open&&comparisonEpoch===epoch&&currentUserId===owner&&currentConversationId===thread;
+  const pair=left.value?[left.value,right.value]:'auto';
+  for(const el of [question,left,right,run])el.disabled=true;
+  box.replaceChildren();status.textContent=en?'Waiting for both models…':'Čekám na oba modely…';
+  try{
+    const {data,error}=await db.functions.invoke('elio-chat',{body:{action:'compare',conversation_id:thread,message,pair,language:lang.value}});
+    if(!live())return;
+    if(error){
+      status.textContent=error.context?.status===429?(en?'Check model availability and daily quota.':'Vybraný model nebo denní limit není dostupný. Zkus to později.'):(en?'Comparison unavailable.':'Porovnání se nezdařilo.');
+      return;
+    }
+    if(data?.blocked){status.textContent=en?'Comparison blocked.':'Porovnání bylo zablokováno.';return}
+    if(data?.answers?.length!==2)throw Error();
+    const count=data.answers.filter(a=>a.text).length;
+    status.textContent=(en?'Responses received · ':'Přijaté odpovědi · ')+count+'/2';
+    for(const answer of data.answers){
+      const card=document.createElement('article'),title=document.createElement('h3'),meta=document.createElement('small'),output=document.createElement('div');
+      title.textContent=modelLabel(answer.model);
+      meta.textContent=(answer.ms/1000).toFixed(1)+' s'+(answer.state==='partial'?(en?' · incomplete':' · neúplné'):'');
+      output.textContent=answer.text||(en?'No response from this model.':'Tento model neodpověděl.');
+      card.append(title,meta,output);
+      if(answer.text){
+        const copy=document.createElement('button');copy.className='secondary';copy.textContent=en?'Copy':'Kopírovat';
+        copy.onclick=async()=>{if(!live())return;try{await navigator.clipboard.writeText(answer.text);copy.textContent=en?'Copied':'Zkopírováno'}catch{copy.textContent=en?'Select the text manually':'Označ text ručně'}};
+        card.append(copy);
+      }
+      box.append(card);
+    }
+    box.scrollIntoView({block:'nearest'});
+  }catch{if(live())status.textContent=en?'Comparison unavailable.':'Porovnání se nezdařilo.'}
+  finally{if(live()){question.disabled=left.disabled=run.disabled=false;right.disabled=!left.value}}
+};
+// End comparison
+
 // KONVERZACE
 
 function clearChat(){
+  closeComparison();
   document.querySelector('.chat-panel').classList.add('command-home');
   $('chat-messages').innerHTML = '';
 }
@@ -1832,6 +1951,7 @@ $('voice-send').addEventListener('click',()=>{
 // AUTH
 
 function showLoggedOut(){
+  closeComparison();configureComparison({single:true});
   $('external-models').checked=false;
   $('external-option').hidden=true;$('external-option').style.display='none';
   resetMorning();
@@ -1911,7 +2031,9 @@ async function showSession(session){
 
     initializedUserId = userId;
     releaseCall({action:'model-options'},userId).then(info=>{
-      if(userId!==currentUserId||info.single||!info.providers?.length)return;
+      if(userId!==currentUserId)return;
+      configureComparison(info);
+      if(info.single||!info.providers?.length)return;
       const label=lang.value==='en'?'Allow sending the first message of new chats without history or memory to ':'Povolit odeslání první zprávy nového chatu bez historie a paměti službám ';
       $('external-label').textContent=label+info.providers.join(', ');
       $('external-option').hidden=false;$('external-option').style.display='';

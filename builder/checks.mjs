@@ -1,7 +1,7 @@
 import {impactFailures,noGain,regression} from './impact.mjs';
 import {protectedSource} from './context.mjs';
 // Only trusted names and exit codes cross the isolation boundary.
-export const suites=['check-ui','account','voice-pwa','editor','builder','release','autonomy','provider-cost','project','pipeline','matrix','models','generation','impact'];
+export const suites=['check-ui','account','voice-pwa','editor','builder','release','autonomy','provider-cost','project','pipeline','matrix','models','generation','impact','compare'];
 const paths=suites.map(name=>'tests/'+name+'.mjs');
 export const checkScript=[
  'command -v node >/dev/null || exit 127',
