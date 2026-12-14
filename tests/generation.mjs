@@ -63,3 +63,22 @@ assert.deepEqual(await runnerResult(Response.json({empty:true}),'claim'),{empty:
 assert.deepEqual((await test([503,429,ok])).calls,['gemini-3.5-flash-lite','gemini-4-hydrogen','gemma-4-31b-it']);
 assert.equal((await test([503,429,ok],'analysis')).calls[2],'gemma-4-26b-a4b-it');
 assert.equal((await test([503,403,ok])).calls.length,2);
+
+const draft=JSON.stringify({report:'Nové nástroje',changes:[{file:'js/experience.json',before:'[]',after:'[1]'}],review:{decision:'approve'}});
+const vote=JSON.stringify({report:'approve'});
+const agreed=await test([draft,vote]);
+assert.deepEqual(agreed.calls,['gemini-3.5-flash-lite','gemini-3.1-flash-lite']);
+assert.deepEqual(agreed.result.review,{decision:'approve',author:agreed.calls[0],reviewer:agreed.calls[1]});
+for(const report of ['no_gain','regression','risk','uncertain']){
+ const rejected=await test([draft,JSON.stringify({report})]);
+ assert.equal(rejected.result.review.decision,report);
+}
+for(const bad of [503,429,'bad','{"report":"approve","changes":[]}','{"report":"approve please"}']){
+ const result=await test([draft,bad]);
+ assert.equal(result.result.review.decision,'unavailable');
+ assert.equal(result.result.changes.length,1);
+}
+assert.equal((await test([draft,vote],'code',1)).result.review.decision,'unavailable');
+assert.equal((await test([draft,vote],'code',3,true)).result.review.decision,'unavailable');
+assert.equal((await test([503,503,draft,vote])).result.review.decision,'unavailable');
+assert.equal((await test([503,draft,vote])).result.review.author,'gemini-4-hydrogen');

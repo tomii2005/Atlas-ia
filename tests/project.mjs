@@ -109,3 +109,24 @@ for(const area of [undefined,null,-1,10,2.1,'2']){
 for(let area=0;area<10;area++){
  assert.equal(selectArea({area}).focus,snapshot([],()=>'',area).focus);
 }
+
+import {featureBundle,canRelease,reviewDecision} from '../builder/project.mjs';
+const yes={author:'gemini-3.5-flash-lite',reviewer:'gemini-3.1-flash-lite',decision:'approve'};
+const items=[{cs:'Očíslovat',en:'Number',steps:['number']},{cs:'Odrážky',en:'Bullets',steps:['bullets']}];
+const nav={cs:'Poznámky',en:'Notes',view:'notes'};
+const batch=(options={})=>[{file,code:JSON.stringify({...cfg,tools:items,buttons:[nav],...options})}];
+assert.ok(featureBundle(batch(),read));
+assert.ok(canRelease(batch(),batch(),read,false,yes));
+assert.ok(canRelease(batch(),batch(),read,true,yes));
+assert.ok(canRelease(batch(),[...batch(),styles],both,false,yes));
+assert.ok(!canRelease([{file:'index.html'}],batch(),read,true,yes));
+assert.ok(!canRelease([], [{file:'index.html',code:'x'}],read,false,yes));
+for(const review of [undefined,{}, {...yes,reviewer:yes.author},{...yes,decision:'risk'},{...yes,decision:'uncertain'},{...yes,decision:'approve!'}]){
+ assert.ok(!canRelease([],batch(),read,false,review));
+ assert.ok(!canRelease([],prepare([patch],ctx,read),read,false,review));
+ assert.ok(!reviewDecision(review).approved);
+}
+for(const change of [{voice:{...cfg.voice,resumeMs:550}},{buttons:[nav,{...nav,cs:'Paměť',en:'Memory',view:'memory'}]},
+ {tools:[items[0],{...items[1],steps:['number']}]},{tools:[items[0],{...items[1],en:'NUMBER'}]},
+ {tools:[items[0],{...items[1],steps:['eval']}]}])assert.ok(!featureBundle(batch(change),read));
+assert.ok(!featureBundle(batch(),()=>JSON.stringify({...cfg,tools:[items[1]]})));
