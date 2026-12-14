@@ -272,3 +272,47 @@ for(const mode of ['privacy','thread','remove']){
  await panel.children[5].onclick();
  assert.deepEqual(h.writes,[]);
 }
+
+// Keep independent, initially closed sections. A nested action must never
+// become a sibling of its menu when workspace controls are rearranged.
+{
+ const start=html.indexOf('id="view-notes"');
+ const workspace=html.slice(start,html.indexOf('</section>',start));
+ const parents=new Map(),stack=[],headings=[];
+ for(const m of workspace.matchAll(/<\/?[a-z][^>]*>/gi)){
+  const tag=m[0],id=tag.match(/\bid="([^"]+)"/)?.[1];
+  if(tag==='</details>'){assert.ok(stack.pop());continue}
+  if(id)parents.set(id,stack.join('/'));
+  if(!tag.startsWith('<details '))continue;
+  assert.ok(id);
+  assert.doesNotMatch(tag,/\sopen\b/);
+  const title=workspace.slice(m.index+tag.length).match(/^\s*<summary>([\s\S]*?)<\/summary>/);
+  assert.ok(title,id);
+  if(!stack.length)headings.push(title[1].replace(/<[^>]+>/g,''));
+  stack.push(id);
+ }
+ assert.equal(stack.length,0);
+ assert.deepEqual(headings,['E-mail','Úkoly a projekty','Kalendář','Moje poznámky','Uložené poznámky']);
+ for(const [parent,ids] of Object.entries({
+  'mail-box':['mail-root'],
+  'tasks-box':['task-due','task-add','project-overview','task-list'],
+  'calendar-box':['calendar-grid','calendar-task','calendar-detail','task-export-ics'],
+  'saved-box':['notes-list','note-search'],
+  'editor-box':['note-title','note-content','save-note','studio-text'],
+  'editor-box/studio-transform-menu':['studio-tools'],
+  'editor-box/studio-action-menu':['studio-select-all','studio-copy-selection','studio-copy','studio-trim','studio-normalize','studio-clear'],
+  'editor-box/studio-file-menu':['studio-file','studio-save','studio-export','studio-print','studio-ai']
+ }))for(const id of ids)assert.equal(parents.get(id),parent,id);
+ const {get,open,pending}=noteHarness();
+ const edit=open('A');pending.shift()(row('A'));await edit;
+ assert.equal(get('editor-box').open,true);
+ assert.equal(get('note-content').value,'A');
+ const startAction=html.indexOf("$('calendar-task').onclick");
+ const ctx={$:get,calendarSelected:'2026-12-15'};
+ get('task-title').focus=()=>{};
+ get('task-title').scrollIntoView=()=>{};
+ runInNewContext(html.slice(startAction,html.indexOf('function shiftCalendar',startAction)),ctx);
+ get('calendar-task').onclick();
+ assert.equal(get('tasks-box').open,true);
+ assert.equal(get('task-due').value,'2026-12-15');
+}
