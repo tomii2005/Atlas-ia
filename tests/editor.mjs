@@ -16,7 +16,7 @@ async function fetch(url,options){
     if(replacement){
       assert.ok(editor);assert.equal(expected,rev);previous=current;current=replacement;rev++;
     }
-    return Response.json({revision:rev,settings:current,previous:editor?previous:null,editor});
+    return Response.json({revision:rev,settings:current,previous:editor?previous:null,editor,founder:editor});
   }
   if(url.endsWith('/rpc/elio_build')){
     const req=JSON.parse(options.body);assert.equal(req.actor,'owner');
