@@ -88,9 +88,9 @@ assert.match(field('voice-status').textContent,/Playback unavailable/);
 
 // Exercise the actual request builder, including the attachment and draft lifecycle.
 const requestFields={'chat-attachment':{files:[{type:'image/png',size:10}],value:'draft.png'},
- 'chat-input':{value:'Unsent message'}};
+ 'chat-clear-draft':new EventTarget(), 'chat-input':Object.assign(new EventTarget(),{value:'Unsent message'})};
 const requests=[];
-const requestEnv={currentUserId:'owner',currentConversationId:'thread',editBusy:false,
+const requestEnv={conversationGeneration:0,currentUserId:'owner',currentConversationId:'thread',editBusy:false,
  isSending:false,voiceEpoch:1,lang:{value:'cs'},navigator:{onLine:true},document:{hidden:false},
  $:id=>requestFields[id]??={},personalityProfile:{},recentIntent:null,
  recordUsage(){},addChatMessage(){},showThinking:()=>({remove(){}}),updateChatCount(){},
@@ -203,4 +203,54 @@ for(const reason of ['voice-unavailable','language-unavailable','silent']){
  assert.equal(items[5].voice.voiceURI,'local');
  items[5].onstart();items[5].onend();
  assert.equal(queue.size,0);
+}
+
+// A failed send must not overwrite edits, re-send, or reload a different thread.
+for(const mode of ['failure','edited','cleared','account','thread','voice','attachment','title','reopened','english']){
+ const draft='  První řádek\nDruhý řádek  ';
+ const input=requestFields['chat-input'],status=requestFields['chat-status'];
+ const file=requestFields['chat-attachment'];
+ const hooks=new Map();
+ for(const el of [input,requestEnv.$('chat-clear-draft')]){
+  el.addEventListener=(type,fn)=>hooks.set(type,fn);
+  el.removeEventListener=(type,fn)=>{if(hooks.get(type)===fn)hooks.delete(type)};
+ }
+ input.value=draft;file.files=[];status.textContent='';
+ let finish,calls=0,reloads=0;
+ Object.assign(requestEnv,{currentConversationId:'thread',currentUserId:'owner',conversationGeneration:1,
+  lang:{value:mode==='english'?'en':'cs'},loadConversation(){reloads++}});
+ requestEnv.db.functions.invoke=()=>{calls++;return new Promise(done=>finish=done)};
+ requestEnv.db.from=()=>{throw Error('title unavailable')};
+ const pending=requestEnv.sendChatMessage(mode==='voice'?'Hlas':draft.trim(),mode==='voice');
+ assert.equal(calls,1);
+ if(mode==='edited'){input.value='Nový koncept';hooks.get('input')?.()}
+ if(mode==='cleared')hooks.get('click')?.();
+ if(mode==='attachment')file.files=[{type:'image/png'}];
+ if(mode==='thread')requestEnv.currentConversationId='another';
+ if(mode==='account')requestEnv.currentUserId='another';
+ if(mode==='reopened')requestEnv.conversationGeneration++;
+ const stale=['thread','account','reopened'].includes(mode);
+ if(stale)status.textContent='Other session';
+ finish(mode==='title'?{data:{answer:'ok'}}:{error:Error('connection failed')});
+ await pending;
+ assert.equal(input.value,mode==='edited'?'Nový koncept':['failure','voice','english'].includes(mode)?draft:'',mode);
+ if(stale)assert.equal(status.textContent,'Other session');
+ if(mode==='title')assert.equal(status.textContent,'');
+ if(mode==='english')assert.match(status.textContent,/draft/i);
+ if(stale||mode==='title')assert.equal(reloads,0);
+ assert.equal(hooks.size,0);assert.equal(calls,1);assert.equal(requestEnv.isSending,false);
+}
+
+// Background reconciliation must not switch from hands-free mode to chat.
+{
+ const views=[],rendered=[];
+ const query={select(){return this},eq(){return this},single:()=>({data:{id:'thread'}}),
+  order:()=>({data:[{role:'assistant',content:'Reply'}]})};
+ const ctx={conversationGeneration:0,currentUserId:'owner',db:{from:()=>query},
+  $:()=>({}),clearChat(){},addChatMessage:(_,text)=>rendered.push(text),showView:v=>views.push(v)};
+ runInNewContext(parts('async function loadConversation(', 'async function loadLatestConversation('),ctx);
+ await ctx.loadConversation('thread',true);
+ assert.deepEqual(rendered,['Reply']);assert.deepEqual(views,[]);
+ await ctx.loadConversation('thread');
+ assert.deepEqual(views,['chat']);
 }

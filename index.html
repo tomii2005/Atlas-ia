@@ -1139,7 +1139,7 @@ async function createConversation(){
   return data;
 }
 
-async function loadConversation(id){
+async function loadConversation(id,background=false){
   const generation=++conversationGeneration, owner=currentUserId;
   if(!currentUserId) return;
 
@@ -1184,7 +1184,7 @@ async function loadConversation(id){
     });
   }
 
-  showView('chat');
+  if(!background)showView('chat');
 }
 
 async function loadLatestConversation(){
@@ -1856,6 +1856,17 @@ async function sendChatMessage(message,voice=false){
 
 
   const replyEpoch=voiceEpoch;
+  const generation=conversationGeneration;
+  const input=$('chat-input'),clearDraft=$('chat-clear-draft');
+  const draft=voice?'':input.value;
+  const file=voice?null:$('chat-attachment').files[0];
+  const trackDraft=!!draft&&draft.trim()===message;
+  let recoverable=trackDraft;
+  const discard=()=>{recoverable=false};
+  if(recoverable){
+    input.addEventListener('input',discard);
+    clearDraft.addEventListener('click',discard);
+  }
   const usageOwner=currentUserId;recordUsage(null,usageOwner);
   isSending = true;
 
@@ -1874,7 +1885,6 @@ async function sendChatMessage(message,voice=false){
   const prior=recentIntent?.owner===usageOwner&&recentIntent.thread===thread&&Date.now()-recentIntent.time<300000&&$('privacy-history').checked?recentIntent:null;
   try{
     const conversationId = currentConversationId;
-    const file=voice?null:$('chat-attachment').files[0];
     let attachment=null;
     if(file){if(file.size>2097152||!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw new Error('Unsupported file or max 2 MB exceeded');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});if(currentUserId!==usageOwner||currentConversationId!==conversationId)throw new Error('Session changed');attachment={mime_type:file.type,data};}
     const {data,error} = await db.functions.invoke('elio-chat',{
@@ -1906,6 +1916,7 @@ async function sendChatMessage(message,voice=false){
       return;
     }
     if(!data?.answer) throw new Error('Server nevrátil odpověď.');
+    discard();
     if(currentUserId===usageOwner){recordUsage(data.usage||{},usageOwner);if(file&&$('chat-attachment').files[0]===file){$('chat-attachment').value='';updateAttachmentInfo()}}
 
     if(currentUserId!==usageOwner||currentConversationId!==conversationId)return;
@@ -1915,28 +1926,33 @@ async function sendChatMessage(message,voice=false){
 
     if(replyEpoch===voiceEpoch&&!document.hidden&&currentUserId===usageOwner&&currentConversationId===conversationId)speakText(data.answer);
 
-    const {data:conversation} = await db
-      .from('conversations')
-      .select('title')
-      .eq('id',conversationId)
-      .eq('user_id',currentUserId)
-      .maybeSingle();
-
-    if(currentUserId===usageOwner && conversation?.title && currentConversationId === conversationId){
-      $('conversation-title').textContent = conversation.title;
-    }
-
-  }catch(error){
-    if(currentUserId!==usageOwner)return;
-    $('chat-status').textContent = 'Chyba: '+error.message;
-
+    // A title refresh is optional once the answer has arrived.
     try{
-      await loadConversation(currentConversationId);
+      const {data:conversation}=await db.from('conversations').select('title')
+        .eq('id',conversationId).eq('user_id',usageOwner).maybeSingle();
+      if(currentUserId===usageOwner&&currentConversationId===conversationId&&
+         generation===conversationGeneration&&conversation?.title){
+        $('conversation-title').textContent=conversation.title;
+      }
+    }catch{ /* Keep the displayed answer and the current title. */ }
+  }catch(error){
+    if(currentUserId!==usageOwner||thread!==currentConversationId||generation!==conversationGeneration)return;
+    const en=lang.value==='en';
+    const restore=recoverable&&!input.value&&$('chat-attachment').files[0]===file;
+    if(restore){input.value=draft;updateChatCount()}
+    $('chat-status').textContent=(en?'Error: ':'Chyba: ')+(error?.message||(en?'Request failed.':'Požadavek selhal.'))+
+      (restore?(en?' Draft restored. Check the conversation before resending.':' Koncept obnoven. Před dalším odesláním zkontroluj rozhovor.'):'');
+    try{
+      await loadConversation(thread,true);
     }catch(reloadError){
       console.error(reloadError);
     }
 
   }finally{
+    if(trackDraft){
+      input.removeEventListener('input',discard);
+      clearDraft.removeEventListener('click',discard);
+    }
     thinking.remove();
     isSending = false;
     $('chat-send').disabled = false;
