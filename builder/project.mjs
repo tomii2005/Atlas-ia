@@ -38,7 +38,7 @@ function releaseOptions(source){
   const {voice,tools,buttons=[]}=JSON.parse(source['js/experience.json']);
   const low=Math.max(400,voice.resumeMs-100),high=Math.min(800,voice.resumeMs+100);
   options['js/experience.json']={
-   oneChangeOnly:true,
+   oneChangeOnly:false,maxRelatedAdditions:3,requiresIndependentReview:true,
    resumeMs:low<=high?[low,high]:null,
    appendUniqueTool:tools.length<8?{steps:operations,maxSteps:8,maxLabel:42}:null,
    unusedButtonViews:['archive','voice','notes','memory','settings'].filter(view=>!buttons.some(b=>b.view===view)),
@@ -165,4 +165,48 @@ export function eligibleRepair(original,edits,read){
 
 export function requireTestedTree(tested,staged){
  if(!/^[a-f0-9]{40}$/.test(tested)||tested!==staged)throw Error('Different tree after checks');
+}
+
+// Prove a larger additive feature by checking every prefix against the
+// established single-edit policy. Never publish a subset of a rejected batch.
+export function featureBundle(edits,read){
+ try{
+  const path='js/experience.json';
+  if(!Array.isArray(edits)||edits.length>2)return false;
+  validate(edits);
+  const config=edits.find(e=>e.file===path);
+  if(!config||edits.some(e=>e!==config&&(e.file!=='css/owner.css'||!publishable([e],read))))return false;
+  let state=JSON.parse(read(path));
+  const next=JSON.parse(config.code);
+  let count=0;
+  for(const key of ['tools','buttons']){
+   const start=state[key]?.length||0;
+   for(const entry of (next[key]||[]).slice(start)){
+    const after={...state,[key]:[...(state[key]||[]),entry]};
+    if(++count>3||!publishable([{file:path,code:JSON.stringify(after)}],()=>JSON.stringify(state)))return false;
+    state=after;
+   }
+  }
+  return count>=2&&same(state,next);
+ }catch{return false}
+}
+
+export function reviewDecision(review){
+ const reasons={no_gain:'chybí doložený přínos',regression:'riziko zhoršení',risk:'bezpečnostní riziko',uncertain:'nedostatek důkazů'};
+ const {author,reviewer,decision}=review||{};
+ if(typeof author==='string'&&/^[a-zA-Z0-9._-]{1,100}$/.test(author)&&
+   reviewer===(author==='gemini-3.1-flash-lite'?'gemini-3.5-flash-lite':'gemini-3.1-flash-lite')){
+  if(decision==='approve')return {approved:true,note:'Druhý model '+reviewer+' souhlasí.'};
+  if(typeof decision==='string'&&Object.hasOwn(reasons,decision))
+   return {approved:false,note:'Druhý model '+reviewer+' nesouhlasí – '+reasons[decision]+'.'};
+ }
+ return {approved:false,note:'Chybí nezávislé posouzení druhého modelu.'};
+}
+
+export function canRelease(original,edits,read,retry,review){
+ if(!reviewDecision(review).approved)return false;
+ if(retry&&(!Array.isArray(original)||original.length!==edits.length||
+    new Set(original.map(e=>e?.file)).size!==edits.length||
+    edits.some(edit=>!original.some(old=>old?.file===edit.file))))return false;
+ return (retry?eligibleRepair(original,edits,read):publishable(edits,read))||featureBundle(edits,read);
 }

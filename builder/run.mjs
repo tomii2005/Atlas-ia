@@ -5,7 +5,7 @@ import {runnerResult,GenerationClosed,healthDetail,suites,checkScript,explainFai
 import {chmodSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {stripTypeScriptTypes} from 'node:module';
-import {snapshot,prepare,checkToolGain,publishable,eligibleRepair,requireTestedTree} from './project.mjs';
+import {snapshot,prepare,checkToolGain,canRelease,reviewDecision,requireTestedTree} from './project.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,writeFileSync,lstatSync} from 'node:fs';
 import {finalize,inspect,probeFiles,confirmDelayed,auditDelivery,monitoredFiles} from './release.mjs';
@@ -245,7 +245,9 @@ async function main(){
             {
               checkToolGain(proposal,read);
               const probe=needsIntentCheck(initialClaim+' '+job.report,proposal,read);
-              const allowed=attempt?eligibleRepair(original,proposal,read):publishable(proposal,read);
+              const decision=reviewDecision(job.review);
+              const allowed=canRelease(original,proposal,read,attempt,job.review);
+              job.report=decision.note+' '+job.report;
               phase='větev pro kontrolu';
               const checked=await checkProposal(id,proposal,!attempt,allowed,probe);
               const evidence=probe&&checked.checks===passedChecks
@@ -255,7 +257,7 @@ async function main(){
                 const {commit,checks}=checked;
                 result={status:'proposed',commit};
                 if(checks!==passedChecks)diagnostic=checks;
-                else if(attempt)diagnostic='Oprava prošla izolovanými testy. Čeká na kontrolu.';
+                else diagnostic=decision.approved?'Mimo rozsah automatického vydání.':decision.note;
                 job.report=(attempt?'Po opravě. ':'')+'Návrh elio-review/'+id+' (bez nasazení, '+checks+'). '+evidence+'Popis modelu: '+job.report;
                 break;
               }
