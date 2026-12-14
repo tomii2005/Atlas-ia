@@ -12,6 +12,7 @@ export function scrub(src){
   .split('\n').map(l=>/(?:eyJ[\w-]{10,}\.[\w-]{8,}\.|(?:github_pat_|gh[pousr]_|sk-|sb_secret_|sbp_|AIza|AKIA|xox[baprs]-)[\w-]{12,}|:\/\/[^/\s:]+:[^/\s]+@|bearer\s+[a-z0-9._-]{12,}|(?:secret|password|token|api[_-]?key|authorization|private[_-]?key)["']?\s*[:=]\s*["'](?!\$\{\{)[^"']{6,}["']|(?:secret|password|token|api[_-]?key)["']?\s*[:=]\s*[\w-]{12,})/i.test(l)?'[redacted]':l).join('\n');
 }
 
+import {protectedSource} from './context.mjs';
 import {posix} from 'node:path';
 // Resolve against the checkout once per deployment. Store line addresses, not duplicate code.
 export function catalog(files){
@@ -79,4 +80,28 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
  const code=embed(readFileSync(target,'utf8'),{sha,files,...catalog(files),changes});
  console.log('E.L.IO. source snapshot',sha,Object.keys(files).length,'files',Buffer.byteLength(code),'bytes');
  writeFileSync(target,code);
+}
+
+// Resolve missing collaborators without granting write access to new files.
+export function relatedEvidence(context,read){
+ const primary=Object.keys(context.source)[0];
+ if(!primary)return [];
+ const files=Object.create(null);
+ for(const p of context.inventory){
+  if(!eligible(p)||p.startsWith('tests/')||p==='builder/source.mjs')continue;
+  const raw=protectedSource(read(p));
+  if(raw!==null&&raw.length<500000)files[p]=scrub(raw);
+ }
+ const {links,anchors}=catalog(files);
+ const topic=['architecture','models','voice','memory','deploy','architecture','identity','architecture','deploy','automation'][context.audit?.area];
+ const targets=[...(anchors[topic]||[])];
+ const deps=new Set([...(links[primary]||[]),...Object.keys(links).filter(p=>links[p].includes(primary))]);
+ const names=new Set([...context.source[primary].matchAll(/\b([A-Za-z_$][\w$]{5,})\s*\(/g)].map(m=>m[1]));
+ for(const p of deps){
+  const lines=files[p].split('\n');
+  const i=lines.findIndex(l=>names.has(l.match(/\b(?:function|const)\s+([\w$]+)/)?.[1]));
+  targets.push({path:p,line:i<0?1:i+1});
+ }
+ return targets.slice(0,12).map(({path,line})=>({path,line,
+  text:files[path].split('\n').slice(line-1,line+5).join('\n').slice(0,700)}));
 }

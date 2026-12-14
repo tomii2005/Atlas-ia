@@ -2,7 +2,7 @@ import {stripTypeScriptTypes} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
 import assert from 'node:assert/strict';
-import {eligible,scrub,embed,catalog,history as commitHistory} from '../builder/source.mjs';
+import {relatedEvidence,eligible,scrub,embed,catalog,history as commitHistory} from '../builder/source.mjs';
 const sourceText=readFileSync('supabase/functions/elio-chat/index.ts','utf8');
 const compile=ts=>new Script(stripTypeScriptTypes(ts,{mode:'transform'}));
 const script=compile(sourceText);
@@ -14,6 +14,11 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
  const fetch=async(url,options)=>{
   if(url.endsWith('/auth/v1/user'))return Response.json({id:'owner'});
   if(url.endsWith('/rpc/elio_revision'))return Response.json({settings:{},editor});
+  if(url.endsWith('/rpc/elio_build')){
+   const body=JSON.parse(options.body);
+   assert.equal(body.actor,'owner');assert.equal(body.op,'history');
+   return Response.json({items:[{created:'2026-12-14',status:'blocked',task:'PRIVATE_TASK',diagnostic:'[patch aaaaaaaaaaaaaaaaaaaa repeat] PRIVATE_NOTE'}]});
+  }
   if(url.endsWith('/rpc/elio_measure'))return Response.json({});
   if(url.endsWith('/rpc/elio_reserve_quota'))return Response.json(true);
   if(url.endsWith('/rpc/elio_model_perf')){
@@ -206,7 +211,13 @@ const data=JSON.parse(audit.payloads[0].contents.at(-1).parts[0].text.split('dat
 for(const topic of ['automation','memory','models','architecture','limits'])assert.ok(data.coverage[topic].length,topic);
 const evidence=data.excerpts.map(e=>e.text).join('\n');
 for(const key of ['cron:','canRelease(','commitChanges(','generateRouted','memoryBudget','selected.length>=30','limit: "150"','historyBudget','message.length > 8000','recallStatus="unavailable"'])assert.ok(evidence.includes(key),key);
-assert.ok(evidence.length<=28500+24);
+assert.ok(evidence.length<=37000+34);
+assert.match(evidence,/cancel-in-progress: false/);
+assert.match(evidence,/stripTypeScriptTypes\(code/);
+assert.match(evidence,/op:'claim'/);
+assert.ok(data.followUps.length);
+assert.equal(data.recentBuilds[0].reason,'repeat');
+assert.doesNotMatch(JSON.stringify(data),/PRIVATE_TASK|PRIVATE_NOTE/);
 for(const e of data.excerpts){
  const lines=sourceFiles[e.path].split('\n');
  assert.equal(e.end,e.start+e.text.split('\n').length-1);
@@ -218,3 +229,22 @@ console.log('Multi-topic source coverage, static dependencies and history passed
 
 const unsupported=await exercise('Zdroják: js/gmail.mjs:1',['js/gmail.mjs:1 and unknown.js:42'],{},{},true,{},[],embedded);
 assert.match(unsupported.data.answer,/mimo poskytnuté úryvky: unknown.js:42/);
+
+const lessons=await inspectSources('technická paměť');
+assert.equal(lessons.called.length,0);
+assert.match(lessons.data.answer,/opakovaná změna/);
+assert.doesNotMatch(lessons.data.answer,/PRIVATE/);
+assert.match((await ask('Zdroják: technická paměť',false)).data.answer,/správci/);
+const spans={context:JSON.stringify({excerpts:[{path:'app.ts',start:192,end:202},{path:'app.ts',start:181,end:191},{path:'app.ts',start:204,end:205}]}),refs:'refs'};
+const box={Deno:{serve(){},env:{get(){}}},URL,Response,Request,Headers,AbortController,console};
+script.runInNewContext(box);
+assert.doesNotMatch(box.sourceAnswer('app.ts:183-192',spans,false),/mimo/);
+assert.match(box.sourceAnswer('app.ts:183-204',spans,false),/mimo/);
+assert.match(box.sourceAnswer('app.ts:183-180',spans,false),/mimo/);
+console.log('Follow-up lookup, memory isolation and citation spans passed');
+
+const auditContext={audit:{area:9},inventory:Object.keys(sourceFiles),source:{'builder/run.mjs':sourceFiles['builder/run.mjs']}};
+const related=relatedEvidence(auditContext,p=>sourceFiles[p]);
+assert.ok(related.some(x=>x.path==='builder/project.mjs'&&x.text.includes('canRelease')));
+assert.ok(related.some(x=>x.path==='.github/workflows/elio-builder.yml'));
+assert.deepEqual(Object.keys(auditContext.source),['builder/run.mjs']);

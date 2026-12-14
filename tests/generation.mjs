@@ -8,16 +8,16 @@ const repository='tomii2005/Atlas-ia',ref='refs/heads/main';
 const payload={repository,repository_id:'1482754302',repository_owner_id:'364597849',ref,
  workflow_ref:repository+'/.github/workflows/elio-builder.yml@'+ref,event_name:'push',run_id:42,run_attempt:1};
 const ok='{"report":"Test","changes":[]}';
-async function test(answers,kind='code',quota=3,single=false){
+async function test(answers,kind='code',quota=3,single=false,recent=[],snapshot='test'){
  let handler,finish,count=0;
  const calls=[];
- runInNewContext(code,{URL,Response,AbortSignal,createRemoteJWKSet:()=>({}),jwtVerify:async()=>({payload}),
+ runInNewContext(code,{crypto,TextEncoder,URL,Response,AbortSignal,createRemoteJWKSet:()=>({}),jwtVerify:async()=>({payload}),
  Deno:{serve:f=>handler=f,env:{get:k=>({GEMINI_API_KEY:'fake',ELIO_SINGLE_MODEL:String(single),SUPABASE_URL:'https://test'})[k]}},
  fetch:async(url,options)=>{
    const body=JSON.parse(options.body);
    if(url.endsWith('/elio_build')){
     if(body.op==='finish'){finish=body.payload;return Response.json({})}
-    return Response.json({id:'job',kind,owner:'user',project:kind==='code',resumed:true});
+    return Response.json({id:'job',kind,owner:'user',recent,project:kind==='code',resumed:true});
    }
    if(url.endsWith('/elio_reserve_quota'))return Response.json(++count<=quota);
    calls.push(url.split('/models/')[1].split(':')[0]);
@@ -26,7 +26,7 @@ async function test(answers,kind='code',quota=3,single=false){
    if(typeof a==='object')return Response.json(a);
    return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:a}]}}]});
  }});
- const response=await handler(new Request('https://test',{method:'POST',headers:{Authorization:'Bearer fake'},body:JSON.stringify({op:'claim',source:'test'})}));
+ const response=await handler(new Request('https://test',{method:'POST',headers:{Authorization:'Bearer fake'},body:JSON.stringify({op:'claim',source:snapshot})}));
  assert.equal(response.status,finish?502:200);
  assert.equal(calls.length,Math.min(count,quota));
  assert.ok(!JSON.stringify(finish||{}).includes('private'));
@@ -82,3 +82,15 @@ assert.equal((await test([draft,vote],'code',1)).result.review.decision,'unavail
 assert.equal((await test([draft,vote],'code',3,true)).result.review.decision,'unavailable');
 assert.equal((await test([503,503,draft,vote])).result.review.decision,'unavailable');
 assert.equal((await test([503,draft,vote])).result.review.author,'gemini-4-hydrogen');
+
+const prior=[{status:'failed',diagnostic:'[patch '+agreed.result.fingerprint+' approve] tests'}];
+const repeat=await test([draft],'code',3,false,prior);
+assert.equal(repeat.result.stopped,'repeat');
+assert.equal(repeat.calls.length,1);
+assert.deepEqual(repeat.result.changes,[]);
+const added='function existingHelper(){ return true; }';
+const redundant=JSON.stringify({report:'add',changes:[{file:'index.html',before:'here',after:'here'+added}]});
+const duplicate=await test([redundant],'code',3,false,[],JSON.stringify({source:{'index.html':added+' here'}}));
+assert.equal(duplicate.result.stopped,'duplicate');
+assert.deepEqual(duplicate.result.changes,[]);
+assert.equal((await test([draft,vote],'code',3,false,[{status:'failed',diagnostic:'[patch '+'0'.repeat(20)+' risk]'}])).result.review.decision,'approve');

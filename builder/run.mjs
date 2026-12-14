@@ -1,3 +1,4 @@
+import {relatedEvidence} from './source.mjs';
 import {cases,needsIntentCheck,impactFailures} from './impact.mjs';
 import {assess,lesson,summary,batchFor,dailyProbe,fitPolicy} from './learning.mjs';
 import {section as excerpt,protectedSource,fitContext} from './context.mjs';
@@ -219,6 +220,7 @@ async function main(){
         console.log('Intent practice:',feedback.area,'errors',feedback.errors,'validated gain',policy?.examGain??0);
       }
     }
+    context=fitContext({...context,relatedEvidence:relatedEvidence(context,read)});
     autonomous=true;
     const diagnostic=resume?'audit:resume:'+recovery.id:context.audit?'audit:project-v2:'+context.audit.area:'audit:project-v1';
     console.log('Audit focus: '+context.focus);
@@ -227,13 +229,16 @@ async function main(){
   }
   if(!/^[a-f0-9-]{36}$/.test(job.id))throw Error('Invalid job');
   const id=job.id,original=job.changes,initialClaim=job.report;
-  let testedTree;
+  let priorFingerprint='',testedTree;
   let result={status:'failed'},diagnostic='',phase='validace návrhu';
   try{
     if(job.kind==='analysis')result.status='analyzed';
     else{
       for(let attempt=0;attempt<2;attempt++){
         try{
+          if(autonomous&&['repeat','duplicate'].includes(job.stopped)){
+            result.status='blocked';diagnostic=job.report;break;
+          }
           let edits=job.kind==='undo'?rollback():job.changes;
           if(autonomous){
             if(!job.project||job.kind!=='code')throw Error('Unexpected job');
@@ -280,7 +285,12 @@ async function main(){
               e instanceof SyntaxError||String(e.stderr||'').includes('SyntaxError:')?'Chyba syntaxe návrhu':'Selhala příprava nebo zápis kontrolní větve';
             if(attempt||!repairable(diagnostic)||git('rev-parse','HEAD')!==await io.head())throw e;
             if(phase==='testy')git('restore','--',...files);
+            priorFingerprint=job.fingerprint||"";
             job=await repair(job,context,diagnostic,invoke);
+            if(priorFingerprint&&job.fingerprint===priorFingerprint){
+              result.status='blocked';diagnostic='Oprava opakuje neúspěšný pokus.';
+              job.stopped='repeat';job.report=diagnostic;break;
+            }
             job.report='Původní návrh: '+diagnostic+'. '+job.report;
             phase='validace návrhu';
             diagnostic='';
@@ -310,6 +320,11 @@ async function main(){
       job.report='Změna zastavena bez nasazení. '+diagnostic+'.';
     }else result.status='failed';
     if(result.status==='failed')diagnostic=([diagnostic,'Nedokončený krok – '+phase].filter(Boolean).join('. ')).slice(0,240)}
+  if(autonomous&&/^[a-f0-9]{20}$/.test(job.fingerprint||'')){
+    const reason=job.stopped||job.review?.decision||'unchecked';
+    const prior=/^[a-f0-9]{20}$/.test(priorFingerprint)?' [failed '+priorFingerprint+']':'';
+    diagnostic=('[patch '+job.fingerprint+' '+reason+']'+prior+' '+diagnostic).slice(0,240);
+  }
   await invoke({op:'finish',id,report:job.report||'',diagnostic,...result});
   console.log('Build status: '+result.status);
   if(!['proposed','analyzed','unchanged','published','committed','revert_pending','blocked'].includes(result.status))process.exitCode=1;
