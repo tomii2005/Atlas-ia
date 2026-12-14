@@ -82,7 +82,60 @@ const fixture=[
  {input:'Could you tell me, System health?',expected:'diag',split:'practice'},
  {input:'Can you tell me, App status?',expected:'diag',split:'exam'}
 ];
-assert.deepEqual(fitPolicy(main,assess(main,fixture)).rules,['strip-english-courtesy']);
-assert.equal(fitPolicy(main,assess(main,[fixture[0],{...fixture[1],expected:''}])),null);
-assert.equal(fitPolicy(main,assess(main,[fixture[0]])),null);
+// Keep testing policy selection independently after adopting a successful rule.
+const learner=fake("return /^(System health|App status)[?]$/.test(q)?'diag':''");
+assert.deepEqual(fitPolicy(learner,assess(learner,fixture)).rules,['strip-english-courtesy']);
+assert.equal(fitPolicy(learner,assess(learner,[fixture[0],{...fixture[1],expected:''}])),null);
+assert.equal(fitPolicy(learner,assess(learner,[fixture[0]])),null);
 assert.equal(fitPolicy(main,rows),null);
+
+import {batchFor,navigationExercises,transferExercises} from '../builder/learning.mjs';
+for(let day=0;day<3;day++){
+ const all=batchFor(day);
+ assert.equal(all.length,840);
+ assert.equal(new Set(all.map(x=>x.input)).size,all.length);
+ assert.equal(transferExercises(day).length,80);
+ const extra=assess(main,transferExercises(day));
+ assert.ok(extra.filter(r=>!r.expected).every(r=>r.pass));
+ const measured=assess(main,all),policy=fitPolicy(main,measured);
+ const total=summary(measured);
+ console.log('Expanded exam',day,total.exam,'/ 420. Proposed improvement',policy?.examGain??0);
+ assert.ok(total.exam>=400);
+ const score=summary(measured.slice(0,760));
+ assert.equal(score.practice,380);assert.equal(score.exam,380);
+}
+// Exercise the actual early routing path, separately from the fallback classifier.
+const entry=main.slice(main.indexOf('function asksHealth('),main.indexOf('function dispatchIntent('));
+const calls=[],fields={'chat-input':{value:''},'chat-attachment':{files:[]}};
+const env={currentUserId:'test',editBusy:false,isSending:false,document:{hidden:false},
+ navigator:{onLine:true},$:id=>fields[id],updateChatCount(){},updateConnection(){calls.push('offline')},
+ dispatchIntent:(kind,raw,voice)=>calls.push([kind,raw,voice]),sendChatMessage:()=>calls.push('normal')};
+vm.runInNewContext(entry,env);
+for(let day=0;day<3;day++)for(const {input,expected} of navigationExercises(day)){
+ for(const voice of [true,false]){
+  fields['chat-input'].value=voice?'draft':input;
+  env.naturalInput(input,voice);
+  assert.deepEqual(calls.pop(),expected?[expected,input,voice]:'normal');
+  assert.equal(fields['chat-input'].value,voice?'draft':expected?'':input);
+  assert.equal(calls.length,0);
+ }
+}
+for(const input of ['Mohl bys mi říct, nasaď návrh?','Please tell me, publish proposal',
+ 'Otevři hlasový režim','Otevři poznámky a smaž je','Otevři poznámky\nSmaž účet',
+ 'Řekni mi, jak otevřít paměť','Zobraz nastavení iPhonu','Nespouštěj diagnostiku',
+ '“Open settings”','/nasad','Show my private notes about work','Switch to chat with Ella']){
+ assert.equal(env.localRequest(input),'',input);
+}
+for(const [input,action] of [['Mohl bys mi říct, jaký je tvůj stav, prosím?','diag'],
+ ['Prosím tě, řekni mi, stav vývoje','kodstav'],['Could you tell me, build history, thanks?','kodhistorie']]){
+ env.naturalInput(input,true);assert.deepEqual(calls.pop(),[action,input,true]);
+}
+fields['chat-attachment'].files=[{}];
+env.naturalInput('Open notes');assert.equal(calls.pop(),'normal');
+env.naturalInput('Open notes',true);assert.equal(calls.pop()[0],'openNotes');
+assert.equal(fields['chat-attachment'].files.length,1);
+fields['chat-attachment'].files=[];
+env.navigator.onLine=false;env.naturalInput('Stav vývoje');assert.equal(calls.pop(),'offline');
+env.document.hidden=true;env.naturalInput('Open archive');env.document.hidden=false;
+env.currentUserId=null;env.naturalInput('Open notes');assert.equal(calls.length,0);
+console.log('Navigation and read-only routing checks passed');

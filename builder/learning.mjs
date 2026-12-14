@@ -90,6 +90,7 @@ const rules=[
  ['strip-czech-courtesy',s=>s.replace(/^(?:Mohl bys mi říct|Prosím tě, řekni mi|Můžeš mi povědět)[, ]+/iu,'')],
  ['strip-english-courtesy',s=>s.replace(/^(?:Could you tell me|Can you tell me|Please tell me)[, ]+/i,'')],
  ['strip-polite-ending',s=>s.replace(/, (?:prosím|please|díky|thanks)[?!.]*$/iu,'')],
+ ['strip-navigation-request',s=>s.replace(/^(?:Tak prosím,|Teď prosím,|Ještě prosím,|Would you please|Could you please|Can you please) +/iu,'')],
  ['collapse-spaces',s=>s.replace(/\s+/gu,' ').trim()]
 ];
 export function challenges(day){
@@ -121,4 +122,55 @@ export function fitPolicy(html,rows){
  if(validation<=0)return null;
  return {rules:rules.filter((_,i)=>best&(1<<i)).map(([name])=>name),practiceGain:gain,examGain:validation,
   status:'offline candidate only, verify independently before any use'};
+}
+
+// Additional contrast pairs cover real navigation controls. Opening voice mode
+// can start a microphone, so it is intentionally outside this shortcut list.
+export function navigationExercises(day){
+ const result=[];
+ const views=[
+  ['openNotes','poznámky','notes'],['openArchive','archiv','archive'],
+  ['openMemory','paměť','memory'],['openSettings','nastavení','settings'],['openChat','chat','chat']
+ ];
+ for(const [action,cs,en] of views){
+  for(const split of ['practice','exam']){
+   const exam=split==='exam';
+   for(const english of [false,true]){
+    const target=english?en:cs;
+    const verbs=english?(exam?['Show','Switch to']:['Open','Go to']):(exam?['Zobraz','Přepni na']:['Otevři','Ukaž']);
+    const prefix=english?(exam?'Could you ':'Please, '):(exam?'Mohl bys mi ':'Prosím, ');
+    const suffix=english?(exam?', thanks.':', please.'):(exam?', díky.':', prosím.');
+    const area='navigation-'+action+(english?'-en':'-cs');
+    for(const verb of verbs){
+     const root=verb+' '+target;
+     const spoken=day%3===0?root.toUpperCase():day%3===1?root.normalize('NFD').replace(/\p{Diacritic}/gu,''):root.replace(' ','   ');
+     for(const input of [root,prefix+spoken+'?',root+suffix,prefix+spoken+suffix])
+       result.push({area,split,input,expected:action});
+     const negatives=english?['Translate "'+root+'"','Do not '+root,root+' in WhatsApp','What does '+root+' mean?']:
+       ['Přelož „'+root+'“','Nechci '+root,root+' v aplikaci Signal','Co znamená '+root+'?'];
+     for(const input of negatives)result.push({area:'not-navigation',split,input,expected:''});
+    }
+   }
+  }
+ }
+ return result;
+}
+// Keep harder, previously unseen wrappers separate from the fixed regression set.
+export function transferExercises(day){
+ const cs=['Tak prosím,','Teď prosím,','Ještě prosím,'];
+ const en=['Would you please','Could you please','Can you please'];
+ const out=[];
+ for(const sample of navigationExercises(day)){
+  if(!sample.expected||!/^(?:Open|Go to|Show|Switch to|Otevři|Ukaž|Zobraz|Přepni na) /.test(sample.input)||/[?.,]/.test(sample.input))continue;
+  const prefixes=sample.area.endsWith('-en')?en:cs;
+  const prefix=prefixes[(day+Number(sample.split==='exam'))%3];
+  const base=sample.input.toLowerCase();
+  const translated=sample.area.endsWith('-en')?'Translate':'Přelož';
+  out.push({...sample,input:prefix+' '+base+'?'});
+  out.push({...sample,area:'quoted-navigation',input:translated+' „'+prefix+' '+base+'?“',expected:''});
+ }
+ return out;
+}
+export function batchFor(day){
+ return dailyExercises(day).concat(challenges(day),navigationExercises(day),transferExercises(day));
 }
