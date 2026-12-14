@@ -1,5 +1,5 @@
 // Public OAuth web client ID only. No account data or tokens in configuration.
-const clientId='';
+const clientId='424229589537-ufg5er77k9g0m79qup10oan9vikbs47i.apps.googleusercontent.com';
 const scope='https://www.googleapis.com/auth/gmail.readonly';
 const base='https://gmail.googleapis.com/gmail/v1/users/me/messages';
 export const gmailEnabled=/^[0-9]+-[a-zA-Z0-9-]+\.apps\.googleusercontent\.com$/.test(clientId);
