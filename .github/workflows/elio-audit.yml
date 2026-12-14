@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+      - run: node tests/models.mjs
+      - run: node tests/compare.mjs
       - name: Audit and record one new finding
         env:
           GH_TOKEN: ${{ github.token }}

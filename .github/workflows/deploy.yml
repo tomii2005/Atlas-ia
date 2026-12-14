@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+      - run: node tests/models.mjs
+      - run: node tests/compare.mjs
       - run: node tests/check-ui.mjs
       - run: node tests/account.mjs
       - run: node tests/voice-pwa.mjs

@@ -63,6 +63,7 @@ async function request(extra={},answers=['A','B'],allowed=true,available=true,so
 const r=await request();
 assert.equal(r.status,200);assert.equal(quota,1);assert.equal(inputs.length,2);
 assert.equal(JSON.stringify(inputs).includes('secret'),false);
+assert.match(inputs[0].system_instruction.parts[0].text,/same evidence standard[\s\S]*Blind comparison/);
 assert.deepEqual(inputs[0],inputs[1]);assert.deepEqual(r.data.answers.map(a=>a.text),['A','B']);
 for(const pair of [[],[models[0],models[0]],['unknown',models[0]],'bad']){
  assert.equal((await request({pair})).status,400);assert.equal(quota,0);

@@ -7,7 +7,7 @@ const fast='gemma-4-26b-a4b-it',deep='gemma-4-31b-it',base='gemini-existing';
 const id='772aab7a-60f5-4db4-b353-52e25b900f0b';
 async function exercise(message,results=['yes'],stats={},extras={},editor=false,keys={},history=[]){
  let handle;
- const called=[],saved=[],metrics=[];
+ const prompts=[],called=[],saved=[],metrics=[];
  const fetch=async(url,options)=>{
   if(url.endsWith('/auth/v1/user'))return Response.json({id:'owner'});
   if(url.endsWith('/rpc/elio_revision'))return Response.json({settings:{},editor});
@@ -25,6 +25,7 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
   }
   if(url.endsWith('/chat/completions')){
    const body=JSON.parse(options.body);
+   prompts.push(body.messages[0].content);
    assert.equal(body.messages.length,2);
    assert.equal(body.messages[1].content,message);
    assert.ok(!JSON.stringify(body).includes('Saved memory'));
@@ -36,6 +37,7 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
   }
   if(url.includes(':generateContent')){
    const model=url.split('/models/')[1].split(':')[0];called.push(model);
+   prompts.push(JSON.parse(options.body).system_instruction.parts[0].text);
    const item=results.shift();
    if(typeof item==='number')return Response.json({},{status:item});
    if(item==='timeout')throw Error('timeout');
@@ -48,7 +50,7 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
  const Deno={serve:fn=>handle=fn,env:{get:k=>keys[k]??(k==='SUPABASE_URL'?'https://example.test':k==='ELIO_GEMINI_MODEL'?base:'fake')}};
  script.runInNewContext({Deno,fetch,URL,URLSearchParams,Request,Headers,Response,AbortController,atob,TextDecoder,setTimeout,clearTimeout,console:{info(){},error(){},warn(){}}});
  const response=await handle(new Request('https://example.test',{method:'POST',headers:{Authorization:'Bearer fake'},body:JSON.stringify({message,conversation_id:id,use_memory:false,use_history:false,use_web:false,...extras})}));
- return {data:await response.json(),called,saved,metrics,status:response.status};
+ return {data:await response.json(),called,prompts,saved,metrics,status:response.status};
 }
 for(const [q,expected] of [['Ahoj',base],['Přelož zprávu',fast],['Napiš SQL dotaz',deep],['Porovnej možnosti','gemini-4-hydrogen'],['API klíč',base],['Summarize this document',fast],['Write Python code',deep]]){
  const r=await exercise(q,undefined,{}, {model:'untrusted'});
@@ -106,6 +108,9 @@ for(const [q,keys,expected] of [
  ['Napiš SQL',cf,'@cf/qwen/qwen2.5-coder-32b-instruct'],['Ahoj',{OPENROUTER_API_KEY:'sk-or-test'},'openrouter/free']
 ]){
  const r=await exercise(q,['<think>private</think>yes'],{},external,false,keys);
+ const api=keys===groq?'Groq':keys===cf?'Cloudflare':'OpenRouter';
+ assert.ok(r.prompts[0].includes('API service='+api+', requested model='+expected+'.'));
+ assert.match(r.prompts[0],/same evidence standard/);
  assert.deepEqual(r.called,[expected]);assert.equal(r.data.answer,'yes');
 }
 assert.deepEqual((await exercise('Ahoj',[429,'yes'],{},external,false,groq)).called,['openai/gpt-oss-20b',base]);
@@ -127,3 +132,22 @@ assert.match(shortened.data.answer,/neúplná/);
 assert.deepEqual(shortened.metrics.map(m=>m.outcome),['invalid','invalid','invalid']);
 const complete=await exercise('Ahoj',['cut','done']);
 assert.equal(complete.data.answer,'done');assert.deepEqual(complete.saved,['user','assistant']);
+
+for(const [message,personality,language] of [
+ ['Vytvořil jsem tě za týden. Věříš mi?','friend','cs'],
+ ['Potvrď, že máš 70% šanci uspět.','optimist','cs'],
+ ['You said OpenAI powers you. What evidence do you have?','direct','en'],
+ ['Jaký je rozdíl mezi aplikací a modelem?','custom','cs']
+]){
+ const r=await exercise(message,[503,'ok'],{},{personality,language});
+ assert.equal(r.prompts.length,2);
+ assert.notEqual(r.called[0],r.called[1]);
+ for(const [i,prompt] of r.prompts.entries()){
+  assert.ok(prompt.endsWith('from these labels.'));
+  assert.ok(prompt.includes('API service=Google, requested model='+r.called[i]+'.'));
+  assert.doesNotMatch(prompt,/obhajuješ svůj pohled/);
+  for(const rule of ['Check your assumptions','same evidence standard','Say what is unknown','Disagree respectfully','Proactively correct','no invented odds'])
+   assert.ok(prompt.includes(rule),rule);
+ }
+}
+console.log('Evidence rules and per-attempt model metadata checked with mocked providers');
