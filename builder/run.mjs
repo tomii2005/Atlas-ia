@@ -8,7 +8,7 @@ import {stripTypeScriptTypes} from 'node:module';
 import {snapshot,prepare,checkToolGain,publishable,eligibleRepair,requireTestedTree} from './project.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,writeFileSync,lstatSync} from 'node:fs';
-import {finalize,inspect,probeFiles,confirmDelayed} from './release.mjs';
+import {finalize,inspect,probeFiles,confirmDelayed,auditDelivery,monitoredFiles} from './release.mjs';
 import {validate,files,targets} from './guard.mjs';
 const read=p=>readFileSync(p,'utf8');
 const run=(bin,...args)=>execFileSync(bin,args,{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:45000});
@@ -71,6 +71,9 @@ const io={
   probe:sha=>probeFiles([...files,'index.html','js/studio-tools.mjs','service-worker.js','css/style.css'],
     read,path=>fetch(root+path+'?verify='+sha,{cache:'no-store',signal:AbortSignal.timeout(9000)}),
     git('diff','--name-only',sha+'^',sha,'--',...files).split('\n')),
+  liveProbe:(sha,attempt)=>probeFiles(monitoredFiles,read,
+    path=>fetch(root+path+'?audit='+sha+'-'+process.env.GITHUB_RUN_ID+'-'+attempt,
+      {cache:'no-store',signal:AbortSignal.timeout(9000)}),monitoredFiles),
   head:()=>git('ls-remote','origin','refs/heads/main').split(/\s/)[0],
   restore:sha=>{
     git('restore','--source='+sha+'^','--',...files);
@@ -102,6 +105,7 @@ async function monitor(){
   if(n)await new Promise(resolve=>setTimeout(resolve,10000));
   const start=Date.now();
   try{
+    web=matching=false;
     const response=await fetch(root+'?status='+process.env.GITHUB_RUN_ID+'-'+n,{signal:AbortSignal.timeout(10000)});
     const html=await response.text();
     matching=html===read('index.html');
@@ -109,7 +113,7 @@ async function monitor(){
   }catch{}
   ms=Date.now()-start;
   }
-  let ok=web,detail,coverage;
+  let ok=web&&matching,detail,coverage;
   try{coverage=verify()}catch{
     ok=false;detail='Testy neprošly. Zkontroluj poslední změnu v historii.';
     try{
@@ -132,7 +136,12 @@ async function monitor(){
     if(sandbox!==passedChecks)ok=false;
   }
   detail=healthDetail({web,matching,revision,sandbox,...coverage});
-  const confirmed=ok&&matching?
+  if(web&&(!sandbox||sandbox===passedChecks)){
+    const delivery=await auditDelivery(revision,io,process.env.GITHUB_EVENT_NAME==='schedule');
+    detail+='\n'+delivery.detail;
+    ok=ok&&delivery.ok;
+  }
+  const confirmed=ok?
     await confirmDelayed(revision,git('log','-1','--format=%s'),io):undefined;
   const checkModels=process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&
     git('diff','--name-only','HEAD^','HEAD').split('\n').some(path=>['supabase/functions/elio-builder/index.ts','supabase/functions/elio-chat/index.ts'].includes(path));
@@ -192,11 +201,11 @@ async function main(){
   if(process.env.GITHUB_REPOSITORY!==repo||process.env.GITHUB_REF!=='refs/heads/main')throw Error('Wrong origin');
   for(const p of files)if(!lstatSync(p).isFile())throw Error('Invalid target');
   const {healthy,plan,recovery,training}=await monitor();
+  if(!healthy){console.log('Queue paused: web, revision or test environment not ready');return}
   const source=sourceContext();
   let job=await invoke({op:'claim',source,selectors:targets});
   let autonomous=false,context;
   if(job.empty){
-    if(!healthy){console.log('Audit skipped: web, revision or test environment not ready');return}
 
     const resume=/^[a-f0-9-]{36}$/.test(recovery?.id)&&Number.isInteger(recovery.area)&&recovery.area>=0&&recovery.area<10;
     if(!resume&&Array.isArray(plan)&&!plan.length){console.log('All audit areas are cooling down');return}

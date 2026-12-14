@@ -70,3 +70,39 @@ for(const title of [subject,restoreSubject]){
 }
 for(const title of ['manual','ELIO auto 123','ELIO review '+id,'ELIO restore x'])
  assert.equal(await confirmDelayed(sha,title,live),undefined);
+
+import {auditDelivery,monitoredFiles} from '../builder/release.mjs';
+const worker=readFileSync('service-worker.js','utf8');
+for(const [,path] of worker.matchAll(/"\/Atlas-ia\/([^"?]+\.(?:css|m?js|json|html))(?=[?"])/g))
+ assert.ok(monitoredFiles.includes(path),path);
+assert.ok(monitoredFiles.includes('service-worker.js'));
+const oldBuild={commit:sha,status:'built',updated_at:new Date(Date.now()-7*3600000).toISOString()};
+const missing=['js/pwa.js'],otherMissing=['css/style.css'];
+async function simulate(results,override={},scheduled=true){
+ let requests=0,probes=0;
+ const result=await auditDelivery(sha,{
+  head:()=>sha,latest:()=>oldBuild,wait:async()=>{},
+  liveProbe:(_,i)=>{probes++;return results[i]},
+  request:()=>{requests++;return true},...override
+ },scheduled);
+ return {...result,requests,probes};
+}
+const outage=[missing,missing,missing];
+const recovered=await simulate([null,missing,true]);
+assert.ok(recovered.ok&&recovered.probes===3&&recovered.requests===0);
+const requested=await simulate([missing,[...missing,...otherMissing],missing]);
+assert.equal(requested.requests,1);
+assert.equal(requested.ok,false);
+assert.match(requested.detail,/js\/pwa.js.*čeká/);
+assert.doesNotMatch(requested.detail,/style.css/);
+for(const sequence of [[null,null,null],[missing,null,missing],[missing,otherMissing,missing]])
+ assert.equal((await simulate(sequence)).requests,0);
+for(const build of [null,{...oldBuild,status:'building'},{...oldBuild,commit:'other'},
+ {...oldBuild,updated_at:'invalid'},{...oldBuild,updated_at:new Date().toISOString()}])
+ assert.equal((await simulate(outage,{latest:()=>build})).requests,0);
+assert.equal((await simulate(outage,{},false)).requests,0);
+assert.equal((await simulate(outage,{head:()=>'other'})).requests,0);
+assert.equal((await simulate([true],{head:()=>'other'})).ok,false);
+assert.equal((await simulate([true],{head:()=>{throw Error()}})).ok,false);
+assert.match((await simulate(outage,{request:()=>false})).detail,/nebyl přijat/);
+assert.match((await simulate(outage,{request:()=>{throw Error()}})).detail,/nelze potvrdit/);
