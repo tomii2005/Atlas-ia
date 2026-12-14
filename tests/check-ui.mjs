@@ -492,9 +492,19 @@ for(const mode of ['privacy','thread','remove']){
      get('view-settings').classList.add('active');get('appearance-box').open=true;
      const choices=d.querySelectorAll('[data-theme-choice]');
      if(choices.length!==2)errors.push([w,'theme count']);
-     for(const theme of ['dark','default']){
+     const active=d.querySelector('#mobile-nav button.active');
+     for(const theme of ['default','dark','default']){
+      const before=active.getBoundingClientRect();
       d.documentElement.dataset.theme=theme;
       const style=frame.contentWindow.getComputedStyle(app);
+      const marker=frame.contentWindow.getComputedStyle(active,'::before');
+      const after=active.getBoundingClientRect();
+      if((marker.height==='2px'&&marker.position==='absolute')!==(theme==='default'))
+       errors.push([w,theme,'active indicator']);
+      if(before.width!==after.width||before.height!==after.height)
+       errors.push([w,theme,'navigation shifted']);
+      if(frame.contentWindow.getComputedStyle(get('appearance-box'),'::before').display==='none'&&theme==='default')
+       errors.push([w,theme,'panel rim']);
       if((style.backgroundImage==='none')!==(theme==='dark'))errors.push([w,theme,'background']);
       for(const choice of choices){
        const box=choice.getBoundingClientRect();
