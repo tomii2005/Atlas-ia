@@ -1,6 +1,7 @@
+import {impactFailures,noGain,regression} from './impact.mjs';
 import {protectedSource} from './context.mjs';
 // Only trusted names and exit codes cross the isolation boundary.
-export const suites=['check-ui','account','voice-pwa','editor','builder','release','autonomy','provider-cost','project','pipeline','matrix','models','generation'];
+export const suites=['check-ui','account','voice-pwa','editor','builder','release','autonomy','provider-cost','project','pipeline','matrix','models','generation','impact'];
 const paths=suites.map(name=>'tests/'+name+'.mjs');
 export const checkScript=[
  'command -v node >/dev/null || exit 127',
@@ -17,13 +18,15 @@ export function explainFailure(error,started){
  if(error.code==='ENOENT')return 'Docker není dostupný';
  const status=error.status;
  if(Number.isInteger(status)&&paths[status-40])return 'selhal test '+paths[status-40];
+ if(status===70)return noGain;
+ if(status===71)return regression;
  if(status===60)return 'selhal doplňkový test';
  if([125,126,127].includes(status))return 'testovací prostředí se nespustilo (kód '+status+')';
  return 'izolované testy byly přerušeny'+(Number.isInteger(status)?' (kód '+status+')':'');
 }
 
 export function repairable(reason){
- return reason==='Chyba syntaxe návrhu'||reason==='Neplatný formát návrhu'||
+ return impactFailures.includes(reason)||reason==='Chyba syntaxe návrhu'||reason==='Neplatný formát návrhu'||
    reason==='selhal doplňkový test'||paths.some(path=>reason==='selhal test '+path);
 }
 

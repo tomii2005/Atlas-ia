@@ -1362,6 +1362,10 @@ function developmentPlan(d){
 }
 function asksHealth(text){
   const q=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/e\.l\.io\.?/g,'elio').replace(/[^a-z0-9]+/g,' ').trim();
+  // Named third-party applications must not trigger the owner's health report.
+  if(/\b(?:aplikace|apky|apka) (?!(?:elio|elia|jakozto elia|ted|nyni|dnes|aktualne|prosim|v poradku|je v poradku|funguje|bezi|po aktualizaci)\b)/.test(q))return false;
+  const direct=q.replace(/^(?:elio |prosim |please )+/,'');
+  if(/^(?:jak (?:jsi|si) na tom technicky|what is your status|(?:rekni mi |ukaz mi )?(?:jaky je )?tvuj (?:aktualni )?stav)$/.test(direct))return true;
   if(/\b(stav objednavky|stav uctu|baterie|pocasi|stav vyvoje|stav upravy|preloz|priklad|znamena|napsal|odpovedel|aplikace whatsapp)\b/.test(q))return false;
   return /\b(?:stav|kondice|zdravi|diagnostika|status)\s+(?:(?:tve|teto|nasi|cele|moji|me)\s+)?(?:aplikace|apky|aplikaci|elia|elio|systemu|serveru)\b/.test(q)||
     /\b(?:aplikace|apka|elio|elia|system)\b.{0,30}\b(?:v jakem stavu|v poradku|funguje spravne|aktualni stav)\b/.test(q)||

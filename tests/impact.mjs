@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+import {compare,cases,needsIntentCheck,noGain,regression,duplicate,probeScript} from '../builder/impact.mjs';
+import {distinctTool,checkToolGain,publishable} from '../builder/project.mjs';
+import {repairable,explainFailure} from '../builder/checks.mjs';
+const main=readFileSync('index.html','utf8');
+const read=()=>main;
+const label=main.replace('Kontrola · ','První plánovaná kontrola oblasti · ');
+assert.notEqual(main,label);
+const edits=[{file:'index.html',code:label}];
+assert.throws(()=>needsIntentCheck('Oprava detekce českého záměru a stavu chatu',edits,read),{message:noGain});
+assert.equal(needsIntentCheck('Upřesnění titulku',edits,read),false);
+assert.equal(compare(main,label,cases,vm),72);
+assert.equal(compare(main,main,cases,vm),72);
+const example=body=>'function asksHealth(){} function intent(q){'+body+'} function naturalInput(){}';
+const before=example("return q==='App status'?'diag':''");
+const after=example("return ['App status','System health'].includes(q)?'diag':''");
+assert.ok(needsIntentCheck('',[{file:'index.html',code:after}],()=>before));
+assert.equal(compare(before,before,cases,vm),70);
+assert.equal(compare(before,after,cases,vm),0);
+assert.equal(compare(after,before,cases,vm),71);
+assert.equal(compare(before,example("return 'diag'"),cases,vm),71);
+assert.equal(compare(before,example("return q==='System health'?'diag':''"),cases,vm),71);
+assert.equal(explainFailure({status:70},true),noGain);
+assert.equal(explainFailure({status:71},true),regression);
+for(const reason of [noGain,regression,duplicate])assert.ok(repairable(reason));
+assert.ok(probeScript.includes('/baseline.html'));
+const file='js/experience.json';
+const tool=(...steps)=>({cs:'Upravit',en:'Edit',steps});
+const old={voice:{resumeMs:500,silenceRetries:3,networkRetries:1},tools:[{cs:'Řadit',en:'Sort',steps:['sort']}]};
+for(const entry of [tool('sort','sort'),tool('reverse','reverse')]){
+ const change=[{file,code:JSON.stringify({...old,tools:[...old.tools,entry]})}];
+ const previous=()=>JSON.stringify(old);
+ assert.throws(()=>checkToolGain(change,previous),{message:duplicate});
+ assert.equal(publishable(change,previous),false);
+}
+assert.ok(distinctTool(tool('sort','unique'),old.tools));

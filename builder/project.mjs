@@ -1,10 +1,11 @@
+import {duplicate} from './impact.mjs';
 import {protectedSource,fitContext} from './context.mjs';
 import {isDeepStrictEqual as same} from 'node:util';
 import {validate} from './guard.mjs';
 import {operations,transform} from '../js/studio-tools.mjs';
 
 const areas=[
- ['chat and Czech intent','index.html','function sendChatMessage'],
+ ['chat and Czech intent','index.html','function asksHealth('],
  ['backend and search','supabase/functions/elio-chat/index.ts','GEMINI_URL'],
  ['voice','index.html','const SpeechRecognition'],
  ['memory, tasks, notes and database','index.html','function loadMemories'],
@@ -72,7 +73,8 @@ export function snapshot(paths,read,day,priority){
   budget-=source[p].length;
  }
  const audit=planned?{area:index,reason:priority.reason,last:priority.last,outcome:priority.outcome}:undefined;
- return fitContext({focus,audit,releaseOptions:releaseOptions(source),inventory:safe.slice(0,300),source});
+ const evaluation=index===0?'For local Czech/English intent fixes, change asksHealth or intent. Improve at least one failing request without losing existing matches. Check polite greetings, third-party apps and translation requests. Changing labels is not a fix.':undefined;
+ return fitContext({focus,audit,evaluation,releaseOptions:releaseOptions(source),inventory:safe.slice(0,300),source});
 }
 export function prepare(changes,context,read){
  if(!Array.isArray(changes)||changes.length>3)throw Error('size');
@@ -99,6 +101,26 @@ export function prepare(changes,context,read){
  });
  if(new Set(edits.map(e=>e.file)).size!==edits.length)throw Error('duplicate output');
  return edits;
+}
+const samples=['','A\nB\nA',' čau \n\n A  B ','1. abc\n- def','Žába\r\nčaj\nŽába\n10\n2','  a  b \n a b\n\n\t','- [x] Hotovo\n* úkol\n- [ ] další','b\na\nb\nA'];
+export function distinctTool(entry,prev){
+ const remaining=[[],...prev.map(t=>t.steps)];
+ for(const input of samples)for(const lang of ['cs','en']){
+  const out=transform(input,entry.steps,lang);
+  if(input.trim()&&!out.trim())return false;
+  for(let i=remaining.length-1;i>=0;i--)
+   if(transform(input,remaining[i],lang)!==out)remaining.splice(i,1);
+ }
+ return remaining.length===0;
+}
+export function checkToolGain(edits,read){
+ const config=edits.find(e=>e.file==='js/experience.json');
+ if(!config)return;
+ const old=JSON.parse(read(config.file)).tools,next=JSON.parse(config.code).tools;
+ if(Array.isArray(next)&&next.length===old.length+1&&same(old,next.slice(0,-1))){
+  validate([config]);
+  if(!distinctTool(next.at(-1),old))throw Error(duplicate);
+ }
 }
 export function publishable(edits,read){
  if(edits.length===2){
@@ -127,13 +149,7 @@ export function publishable(edits,read){
   if([entry.cs,entry.en].some(v=>!/[\p{L}]/u.test(v)||v!==v.trim()))return false;
   if(prev.some(t=>label(t.cs)===label(entry.cs)||label(t.en)===label(entry.en)))return false;
   if(key==='buttons')return !prev.some(t=>t.view===entry.view);
-  if(prev.some(t=>same(t.steps,entry.steps)))return false;
-  for(const input of ['','A\nB\nA',' čau \n\n A  B ','1. abc\n- def']){
-   for(const lang of ['cs','en']){
-    const out=transform(input,entry.steps,lang);
-    if(input.trim()&&!out.trim())return false;
-   }
-  }
+  if(!distinctTool(entry,prev))return false;
   return true;
  }
  return false;

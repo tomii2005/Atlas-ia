@@ -1,9 +1,10 @@
+import {probeScript,needsIntentCheck,impactFailures,cases} from './impact.mjs';
 import {section as excerpt,protectedSource,fitContext} from './context.mjs';
 import {runnerResult,GenerationClosed,healthDetail,suites,checkScript,explainFailure,repairable,repair} from './checks.mjs';
 import {chmodSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {stripTypeScriptTypes} from 'node:module';
-import {snapshot,prepare,publishable,eligibleRepair,requireTestedTree} from './project.mjs';
+import {snapshot,prepare,checkToolGain,publishable,eligibleRepair,requireTestedTree} from './project.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,writeFileSync,lstatSync} from 'node:fs';
 import {finalize,inspect,probeFiles,confirmDelayed} from './release.mjs';
@@ -125,21 +126,24 @@ async function monitor(){
   const stats=await invoke({op:'monitor',sample:{ok,detail,ms,confirmed},checkModels});
   return {healthy:ok&&matching,plan:stats?.plan,recovery:stats?.recovery};
 }
+const fullCoverage='testy prošly, všech '+cases.length+' vět bylo správně už před změnou, další přínos neověřen';
 const passedChecks='testy v izolovaném prostředí prošly';
-function isolatedChecks(stage){
+function isolatedChecks(stage,probe=false){
+  const mount=probe?['-v',process.cwd()+'/index.html:/baseline.html:ro']:[];
+  const script=probe?probeScript+'\n'+checkScript+'\nexit "$impact"':checkScript;
   const dir=mkdtempSync(tmpdir()+'/elio-check-');
   let checks='neověřeno',started=false;
   try{
     stage(['checkout-index','--all','--prefix='+dir+'/']);
     chmodSync(dir,0o755);
     started=true;
-    execFileSync('docker',['run','--rm','--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--user=65534:65534','--memory=768m','--pids-limit=64','--cpus=1','--tmpfs','/tmp:rw,nosuid,nodev,size=64m','-v',dir+':/app:ro','-w','/app','node:24-bookworm-slim','sh','-ec',checkScript],{stdio:'ignore',timeout:90000,env:{PATH:process.env.PATH,HOME:process.env.HOME}});
+    execFileSync('docker',['run','--rm','--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--user=65534:65534','--memory=768m','--pids-limit=64','--cpus=1','--tmpfs','/tmp:rw,nosuid,nodev,size=64m',...mount,'-v',dir+':/app:ro','-w','/app','node:24-bookworm-slim','sh','-ec',script],{stdio:'ignore',timeout:90000,env:{PATH:process.env.PATH,HOME:process.env.HOME}});
     checks=passedChecks;
-  }catch(e){checks=explainFailure(e,started)}
+  }catch(e){checks=probe&&started&&e.status===72?fullCoverage:explainFailure(e,started)}
   finally{rmSync(dir,{recursive:true,force:true})}
   return checks;
 }
-async function checkProposal(id,edits,first,allowed){
+async function checkProposal(id,edits,first,allowed,probe){
   // Build a separate tree. Never import or execute a generated program in the privileged job.
   const index=git('rev-parse','--absolute-git-dir')+'/review-'+id+(first?'-initial':'-retry');
   try{
@@ -156,7 +160,8 @@ async function checkProposal(id,edits,first,allowed){
       stage(['update-index','--add','--cacheinfo','100644',blob,file]);
     }
     const tree=stage(['write-tree']);
-    const checks=isolatedChecks(stage);
+    const checks=isolatedChecks(stage,probe);
+    if(impactFailures.includes(checks)||probe&&checks!==passedChecks&&checks!==fullCoverage&&!repairable(checks))throw Error(checks);
     if(first&&repairable(checks))throw Error(checks);
     if(git('rev-parse','HEAD')!==await io.head())throw Error('Stale');
     if(allowed&&checks===passedChecks){
@@ -187,7 +192,7 @@ async function main(){
     if(job.empty){console.log('No eligible finding');return}
   }
   if(!/^[a-f0-9-]{36}$/.test(job.id))throw Error('Invalid job');
-  const id=job.id,original=job.changes;
+  const id=job.id,original=job.changes,initialClaim=job.report;
   let testedTree;
   let result={status:'failed'},diagnostic='',phase='validace návrhu';
   try{
@@ -204,15 +209,20 @@ async function main(){
               result.status='unchanged';break;
             }
             {
+              checkToolGain(proposal,read);
+              const probe=needsIntentCheck(initialClaim+' '+job.report,proposal,read);
               const allowed=attempt?eligibleRepair(original,proposal,read):publishable(proposal,read);
               phase='větev pro kontrolu';
-              const checked=await checkProposal(id,proposal,!attempt,allowed);
+              const checked=await checkProposal(id,proposal,!attempt,allowed,probe);
+              const evidence=probe&&checked.checks===passedChecks
+                ?'Lokální rozpoznávání: zlepšení alespoň u jedné z '+cases.length+' vět, bez zhoršení ostatních. '
+                :'Přínos změny vyžaduje kontrolu. ';
               if(checked.testedTree===undefined){
                 const {commit,checks}=checked;
                 result={status:'proposed',commit};
                 if(checks!==passedChecks)diagnostic=checks;
                 else if(attempt)diagnostic='Oprava prošla izolovanými testy. Čeká na kontrolu.';
-                job.report=(attempt?'Po opravě. ':'')+'Návrh elio-review/'+id+' (bez nasazení, '+checks+'). '+job.report;
+                job.report=(attempt?'Po opravě. ':'')+'Návrh elio-review/'+id+' (bez nasazení, '+checks+'). '+evidence+'Popis modelu: '+job.report;
                 break;
               }
               testedTree=checked.testedTree;
@@ -258,9 +268,14 @@ async function main(){
     }
   }catch(error){
     if(error instanceof GenerationClosed)throw error;
-    result.status='failed';diagnostic=([diagnostic,'Nedokončený krok – '+phase].filter(Boolean).join('. ')).slice(0,240)}
+    if(autonomous&&impactFailures.includes(error.message)){
+      result.status='blocked';
+      diagnostic=error.message;
+      job.report='Změna zastavena bez nasazení. '+diagnostic+'.';
+    }else result.status='failed';
+    if(result.status==='failed')diagnostic=([diagnostic,'Nedokončený krok – '+phase].filter(Boolean).join('. ')).slice(0,240)}
   await invoke({op:'finish',id,report:job.report||'',diagnostic,...result});
   console.log('Build status: '+result.status);
-  if(!['proposed','analyzed','unchanged','published','committed','revert_pending'].includes(result.status))process.exitCode=1;
+  if(!['proposed','analyzed','unchanged','published','committed','revert_pending','blocked'].includes(result.status))process.exitCode=1;
 }
 main().catch(e=>{console.error(e instanceof GenerationClosed?'Generation failed, diagnostic saved':/^Runner HTTP \d+$/.test(e.message)?e.message:'Builder unavailable');process.exitCode=1});

@@ -77,3 +77,10 @@ for(const message of ['Přelož jaký je tvůj stav','Jaký je stav objednávky?
  assert.ok(r.called.length>0,message);
  assert.notEqual(r.data.intent,'diag');
 }
+for(const message of ['Jaký je stav aplikace Spotify?','Stav aplikace WhatsApp']){
+ const r=await exercise(message,[503,'ok'],{},{semantic:true},true);
+ assert.notEqual(r.data.intent,'diag');
+ assert.ok(r.called.length>0);
+}
+const unrelated=await exercise('Jaký je stav aplikace Spotify?',['{"intent":"diag"}','ok'],{},{semantic:true},true);
+assert.equal(unrelated.data.answer,'ok');

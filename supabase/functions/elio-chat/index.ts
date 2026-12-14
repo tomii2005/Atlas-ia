@@ -369,6 +369,10 @@ function calculateTool(tool:any,values:number[]){
     };
 function asksHealth(text:string){
   const q=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/e\.l\.io\.?/g,'elio').replace(/[^a-z0-9]+/g,' ').trim();
+  // Named third-party applications must not trigger the owner's health report.
+  if(/\b(?:aplikace|apky|apka) (?!(?:elio|elia|jakozto elia|ted|nyni|dnes|aktualne|prosim|v poradku|je v poradku|funguje|bezi|po aktualizaci)\b)/.test(q))return false;
+  const direct=q.replace(/^(?:elio |prosim |please )+/,'');
+  if(/^(?:jak (?:jsi|si) na tom technicky|what is your status|(?:rekni mi |ukaz mi )?(?:jaky je )?tvuj (?:aktualni )?stav)$/.test(direct))return true;
   if(/\b(stav objednavky|stav uctu|baterie|pocasi|stav vyvoje|stav upravy|preloz|priklad|znamena|napsal|odpovedel|aplikace whatsapp)\b/.test(q))return false;
   return /\b(?:stav|kondice|zdravi|diagnostika|status)\s+(?:(?:tve|teto|nasi|cele|moji|me)\s+)?(?:aplikace|apky|aplikaci|elia|elio|systemu|serveru)\b/.test(q)||
     /\b(?:aplikace|apka|elio|elia|system)\b.{0,30}\b(?:v jakem stavu|v poradku|funguje spravne|aktualni stav)\b/.test(q)||
@@ -564,9 +568,10 @@ function asksHealth(text:string){
       }catch{
         const q=normalizeText(userMessage).toLowerCase();
         if(!/preloz|objednav|bateri|uctu|napsal|znamena|priklad|vyvoje|jine aplikace/.test(q)&&
-          (asksHealth(userMessage)||/\bstav\s+(elia|elio|aplikace)|\btvuj\s+(aktualni\s+)?stav\b|\bjak\s+(jsi|si)\s+na\s+tom\s+technicky/.test(q)))route='diag';
+          (asksHealth(userMessage)||/\btvuj\s+(aktualni\s+)?stav\b|\bjak\s+(jsi|si)\s+na\s+tom\s+technicky/.test(q)))route='diag';
         else if(/\b(elio|elia|hlasov|nasad|aplikac|diagnostik|archiv|tvuj stav)/.test(q))return respond({fallback:true});
       }
+      if(route==='diag'&&/\b(?:aplikace|apky|apka)\s+/i.test(userMessage)&&!asksHealth(userMessage))route='chat';
       if((route==='task'||route==='remember')&&!subject)route='clarify';
       if(route==='clarify')return respond({answer:language==='en'?'Which app action do you want me to take?':'Co přesně mám v E.L.IO. udělat? Potřebuji upřesnit požadavek.'});
       if(!['chat','task','remember'].includes(route)){
