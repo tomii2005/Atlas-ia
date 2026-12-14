@@ -1107,3 +1107,9 @@ body:has(#app.chat-keyboard #view-chat.active){min-height:0}
 }
 #app:has(#view-chat.active) #app-status{max-height:2.6em;overflow:auto}
 #app #view-chat .controls button{min-height:44px}
+/* Keep the composer reachable even with extra tools or enlarged text. */
+#app #view-chat .chat-input-area{max-height:100%;overflow:auto}
+#app.chat-keyboard:has(#view-chat.active) #app-status{display:none}
+@media(max-height:620px){
+  #app #view-chat .chat-extras details[open]{max-height:20dvh}
+}
