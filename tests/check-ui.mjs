@@ -412,6 +412,29 @@ for(const mode of ['privacy','thread','remove']){
  assert.equal(page.root.dataset.theme,'dark');assert.equal(page.warning.hidden,false);
 }
 
+const previewSource=html.slice(html.indexOf('function previewPrompt('),html.indexOf('function renderPromptLibrary('));
+{
+ const menu={open:true,querySelector:()=>({focus:()=>{}})};
+ const dialog={showModal(){this.open=true},close(){this.open=false}};
+ const field={value:'Koncept',maxLength:8000};
+ const nodes={'prompt-preview':dialog,'prompt-library':menu,'chat-input':field};
+ const get=id=>nodes[id]??={};
+ const ctx={$:get,lang:{value:'cs'},updateChatCount(){},document:{activeElement:null}};
+ runInNewContext(previewSource,ctx);
+ for(const [, ,rows] of library)for(const [title,,body] of rows){
+  ctx.previewPrompt(title,body);
+  assert.equal(get('prompt-body').textContent,body);
+  get('prompt-back').onclick();
+  assert.ok(menu.open&&!dialog.open);assert.equal(field.value,'Koncept');
+ }
+ const mail=library.flatMap(g=>g[2]).find(p=>p[0]==='E-mail');
+ ctx.previewPrompt(mail[0],mail[2]);get('prompt-insert').onclick();
+ assert.equal(field.value,'Koncept\n\n'+mail[2]);assert.ok(!menu.open&&!dialog.open);
+ field.value='x'.repeat(8000);menu.open=true;
+ ctx.previewPrompt(mail[0],mail[2]);get('prompt-insert').onclick();
+ assert.ok(menu.open&&dialog.open&&!get('prompt-error').hidden);assert.equal(field.value.length,8000);
+}
+
 // Use the actual voice and chat markup and stylesheet, without loading the signed-in app.
 {
  const voice=html.slice(html.indexOf('<section class="view" id="view-voice"'),html.indexOf('<!-- NASTAVENÍ -->'));
@@ -487,6 +510,21 @@ for(const mode of ['privacy','thread','remove']){
       if(['thread','keyboard'].includes(mode)&&(log.clientHeight<50||log.scrollHeight<=log.clientHeight))
        errors.push([w,mode,'log',log.clientHeight,log.scrollHeight]);
      }
+     app.classList.remove('chat-keyboard');app.style.removeProperty('--chat-height');
+     {
+      const $=get,document=d,lang={value:'cs'},updateChatCount=()=>{};
+      /* previewSource */
+      const menu=get('prompt-library'),field=get('chat-input');
+      menu.open=true;get('prompt-search').focus();
+      previewPrompt('Psaní · E-mail','Napiš profesionální e-mail podle mého zadání.');
+      const box=rect('prompt-preview');
+      if(!box.height||box.bottom>h||box.top<0||box.left<0||box.right>w||field.value!=='Dotaz')
+       errors.push([w,'preview']);
+      get('prompt-insert').click();
+      if(menu.open||get('prompt-preview').open||d.activeElement.matches('textarea,input')||
+         !field.value.startsWith('Dotaz\n\nNapiš')||rect('chat-input').top<0||d.scrollingElement.scrollTop>1)
+       errors.push([w,'insert',d.scrollingElement.scrollTop]);
+     }
      get('view-chat').classList.remove('active');
      app.classList.remove('chat-keyboard');app.style.removeProperty('--chat-height');
      get('view-settings').classList.add('active');get('appearance-box').open=true;
@@ -517,10 +555,11 @@ for(const mode of ['privacy','thread','remove']){
     document.body.textContent=errors.length?JSON.stringify(errors):'LAYOUT_OK';
    }
    const path=join(temp,'test.html');
-   writeFileSync(path,'<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'nonce-test\'; frame-src about:"><body><script nonce="test">const fixture='+JSON.stringify(fixture).replaceAll('<','\\u003c')+';('+checkLayout.toString()+')()</script>');
+   writeFileSync(path,'<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'nonce-test\'; frame-src about:"><body><script nonce="test">const fixture='+JSON.stringify(fixture).replaceAll('<','\\u003c')+';('+checkLayout.toString().replace('/* previewSource */',()=>previewSource)+')()</script>');
    const result=execFileSync('google-chrome',['--headless','--disable-gpu','--disable-background-networking','--no-first-run','--user-data-dir='+temp,'--dump-dom','file://'+path],
     {encoding:'utf8',timeout:20000,env:{PATH:process.env.PATH,HOME:temp},stdio:['ignore','pipe','pipe']});
    assert.ok(result.includes('<body>LAYOUT_OK</body>'),result.slice(-600));
+   console.log('Chrome template preview and insert passed for six viewport sizes');
    console.log('Chrome theme layout passed for six viewport sizes and both themes');
    console.log('Chrome chat layout passed for six viewport sizes and four states');
    console.log('Chrome voice layout passed for six viewport sizes and three states');

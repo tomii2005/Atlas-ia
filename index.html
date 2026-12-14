@@ -37,7 +37,7 @@
 </script>
 <title>E.L.IO. – Intelligence Ecosystem</title>
 
-<link rel="stylesheet" href="/Atlas-ia/css/style.css?v=cosmic-glass-v22">
+<link rel="stylesheet" href="/Atlas-ia/css/style.css?v=cosmic-glass-v23">
 <style>
 #app .elio-thinking{display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;margin:12px 0;padding:12px 16px;border:1px solid #a6eaff88;border-radius:20px;background:linear-gradient(130deg,#a8eaff20,#152b4c66,#c18aff22);box-shadow:inset 0 1px 1px #e5ffff55,0 0 18px #00bfff22;color:#e5f6ff;font-size:13px}
 #app .thinking-orb{width:26px;height:26px;flex:none;border-radius:50%;background:radial-gradient(circle at 30% 25%,#e0ffff,#00baff 25%,#16459a 55%,#7d38c8);box-shadow:0 0 12px #00cfff88;animation:elio-think-pulse 1.8s ease-in-out infinite}
@@ -480,6 +480,16 @@
 
   </main>
 
+  <dialog id="prompt-preview" aria-labelledby="prompt-heading" aria-describedby="prompt-body">
+    <strong id="prompt-heading"></strong>
+    <p id="prompt-body"></p>
+    <p id="prompt-error" role="alert" hidden></p>
+    <div>
+      <button type="button" class="secondary" id="prompt-back">Zpět</button>
+      <button type="button" class="primary" id="prompt-insert">Vložit do zprávy</button>
+    </div>
+  </dialog>
+
   <!-- MOBILNÍ NAVIGACE -->
 
   <nav id="mobile-nav">
@@ -605,6 +615,8 @@ function localizeLogin(){
   setStatus('');
 }
 const translations=new Map([
+ ['Zpět','Back'],['Vložit do zprávy','Insert into message'],
+ 
  ['Vzhled','Appearance'],['Základní','Default'],['Tmavý','Dark'],
  ['Vzhled se nepodařilo uložit do zařízení.','Could not save the theme on this device.'],
  ['Šablony','Templates'],['Režim','Mode'],
@@ -2651,6 +2663,7 @@ function showLoggedOut(){
   stopVoiceLoop();voiceSpeaking=false;window.speechSynthesis?.cancel();$('voice-handsfree').checked=false;
   currentUserId = null;renderPhrases(true);$('automation-list').replaceChildren();$('automation-panel').open=false;
   voiceEpoch++;voiceRate=1;voiceEnabled=true;updateVoiceButtons();$('voice-choice').value='';$('voice-volume').value='1';$('voice-pitch').value='1';$('voice-rate').value='1';
+  if($('prompt-preview').open)$('prompt-preview').close();
   notesRequest++;$('note-match-count').textContent='';finishNoteWrite(noteWrite);resetNoteEditor();$('studio-lines').textContent='';$('task-order').value='due';$('brain-filter').value='';$('brain-sort').value='new';$('prompt-search').value='';$('prompt-library').open=false;$('prompt-results').replaceChildren();$('note-search').value='';$('chat-count').textContent='';$('studio-count').textContent='';$('task-search').value='';
   $('chat-input').value='';$('voice-input').value='';$('usage-summary').textContent='';$('memory-search').value='';
   $('studio-title').value='';$('studio-text').value='';$('studio-file').value='';refreshFileLabels();$('studio-status').textContent='';
@@ -3095,7 +3108,58 @@ $('studio-clear').onclick=()=>{if(confirm(tr('Vymazat editor?'))){$('studio-titl
 $('brain-refresh').onclick=loadMemories;$('brain-export').onclick=async()=>{try{exportFile('elio-memory.json',await exportRows('memories'));}catch{setStatus(tr('Export selhal'));}};
 for(const [a,b] of [['Vymazat koncept','Clear draft'],['Hledat poznámky','Search notes'],['Obnovit poznámky','Refresh notes'],['Kopírovat dokument','Copy document'],['Vymazat editor','Clear editor'],['Vymazat editor?','Clear editor?'],['Obnovit paměť','Refresh memory'],['Export paměti','Export memory'],['slov','words'],['Zkopírováno','Copied'],['Kopírování selhalo','Copy failed'],['Export selhal','Export failed']]){translations.set(a,b);reverseTranslations.set(b,a);}
 const promptGroups=[["Práce","Work",[["Plán zakázky","Job plan","Navrhni plán zakázky, etapy, závislosti a kontrolní body.","Create a job plan with phases, dependencies and checkpoints."],["Rozpočet","Budget","Sestav orientační rozpočet, odděl materiál, práci a rezervu.","Draft a budget separating materials, labor and contingency."],["Poptávka","Inquiry","Připrav profesionální poptávku dodavateli.","Draft a professional supplier inquiry."],["Nabídka","Quote","Připrav strukturu cenové nabídky bez vymyšlených cen.","Draft a quote structure without inventing prices."],["Předání díla","Handover","Vytvoř kontrolní seznam pro předání díla.","Create a handover checklist."],["Rizika zakázky","Job risks","Identifikuj rizika zakázky a možnosti jejich omezení.","Identify job risks and mitigations."],["Zápis z jednání","Meeting minutes","Zpracuj zápis z jednání, rozhodnutí a odpovědnosti.","Organize meeting minutes, decisions and responsibilities."],["Reklamace","Complaint","Navrhni věcnou odpověď na reklamaci.","Draft a factual response to a complaint."],["Harmonogram","Schedule","Navrhni harmonogram prací s rezervami.","Draft a work schedule with buffers."],["Kontrola kvality","Quality check","Vytvoř kontrolní seznam kvality a dokumentace.","Create a quality and documentation checklist."]]],["Projekty","Projects",[["Cíl projektu","Project goal","Pomoz definovat měřitelný cíl projektu.","Help define a measurable project goal."],["Rozpad práce","Work breakdown","Rozděl projekt na zvládnutelné úkoly.","Break the project into manageable tasks."],["Milníky","Milestones","Navrhni milníky a kritéria jejich splnění.","Suggest milestones and acceptance criteria."],["Priority","Priorities","Seřaď úkoly podle dopadu, naléhavosti a závislostí.","Prioritize tasks by impact, urgency and dependencies."],["Kapacity","Capacity","Odhadni potřebné kapacity a označ předpoklady.","Estimate capacity and label assumptions."],["Stav projektu","Project status","Zpracuj stručný stav projektu, rizika a další kroky.","Summarize project status, risks and next steps."],["Rozhodnutí","Decision","Porovnej možnosti rozhodnutí podle jasných kritérií.","Compare decision options using clear criteria."],["Změna rozsahu","Scope change","Posuď dopad změny rozsahu na termín a náklady.","Assess scope change impacts on schedule and cost."],["Retrospektiva","Retrospective","Navrhni retrospektivu a konkrétní zlepšení.","Draft a retrospective and concrete improvements."],["Záložní plán","Contingency","Navrhni záložní plán pro selhání hlavní varianty.","Create a contingency plan."]]],["Vývoj","Development",[["Revize kódu","Code review","Zkontroluj kód, chyby, bezpečnost a čitelnost.","Review code for bugs, security and readability."],["Ladění chyby","Debugging","Analyzuj chybu a navrhni ověřitelné kroky diagnostiky.","Analyze the error and suggest verifiable debugging steps."],["Architektura","Architecture","Navrhni architekturu a vysvětli kompromisy.","Propose architecture and explain tradeoffs."],["Testy","Tests","Navrhni jednotkové, integrační a hraniční testy.","Suggest unit, integration and edge-case tests."],["Refaktoring","Refactoring","Navrhni bezpečný refaktoring bez změny chování.","Suggest safe refactoring without behavior changes."],["API návrh","API design","Navrhni rozhraní API, validaci a chybové stavy.","Design API endpoints, validation and error states."],["Databáze","Database","Navrhni schéma, vztahy a přístupová pravidla.","Design schema, relationships and access rules."],["Výkon","Performance","Identifikuj možné výkonnostní problémy a měření.","Identify performance risks and measurements."],["Release plán","Release plan","Připrav plán vydání, testy a rollback.","Prepare release, testing and rollback plans."],["Dokumentace kódu","Code documentation","Vytvoř dokumentaci podle dodaného kódu.","Create documentation from supplied code."]]],["Psaní","Writing",[["E-mail","Email","Napiš profesionální e-mail podle mého zadání.","Draft a professional email from my instructions."],["Zkrácení","Shorten","Zkrať text bez ztráty podstatných informací.","Shorten the text without losing key information."],["Korektura","Proofread","Oprav pravopis a gramatiku, zachovej význam.","Correct grammar and spelling while preserving meaning."],["Překlad EN","Translate EN","Přelož text do přirozené angličtiny.","Translate the text into natural English."],["Překlad CZ","Translate CZ","Přelož text do přirozené češtiny.","Translate the text into natural Czech."],["Formální tón","Formal tone","Přeformuluj text do profesionálního tónu.","Rewrite the text in a professional tone."],["Přátelský tón","Friendly tone","Přeformuluj text přirozeně a přátelsky.","Rewrite the text in a natural, friendly tone."],["Shrnutí","Summary","Shrň text a odděl fakta od závěrů.","Summarize the text and separate facts from conclusions."],["Osnova","Outline","Vytvoř logickou osnovu dokumentu.","Create a logical document outline."],["Prezentace","Presentation","Navrhni strukturu prezentace a hlavní sdělení.","Outline a presentation and key messages."]]],["Analýza","Analysis",[["Pro a proti","Pros and cons","Porovnej výhody, nevýhody a nejistoty.","Compare advantages, disadvantages and uncertainties."],["Scénáře","Scenarios","Navrhni realistický, optimistický a pesimistický scénář.","Create realistic, optimistic and pessimistic scenarios."],["Příčina problému","Root cause","Navrhni hypotézy příčin a způsoby jejich ověření.","Suggest root-cause hypotheses and ways to verify them."],["Kontrola faktů","Fact check","Označ tvrzení vyžadující ověření a navrhni zdroje.","Flag claims requiring verification and suggest sources."],["Kritický pohled","Critical review","Zpochybni předpoklady a najdi slabiny argumentu.","Challenge assumptions and identify weak arguments."],["Srovnání variant","Compare options","Vytvoř srovnání variant podle kritérií.","Compare alternatives against criteria."],["SWOT","SWOT","Vytvoř SWOT analýzu a označ nejisté předpoklady.","Create a SWOT analysis and flag uncertain assumptions."],["Citlivost","Sensitivity","Popiš, jak změny předpokladů ovlivní výsledek.","Describe how changing assumptions affects the outcome."],["Data","Data analysis","Analyzuj dodaná data a upozorni na jejich omezení.","Analyze supplied data and explain limitations."],["Kontrola výpočtu","Calculation check","Zkontroluj výpočet a ukaž ověřitelné mezivýsledky.","Check the calculation and show verifiable intermediate results."]]],["Organizace","Organization",[["Denní plán","Daily plan","Navrhni realistický denní plán s rezervami.","Create a realistic daily plan with buffers."],["Týdenní plán","Weekly plan","Rozvrhni priority na týden.","Organize priorities for the week."],["Checklist","Checklist","Převeď zadání na praktický kontrolní seznam.","Turn the request into a practical checklist."],["Delegování","Delegation","Navrhni, které úkoly delegovat a jak je zadat.","Suggest which tasks to delegate and how."],["Příprava schůzky","Meeting prep","Připrav agendu, otázky a požadované výstupy.","Prepare an agenda, questions and desired outcomes."],["Úklid úkolů","Task triage","Rozděl úkoly na udělat, odložit, delegovat a odstranit.","Triage tasks into do, defer, delegate and remove."],["Rutina","Routine","Navrhni udržitelnou rutinu podle omezení.","Suggest a sustainable routine given constraints."],["Nákupní seznam","Shopping list","Uspořádej dodané položky do nákupního seznamu.","Organize supplied items into a shopping list."],["Příprava cesty","Trip prep","Vytvoř seznam věcí k přípravě cesty.","Create a trip preparation checklist."],["Osobní cíle","Personal goals","Rozděl cíl na konkrétní měřitelné kroky.","Break a goal into measurable steps."]]],["Podnikání","Business",[["Cash flow","Cash flow","Sestav přehled cash flow z dodaných údajů.","Build a cash-flow overview from supplied figures."],["Fixní náklady","Fixed costs","Rozděl náklady na fixní a variabilní.","Separate fixed and variable costs."],["Bod zvratu","Break-even","Vypočti bod zvratu z dodaných předpokladů.","Calculate break-even using supplied assumptions."],["Cenotvorba","Pricing","Navrhni cenotvorbu s ohledem na náklady a marži.","Suggest pricing based on costs and margin."],["Zákaznické potřeby","Customer needs","Navrhni otázky pro zjištění potřeb zákazníka.","Suggest customer discovery questions."],["Marketing","Marketing","Navrhni nízkonákladový marketingový plán.","Draft a low-cost marketing plan."],["Konkurence","Competition","Připrav rámec pro srovnání konkurence bez vymyšlených dat.","Prepare a competitor comparison framework without invented data."],["Obchodní model","Business model","Popiš možné obchodní modely a jejich rizika.","Describe business models and risks."],["Procesy","Processes","Navrhni zjednodušení pracovního procesu.","Suggest ways to simplify a workflow."],["Metriky","Metrics","Navrhni měřitelné ukazatele výkonnosti.","Suggest measurable performance indicators."]]],["Učení","Learning",[["Jednoduché vysvětlení","Simple explanation","Vysvětli téma začátečníkovi s příkladem.","Explain the topic to a beginner with an example."],["Pokročilé vysvětlení","Advanced explanation","Vysvětli téma do hloubky včetně omezení.","Explain the topic in depth including limitations."],["Kvíz","Quiz","Připrav otázky k tématu, odpovědi až na konci.","Create quiz questions with answers at the end."],["Kartičky","Flashcards","Vytvoř studijní kartičky z dodaného textu.","Create flashcards from supplied text."],["Studijní plán","Study plan","Navrhni studijní plán s opakováním.","Create a study plan with review sessions."],["Slovníček","Glossary","Vysvětli klíčové pojmy a jejich vztahy.","Explain key terms and their relationships."],["Příklady","Examples","Uveď praktické příklady a protipříklady.","Give practical examples and counterexamples."],["Sokratovské otázky","Socratic questions","Pokládej otázky, které pomohou pochopit téma.","Ask questions that help understand the topic."],["Procvičování","Practice","Navrhni cvičení od jednoduchých po složitá.","Suggest exercises from simple to complex."],["Zpětná vazba","Feedback","Zhodnoť mou odpověď a vysvětli chyby.","Evaluate my answer and explain mistakes."]]],["Kreativita","Creativity",[["Brainstorming","Brainstorming","Navrhni různorodé nápady a jejich výhody.","Generate diverse ideas and their benefits."],["Název produktu","Product naming","Navrhni názvy produktu bez tvrzení o dostupnosti.","Suggest product names without claiming availability."],["Slogan","Slogan","Navrhni krátké slogany pro popsaný produkt.","Suggest short slogans for the described product."],["Vizuální koncept","Visual concept","Popiš vizuální koncept, barvy a typografii.","Describe a visual concept, colors and typography."],["Scénář videa","Video script","Napiš osnovu krátkého videa.","Outline a short video script."],["Příběh","Story","Navrhni zápletku, postavy a vývoj příběhu.","Suggest plot, characters and story development."],["Obsahový plán","Content plan","Navrhni tematický plán obsahu.","Create a thematic content plan."],["Produktové funkce","Product features","Navrhni funkce produktu podle potřeb uživatelů.","Suggest product features based on user needs."],["UX kritika","UX critique","Posuď použitelnost popsaného rozhraní.","Evaluate usability of the described interface."],["Prototyp","Prototype","Navrhni minimální prototyp a způsob testování.","Suggest a minimal prototype and testing approach."]]],["Dokumenty","Documents",[["Technická zpráva","Technical report","Připrav strukturu technické zprávy z dodaných faktů.","Draft a technical report structure from supplied facts."],["Návod","Instructions","Vytvoř postup s předpoklady a bezpečnostními upozorněními.","Create instructions with prerequisites and safety notes."],["Specifikace","Specification","Sepiš požadavky a akceptační kritéria.","Write requirements and acceptance criteria."],["Záznam incidentu","Incident record","Uspořádej fakta, časovou osu a následná opatření.","Organize facts, timeline and follow-up actions."],["Zápis rozhodnutí","Decision record","Zaznamenej rozhodnutí, důvody a alternativy.","Record a decision, rationale and alternatives."],["FAQ","FAQ","Vytvoř otázky a odpovědi z dodaných informací.","Create questions and answers from supplied information."],["Tabulka","Table","Převeď dodané údaje do přehledné tabulky.","Convert supplied information into a clear table."],["Kontrolní protokol","Inspection record","Navrhni šablonu kontrolního protokolu bez fiktivních výsledků.","Draft an inspection record template without invented results."],["Výkonný souhrn","Executive summary","Vytvoř stručný souhrn pro vedení.","Create a concise executive summary."],["Revize dokumentu","Document review","Najdi nejasnosti, rozpory a chybějící údaje v dokumentu.","Identify ambiguities, contradictions and missing information in a document."]]]];
-function renderPromptLibrary(){const en=lang.value==='en',select=$('prompt-category'),selected=select.value,q=$('prompt-search').value.trim().toLocaleLowerCase();select.replaceChildren(new Option(en?'All categories':'Všechny kategorie',''));promptGroups.forEach((g,i)=>select.append(new Option(g[en?1:0],String(i))));select.value=selected;const results=$('prompt-results');results.replaceChildren();promptGroups.forEach((g,i)=>{if(selected!==''&&selected!==String(i))return;for(const p of g[2]){if(q&&!foldSearch(p.join(' ')).includes(foldSearch(q)))continue;const b=document.createElement('button');b.type='button';b.className='secondary';b.style.cssText='display:block;width:100%;text-align:left;margin:4px 0';b.textContent=g[en?1:0]+' · '+p[en?1:0];b.title=p[en?3:2];b.onclick=()=>{const field=$('chat-input');const prompt=p[en?3:2];const next=field.value?field.value+'\n\n'+prompt:prompt;if(next.length>8000){$('chat-status').textContent=en?'Draft is too long.':'Koncept je příliš dlouhý.';return;}field.value=next;updateChatCount();$('prompt-library').open=false;field.focus();};results.append(b);}});$('prompt-count').textContent=results.childElementCount+' / 100';}
+function previewPrompt(title,prompt){
+  const dialog=$('prompt-preview'),menu=$('prompt-library');
+  // Do not let closing the dialog restore focus to the search keyboard on iOS.
+  if(document.activeElement===$('prompt-search')||document.activeElement===$('chat-input'))document.activeElement.blur();
+  $('prompt-heading').textContent=title;
+  $('prompt-body').textContent=prompt;
+  $('prompt-error').hidden=true;
+  $('prompt-back').onclick=()=>dialog.close();
+  $('prompt-insert').onclick=()=>{
+    if(!dialog.open)return;
+    const field=$('chat-input');
+    const next=field.value?field.value+'\n\n'+prompt:prompt;
+    if(next.length>field.maxLength){
+      $('prompt-error').textContent=lang.value==='en'?'Draft is too long.':'Koncept je příliš dlouhý.';
+      $('prompt-error').hidden=false;
+      return;
+    }
+    field.value=next;
+    updateChatCount();
+    dialog.close();
+    menu.open=false;
+    // Only tapping the editor should open the software keyboard.
+    menu.querySelector('summary').focus({preventScroll:true});
+    field.scrollTop=field.scrollHeight;
+  };
+  dialog.showModal();
+}
+function renderPromptLibrary(){
+  const en=lang.value==='en',select=$('prompt-category'),selected=select.value;
+  const q=$('prompt-search').value.trim().toLocaleLowerCase();
+  select.replaceChildren(new Option(en?'All categories':'Všechny kategorie',''));
+  promptGroups.forEach((g,i)=>select.append(new Option(g[en?1:0],String(i))));
+  select.value=selected;
+  const results=$('prompt-results');
+  results.replaceChildren();
+  promptGroups.forEach((g,i)=>{
+    if(selected!==''&&selected!==String(i))return;
+    for(const p of g[2]){
+      if(q&&!foldSearch(p.join(' ')).includes(foldSearch(q)))continue;
+      const b=document.createElement('button');
+      b.type='button';
+      b.className='secondary';
+      b.style.cssText='display:block;width:100%;text-align:left;margin:4px 0';
+      b.textContent=g[en?1:0]+' · '+p[en?1:0];
+      b.title=p[en?3:2];
+      b.setAttribute('aria-haspopup','dialog');
+      b.onclick=()=>previewPrompt(b.textContent,p[en?3:2]);
+      results.append(b);
+    }
+  });
+  $('prompt-count').textContent=results.childElementCount+' / 100';
+}
 $('prompt-search').oninput=renderPromptLibrary;$('prompt-category').onchange=renderPromptLibrary;$('prompt-library').addEventListener('toggle',()=>{if($('prompt-library').open)renderPromptLibrary();});$('elio-lang').addEventListener('change',renderPromptLibrary);
 translations.set('Hledat šablonu','Search templates');reverseTranslations.set('Search templates','Hledat šablonu');
 function updateConnection(){const e=$('connection-state');e.textContent=navigator.onLine?'':(lang.value==='en'?'Offline – network actions may fail.':'Offline – síťové akce mohou selhat.');}
