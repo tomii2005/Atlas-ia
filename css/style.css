@@ -1204,3 +1204,17 @@ html[data-theme="dark"],html[data-theme="dark"] body,html[data-theme="dark"] #ap
 [data-theme="default"] #app :is(.nav-button.active,#mobile-nav button.active) svg{
   color:#baffff;filter:drop-shadow(0 0 4px #41dfff88);
 }
+
+#prompt-preview{
+  width:min(92vw,460px);max-height:80dvh;overflow:auto;margin:auto;
+  padding:clamp(14px,4vw,24px);background:linear-gradient(125deg,#0c2944,#11162f 60%,#241c42);
+  color:#f4faff;border:1px solid #89cfff80;border-radius:20px;box-shadow:0 12px 48px #0008;
+}
+[data-theme="dark"] #prompt-preview{background:#17171b;border-color:#494950}
+#prompt-preview::backdrop{background:#030611ba}
+#prompt-heading{font-size:18px}
+#prompt-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin:16px 0}
+#prompt-error{color:#ffb6b6}
+#prompt-preview>div{display:grid;grid-template-columns:1fr 2fr;gap:8px}
+#app #prompt-preview button{padding:9px 5px;min-height:44px;white-space:normal;font-size:15px}
+#app #view-chat #prompt-search{font-size:16px}
