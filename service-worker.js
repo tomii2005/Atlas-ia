@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "elio-v21";
+const CACHE_NAME = "elio-v22";
 
 const FILES_TO_CACHE = [
   "/Atlas-ia/",
@@ -8,6 +8,7 @@ const FILES_TO_CACHE = [
   "/Atlas-ia/css/owner.css",
   "/Atlas-ia/js/metrics.mjs",
   "/Atlas-ia/js/studio-tools.mjs",
+  "/Atlas-ia/js/mail.mjs",
   "/Atlas-ia/js/experience.json",
   "/Atlas-ia/js/pwa.js",
   "/Atlas-ia/manifest.json",

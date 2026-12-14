@@ -106,3 +106,74 @@ assert.equal((await simulate([true],{head:()=>'other'})).ok,false);
 assert.equal((await simulate([true],{head:()=>{throw Error()}})).ok,false);
 assert.match((await simulate(outage,{request:()=>false})).detail,/nebyl přijat/);
 assert.match((await simulate(outage,{request:()=>{throw Error()}})).detail,/nelze potvrdit/);
+
+// Mail fixtures are synthetic and never access an inbox.
+import {classify,parseMail} from '../js/mail.mjs';
+for(const [subject,body,expected] of [
+ ['Termín schůzky','', 'important'],['Faktura','Splatnost zítra','important'],
+ ['Poptávka na elektroinstalaci','', 'business'],['Invoice','Unsubscribe','business'],
+ ['Víkendová sleva','', 'marketing'],['Newsletter','', 'marketing'],
+ ['Schůzka','Zadejte heslo pro přístup','suspect'],['Bonus','Claim your prize','suspect'],
+ ['Fotky z víkendu','', 'other'],['Payment due','Enter your card number','suspect']
+])assert.equal(classify(subject,body).group,expected);
+const eml=s=>parseMail(new TextEncoder().encode(s));
+const mime=['From: Demo <demo@example.invalid>','Subject: =?UTF-8?Q?Term=C3=ADn?=',
+ ' =?UTF-8?Q?_sch=C5=AFzky?=','Content-Type: multipart/mixed; boundary="demo"','',
+ '--demo','Content-Type: text/plain','Content-Disposition: attachment','','Claim your prize',
+ '--demo','Content-Type: multipart/alternative; boundary=alt','','--alt','Content-Type: text/html','','<b>Ignored</b>',
+ '--alt','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: quoted-printable','','Z=C3=AD=','tra','--alt--','--demo--'];
+for(const eol of ['\n','\r\n']){
+ const result=eml(mime.join(eol));
+ assert.equal(result.subject,'Termín schůzky');
+ assert.equal(result.body,'Zítra');
+ assert.equal(result.sender,'Demo <demo@example.invalid>');
+}
+assert.equal(eml('Subject: Example\nContent-Transfer-Encoding: base64\n\nQWhvag==').body,'Ahoj');
+assert.equal(eml('Subject: Example\nContent-Type: text/html\n\n<img src="x"><b>Test</b>').body,'Test');
+assert.throws(()=>eml('Subject: Attached\nContent-Type: application/pdf\n\nData'));
+assert.throws(()=>eml('no headers'));
+assert.throws(()=>parseMail(new Uint8Array(2097153)));
+assert.doesNotMatch(readFileSync('js/mail.mjs','utf8'),/innerHTML|localStorage|sessionStorage|fetch\(|sendBeacon|XMLHttpRequest/);
+
+import {mountMail} from '../js/mail.mjs';
+{
+ class Element{
+  constructor(tag,text=''){this.tag=tag;this.textContent=text;this.style={};this.children=[]}
+  append(n){this.children.push(n)}
+  add(n){this.append(n)}
+  setAttribute(){}
+  replaceChildren(){this.children=[]}
+ }
+ globalThis.document={createElement:tag=>new Element(tag)};
+ globalThis.Option=class extends Element{constructor(text,value){super('option',text);this.value=value}};
+ try{
+  const root=new Element('div');
+  let english=false;
+  const panel=mountMail(root,()=>english);
+  const [,subject,input,controls,file,status,filter,list]=root.children;
+  const [submit,,demo,reset]=controls.children;
+  demo.onclick();
+  assert.equal(list.children.length,5);
+  filter.value='suspect';filter.onchange();
+  assert.equal(list.children.length,1);
+  const choice=list.children[0].children.at(-1);
+  choice.value='other';choice.onchange();
+  assert.equal(list.children.length,0);
+  reset.onclick();
+  subject.value='Faktura';input.value='Splatnost 15. 12.';submit.onclick();
+  assert.equal(list.children[0].children.at(-1).value,'important');
+  assert.equal(input.value,'');
+  english=true;panel.render();assert.equal(submit.textContent,'Classify');
+  let finish;
+  file.files=[{name:'test.eml',size:45,arrayBuffer:()=>new Promise(resolve=>{finish=resolve})}];
+  const pending=file.onchange();
+  panel.clear();
+  finish(new TextEncoder().encode('Subject: Late\n\nBody'));
+  await pending;
+  assert.equal(list.children.length,0);
+  file.files=[{name:'big.eml',size:2100000},{name:'ok.eml',size:36,arrayBuffer:async()=>new TextEncoder().encode('Subject: <img src=x>\n\nDemo')}];
+  await file.onchange();
+  assert.equal(list.children[0].children[0].textContent,'<img src=x>');
+  assert.match(status.textContent,/Skipped.*1/);
+ }finally{delete globalThis.document;delete globalThis.Option}
+}
