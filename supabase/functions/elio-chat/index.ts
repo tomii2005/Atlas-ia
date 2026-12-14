@@ -20,6 +20,40 @@ E.L.IO. is the app identity. `;
 }
 
 
+const releaseRevision:string=/* ELIO_REVISION */ "";
+function developmentReport(impact:any,plan:any,en:boolean,showPlan:boolean){
+ const lines:string[]=[];
+ if(showPlan){
+  if(!Array.isArray(plan))return en?'Development plan unavailable.':'Plán vývoje se nepodařilo načíst.';
+  if(!plan.length)return en?'No eligible audit area yet.':'Všechny oblasti zatím čekají na další kontrolu.';
+  lines.push(en?'Next checks in priority order':'Nejbližší kontroly podle priority');
+  for(const [i,p] of plan.slice(0,3).entries()){
+   lines.push((i+1)+'. '+p.label+' · '+p.reason+(p.goal?'\n'+p.goal:''));
+  }
+  return lines.join('\n\n');
+ }
+ if(!Array.isArray(impact?.versions))return en?'Metrics unavailable.':'Měření není dostupné.';
+ lines.push(en?'Last two measured backend revisions · up to 30 days':'Poslední dvě měřené verze backendu · až 30 dní');
+ for(const v of impact.versions){
+  lines.push(v.sha+' · '+v.requests+(en?' requests · ':' požadavků · ')+v.errors+
+   (en?' server errors · ':' chyb serveru · ')+(v.ms==null?'—':v.ms+' ms'));
+ }
+ const labels:Record<string,string[]>={
+  insufficient:['Pro srovnání potřebuji dvě verze s alespoň 20 požadavky na každé.','Two versions with at least 20 requests each are required.'],
+  slower:['Delší průměrná odezva.','Slower average response.'],faster:['Kratší průměrná odezva.','Faster average response.'],
+  errors:['Vyšší podíl chyb serveru.','Higher server error rate.'],fewer_errors:['Nižší podíl chyb serveru.','Lower server error rate.'],
+  no_signal:['Změna nepřekročila nastavené prahy.','No threshold crossed.']
+ };
+ lines.push(labels[impact.signal]?.[en?1:0]||'—');
+ if(impact.versions.length===2&&impact.signal!=='insufficient'){
+  const [a,b]=impact.versions;
+  const delta=(a.errors/a.requests-b.errors/b.requests)*100;
+  const diff=a.requests-a.errors>=20&&b.requests-b.errors>=20?a.ms-b.ms:null;
+  lines.push((en?'Latest vs previous':'Novější proti starší')+' · '+(delta>0?'+':'')+delta.toFixed(1)+(en?' pp':' p. b.')+(diff===null?'':' · '+(diff>0?'+':'')+diff+' ms'));
+ }
+ lines.push(en?'Mean successful response time. Different workloads may affect results.':'Čas je průměr úspěšných odpovědí. Výsledek může ovlivnit i skladba dotazů.');
+ return lines.join('\n');
+}
 type SourceSnapshot={sha:string,files:Record<string,string>,
  anchors?:Record<string,{path:string,line:number}[]>,links?:Record<string,string[]>,
  changes?:{sha:string,date:string,paths:string[]}[]};
@@ -28,6 +62,7 @@ function deployedSources():SourceSnapshot|null{
 }
 function sourceQuestion(message:string){
  const key=message.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ if(/^(?:ukaz mi |zobraz |jaky je )?(?:plan vyvoje|dopad zmen|prinos zmen)(?: elio| aplikace)?[?!.]*$/.test(key))return key.includes('plan')?'plán':'dopad';
  const prefix=key.match(/^(?:\/zdroj|zdrojak|zdrojovy kod elio|kod e\.?l\.?io\.?|elio source)(?:\s*:\s*|\s+|$)/);
  if(prefix)return message.slice(prefix[0].length).trim();
  if(/\b(?:(?:tvuj|tvem|tvych|tveho|tve|tvoje|tvym) (?:zdrojov\w* )?kod(?:u|y|ech|em)?|(?:ve svem|do sveho|svuj|sve) zdrojov\w* kod\w*|(?:podivej se|nahledni|koukni) do sveho kodu|(?:jak funguje (?:u tebe|tvoje|tvuj)|jak mas|kde mas|jak resis|jak pracujes s) (?:svou |ulozenou |resenou |naprogramovanou )?(?:dlouhodob\w* )?(?:pamet\w*|hlasovy rezim|prepinani modelu|vyber modelu)|(?:tvoje|tva|tve|svou|tvou) architektur\w*|jak (?:jsi|ses) (?:naprogramovan|naprogramovany|postaven|postaveny)|your (?:own )?(?:source code|codebase|architecture)|how are you implemented)\b/.test(key))return message;
@@ -76,7 +111,7 @@ function sourceLookup(snapshot:SourceSnapshot, query:string,en:boolean){
  const list=query.match(/^(?:soubory|files|seznam)(?:\s+(\d{1,5}))?$/i);
  if(!query||list){
   const page=Math.max(1,Number(list?.[1]||1));
-  const help=en?'Ask e.g. Elio source: how does memory work? Or specify path:line.':'Zkus „Zdroják: mapa“, „Zdroják: historie“ nebo „Zdroják: js/gmail.mjs:20“.';
+  const help=en?'Ask e.g. Elio source: how does memory work? Or specify path:line.':'Zkus „Zdroják: plán“, „Zdroják: dopad“, „Zdroják: mapa“ nebo „Zdroják: historie“.';
   return {answer:[version+' · '+paths.length+' '+(en?'files':'souborů'),help,...paths.slice((page-1)*40,page*40),...(paths.length>page*40?['Zdroják: soubory '+(page+1)]:[])].join('\n')};
  }
  const norm=(s:string)=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -395,9 +430,11 @@ Deno.serve(async (req) => {
     if(measure){
       const key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
       if(key){
-        const task=fetch(Deno.env.get('SUPABASE_URL')+'/rest/v1/rpc/elio_measure',{
+        const ms=Math.max(0,Date.now()-requestStarted);
+        const track=!!releaseRevision;
+        const task=fetch(Deno.env.get('SUPABASE_URL')+'/rest/v1/rpc/'+(track?'elio_track_release':'elio_measure'),{
           method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
-          body:JSON.stringify({ms:Date.now()-requestStarted,failed:status>=400})
+          body:JSON.stringify(track?{rev:releaseRevision,duration_ms:ms,http_status:status}:{ms,failed:status>=400})
         }).catch(()=>null);
         (globalThis as any).EdgeRuntime?.waitUntil(task);
       }
@@ -880,6 +917,19 @@ function asksHealth(text:string){
       if((await revision()).editor!==true){
         if(sourceQuery!==userMessage)return respond({answer:en?'Source access is owner-only.':'Čtení zdrojového kódu je dostupné jen správci.'});
       }else{
+        const showPlan=/^(?:pl[aá]n(?: v[yý]voje)?|plan)[.!?]*$/i.test(sourceQuery);
+        if(showPlan||/^(?:dopad(?: zm[eě]n)?|p[rř][ií]nos(?: zm[eě]n)?|impact)[.!?]*$/i.test(sourceQuery)){
+          const key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+          let report=null;
+          try{
+            const r=await fetchWithTimeout(supabaseUrl+'/rest/v1/rpc/'+(showPlan?'elio_health':'elio_release_report'),{
+             method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
+             body:JSON.stringify(showPlan?{actor:userId}:{})
+            },4500);
+            if(r.ok)report=await safeJson(r);
+          }catch{}
+          return respond({answer:developmentReport(report,report?.plan,en,showPlan)});
+        }
         const snapshot=deployedSources();
         if(!snapshot)return respond({answer:en?'Source snapshot unavailable.':'Kopie zdrojového kódu není dostupná.'});
         const technical=/^(?:technick[aá] pam[eě][tť]|technical memory)[.!?]*$/i.test(sourceQuery);

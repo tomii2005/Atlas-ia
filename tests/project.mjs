@@ -130,3 +130,9 @@ for(const change of [{voice:{...cfg.voice,resumeMs:550}},{buttons:[nav,{...nav,c
  {tools:[items[0],{...items[1],steps:['number']}]},{tools:[items[0],{...items[1],en:'NUMBER'}]},
  {tools:[items[0],{...items[1],steps:['eval']}]}])assert.ok(!featureBundle(batch(change),read));
 assert.ok(!featureBundle(batch(),()=>JSON.stringify({...cfg,tools:[items[1]]})));
+
+const objective=snapshot(plannedFiles,name=>name==='index.html'?long+'const SpeechRecognition':long,1,{...planned,goal:'Ověřit',impact:{versions:[]}});
+assert.equal(objective.audit.goal,'Ověřit');
+assert.equal(objective.audit.impact,undefined);
+const service=snapshot(plannedFiles,()=>long,1,{area:1,goal:'Měřit',impact:{signal:'slower',versions:[]}});
+assert.equal(service.audit.impact.signal,'slower');

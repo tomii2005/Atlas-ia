@@ -19,6 +19,14 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
    assert.equal(body.actor,'owner');assert.equal(body.op,'history');
    return Response.json({items:[{created:'2026-12-14',status:'blocked',task:'PRIVATE_TASK',diagnostic:'[patch aaaaaaaaaaaaaaaaaaaa repeat] PRIVATE_NOTE'}]});
   }
+  if(url.endsWith('/rpc/elio_track_release')){
+   const sample=JSON.parse(options.body);
+   assert.deepEqual(Object.keys(sample).sort(),['duration_ms','http_status','rev']);
+   assert.match(sample.rev,/^[a-f0-9]{40}$/);return Response.json({});
+  }
+  if(url.endsWith('/rpc/elio_health'))return Response.json({plan:[{label:'Test plánu',reason:'Důvod',goal:'Ověřit výsledek'}]});
+  if(url.endsWith('/rpc/elio_release_report'))return Response.json({signal:'slower',versions:[
+   {sha:'latest',requests:30,errors:1,ms:6000},{sha:'previous',requests:30,errors:0,ms:5000}]});
   if(url.endsWith('/rpc/elio_measure'))return Response.json({});
   if(url.endsWith('/rpc/elio_reserve_quota'))return Response.json(true);
   if(url.endsWith('/rpc/elio_model_perf')){
@@ -248,3 +256,16 @@ const related=relatedEvidence(auditContext,p=>sourceFiles[p]);
 assert.ok(related.some(x=>x.path==='builder/project.mjs'&&x.text.includes('canRelease')));
 assert.ok(related.some(x=>x.path==='.github/workflows/elio-builder.yml'));
 assert.deepEqual(Object.keys(auditContext.source),['builder/run.mjs']);
+
+const currentPlan=await inspectSources('plán');
+assert.match(currentPlan.data.answer,/Ověřit výsledek/);
+assert.equal(currentPlan.called.length,0);
+const trend=await inspectSources('dopad');
+assert.match(trend.data.answer,/Delší průměrná odezva/);
+assert.match(trend.data.answer,/\+1000 ms/);
+assert.equal(trend.called.length,0);
+assert.match((await ask('Zdroják: dopad',false)).data.answer,/správci/);
+assert.match((await ask('Plán vývoje',false)).data.answer,/správci/);
+assert.match(box.developmentReport({versions:[],signal:'insufficient'},null,false,false),/20 požadavky/);
+assert.match(box.developmentReport(null,[],false,true),/čekají/);
+console.log('Release impact, minimum sample and owner plan passed');

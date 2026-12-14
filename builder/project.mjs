@@ -73,6 +73,11 @@ export function snapshot(paths,read,day,priority){
   budget-=source[p].length;
  }
  const audit=planned?{area:index,reason:priority.reason,last:priority.last,outcome:priority.outcome}:undefined;
+ if(audit&&typeof priority.goal==='string'){
+  audit.goal=priority.goal.slice(0,200);
+  audit.comparison='Define a reproducible before/after check against the goal. Distinguish observed results from expectations. Release statistics are aggregate signals, never proof of causation.';
+  if(index===1&&priority.impact?.versions)audit.impact=priority.impact;
+ }
  const evaluation=index===0?'For local Czech/English intent fixes, change asksHealth or intent. Improve at least one failing request without losing existing matches. Check polite greetings, third-party apps and translation requests. Changing labels is not a fix.':undefined;
  return fitContext({focus,audit,evaluation,releaseOptions:releaseOptions(source),inventory:safe.slice(0,300),source});
 }

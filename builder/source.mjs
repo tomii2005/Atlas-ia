@@ -63,7 +63,8 @@ export function embed(ts, snapshot){
  const marker='/* ELIO_SOURCE */ null';
  if(ts.split(marker).length!==2)throw Error('Missing or duplicate source marker');
  // Use a replacement function so dollar signs in the source remain literal.
- return ts.replace(marker,()=> 'JSON.parse('+JSON.stringify(JSON.stringify(snapshot))+')');
+ if(!/^[a-f0-9]{40}$/.test(snapshot.sha))throw Error('Invalid revision');
+ return ts.replace('/* ELIO_REVISION */ ""',JSON.stringify(snapshot.sha)).replace(marker,()=> 'JSON.parse('+JSON.stringify(JSON.stringify(snapshot))+')');
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
  const git=(...args)=>execFileSync('git',args,{encoding:'utf8'});
