@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const script=new Script(stripTypeScriptTypes(readFileSync('supabase/functions/elio-chat/index.ts','utf8'),{mode:'transform'}));
 const fast='gemma-4-26b-a4b-it',deep='gemma-4-31b-it',base='gemini-existing';
 const id='772aab7a-60f5-4db4-b353-52e25b900f0b';
-async function exercise(message,results=['yes'],stats={},extras={},editor=false){
+async function exercise(message,results=['yes'],stats={},extras={},editor=false,keys={},history=[]){
  let handle;
  const called=[],saved=[],metrics=[];
  const fetch=async(url,options)=>{
@@ -19,9 +19,20 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false)
    return Response.json(stats);
   }
   if(url.includes('/conversations?'))return Response.json([{id,title:'Test'}]);
-  if(url.includes('/messages?'))return Response.json([]);
+  if(url.includes('/messages?'))return Response.json(history);
   if(url.endsWith('/messages')){
    saved.push(JSON.parse(options.body).role);return Response.json([{id}]);
+  }
+  if(url.endsWith('/chat/completions')){
+   const body=JSON.parse(options.body);
+   assert.equal(body.messages.length,2);
+   assert.equal(body.messages[1].content,message);
+   assert.ok(!JSON.stringify(body).includes('Saved memory'));
+   assert.equal(options.redirect,'error');
+   called.push(body.model);
+   const item=results.shift();
+   if(typeof item==='number')return Response.json({},{status:item});
+   return Response.json({choices:[{finish_reason:item==='blocked'?'content_filter':'stop',message:{content:item}}]});
   }
   if(url.includes(':generateContent')){
    const model=url.split('/models/')[1].split(':')[0];called.push(model);
@@ -33,12 +44,12 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false)
   }
   throw Error('unexpected URL');
  };
- const Deno={serve:fn=>handle=fn,env:{get:k=>k==='SUPABASE_URL'?'https://example.test':k==='ELIO_GEMINI_MODEL'?base:'fake'}};
+ const Deno={serve:fn=>handle=fn,env:{get:k=>keys[k]??(k==='SUPABASE_URL'?'https://example.test':k==='ELIO_GEMINI_MODEL'?base:'fake')}};
  script.runInNewContext({Deno,fetch,URL,URLSearchParams,Request,Headers,Response,AbortController,atob,TextDecoder,setTimeout,clearTimeout,console:{info(){},error(){},warn(){}}});
  const response=await handle(new Request('https://example.test',{method:'POST',headers:{Authorization:'Bearer fake'},body:JSON.stringify({message,conversation_id:id,use_memory:false,use_history:false,use_web:false,...extras})}));
  return {data:await response.json(),called,saved,metrics,status:response.status};
 }
-for(const [q,expected] of [['Ahoj',base],['Přelož zprávu',fast],['Napiš SQL dotaz',deep],['Porovnej možnosti',deep],['API klíč',base],['Summarize this document',fast],['Write Python code',deep]]){
+for(const [q,expected] of [['Ahoj',base],['Přelož zprávu',fast],['Napiš SQL dotaz',deep],['Porovnej možnosti','gemini-4-hydrogen'],['API klíč',base],['Summarize this document',fast],['Write Python code',deep]]){
  const r=await exercise(q,undefined,{}, {model:'untrusted'});
  assert.equal(r.data.answer,'yes',JSON.stringify(r));
  assert.equal(r.data.routing.model,expected,q);
@@ -57,10 +68,10 @@ for(const signal of [{paused:true},{ok:0.1,ms:450,n:8},{ok:1,ms:29000,n:4}]){
 }
 assert.deepEqual((await exercise('Napiš SQL',['yes'],{},{attachment:{mime_type:'image/png',data:'YQ=='}})).called,[base]);
 for(const status of ['blocked',401,403,400])assert.equal((await exercise('Přelož text',[status])).called.length,1);
-const down=await exercise('Napiš SQL',[503,503]);
-assert.equal(down.status,503);assert.equal(down.called.length,2);
+const down=await exercise('Napiš SQL',[503,503,503]);
+assert.equal(down.status,503);assert.equal(down.called.length,3);
 console.log('Model routing, metrics, attachment, refusal and failover checks passed');
-const paused=await exercise('Přelož zprávu',[],Object.fromEntries([base,fast,deep].map(model=>[model,{paused:true}])));
+const paused=await exercise('Přelož zprávu',[],Object.fromEntries([base,fast,deep,'gemini-4-hydrogen','gemini-3.8-flash','gemini-3.1-flash-lite'].map(model=>[model,{paused:true}])));
 assert.equal(paused.status,429);
 assert.equal(paused.called.length,0);
 
@@ -84,3 +95,25 @@ for(const message of ['Jaký je stav aplikace Spotify?','Stav aplikace WhatsApp'
 }
 const unrelated=await exercise('Jaký je stav aplikace Spotify?',['{"intent":"diag"}','ok'],{},{semantic:true},true);
 assert.equal(unrelated.data.answer,'ok');
+const groq={GROQ_API_KEY:'fake',ELIO_GROQ_FREE:'true'};
+const cf={CLOUDFLARE_API_TOKEN:'fake',CLOUDFLARE_ACCOUNT_ID:'b'.repeat(32),ELIO_CF_FREE:'true'};
+const external={allow_external:true};
+for(const [q,keys,expected] of [
+ ['Ahoj',groq,'openai/gpt-oss-20b'],['Napiš SQL',groq,'qwen/qwen3.8-27b'],
+ ['Porovnej možnosti',groq,'openai/gpt-oss-120b'],['Přelož text',cf,'@cf/meta/llama-3.3-70b-instruct-fp8-fast'],
+ ['Ahoj',cf,'@cf/meta/llama-3.1-8b-instruct-fp8-fast'],['Porovnej možnosti',cf,'@cf/deepseek-ai/deepseek-r1-distill-qwen-32b'],
+ ['Napiš SQL',cf,'@cf/qwen/qwen2.5-coder-32b-instruct'],['Ahoj',{OPENROUTER_API_KEY:'sk-or-test'},'openrouter/free']
+]){
+ const r=await exercise(q,['<think>private</think>yes'],{},external,false,keys);
+ assert.deepEqual(r.called,[expected]);assert.equal(r.data.answer,'yes');
+}
+assert.deepEqual((await exercise('Ahoj',[429,'yes'],{},external,false,groq)).called,['openai/gpt-oss-20b',base]);
+assert.equal((await exercise('Ahoj',['blocked'],{},external,false,groq)).called.length,1);
+for(const [q,options,keys,history] of [['Ahoj',{},groq],['Ahoj',external,{GROQ_API_KEY:'fake'}],['Heslo',external,groq],['Ahoj',external,groq,[{role:'user',content:'private'}]],['Ahoj',external,{...groq,ELIO_SINGLE_MODEL:'true'}]]){
+ assert.deepEqual((await exercise(q,['yes'],{},options,false,keys,history)).called,[base]);
+}
+assert.deepEqual((await exercise('Ahoj',[503,429,'yes'])).called,[base,'gemini-3.1-flash-lite','gemini-4-hydrogen']);
+const otherPaused=Object.fromEntries([base,deep,'gemini-4-hydrogen','cf-deepseek-r1-32b'].map(m=>[m,{paused:true}]));
+assert.deepEqual((await exercise('Porovnej možnosti',['yes'],otherPaused,external,false,cf)).called,['@cf/qwen/qwq-32b']);
+assert.deepEqual((await exercise('Porovnej možnosti',['yes'],otherPaused)).called,['gemini-3.8-flash']);
+assert.equal((await exercise('Ahoj',['yes'],{},{action:'model-options'},true,groq)).data.providers[0],'Groq');

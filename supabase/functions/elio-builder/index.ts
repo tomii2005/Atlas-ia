@@ -19,19 +19,22 @@ async function probeFreeModels(){
  const key=Deno.env.get('GEMINI_API_KEY');
  if(!key)return 'missing key';
  if(Deno.env.get('ELIO_SINGLE_MODEL')==='true')return 'single model';
- const checks=await Promise.all(candidates.map(async model=>{
+ const all=[...new Set([...candidates,Deno.env.get('ELIO_GEMINI_MODEL')||'gemini-3.5-flash-lite','gemma-4-31b-it','gemma-4-26b-a4b-it'])];
+ const checks:string[]=[];
+ for(let i=0;i<all.length;i+=3)checks.push(...await Promise.all(all.slice(i,i+3).map(async model=>{
+  if(!/^[a-zA-Z0-9._-]{1,100}$/.test(model))return 'invalid model';
   try{
    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{
-    method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:AbortSignal.timeout(22000),
+    method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:AbortSignal.timeout(32000),
     body:JSON.stringify({system_instruction:{parts:[{text:'Answer with only the requested word.'}]},
       contents:[{role:'user',parts:[{text:'Reply with the word OK'}]}],
-      generationConfig:{maxOutputTokens:512}})});
+      generationConfig:{maxOutputTokens:1024}})});
    if(!r.ok)return model+' '+r.status;
    const data=await r.json();
    const answer=data.candidates?.[0]?.content?.parts?.filter((p:any)=>!p.thought).map((p:any)=>p.text).join('').trim();
    return model+(/^OK[.!]?$/i.test(answer||'')?' OK':' unexpected');
   }catch{return model+' timeout'}
- }));
+ })));
  const credentials=[['Groq','GROQ_API_KEY'],['CF','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ACCOUNT_ID'],['OR','OPENROUTER_API_KEY']];
  return [...checks,...credentials.map(([name,...keys])=>name+(keys.every(k=>Deno.env.get(k))?' configured':' off'))].join(', ');
 }
@@ -45,7 +48,7 @@ async function generateDraft(model:string,key:string,instructions:string,input:a
       method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:AbortSignal.timeout(timeout),
       body:JSON.stringify({system_instruction:{parts:[{text:instructions+'\nReturn a single valid JSON object, without Markdown fences.'}]},
         contents:[{role:'user',parts:[{text:JSON.stringify(input)}]}],
-        generationConfig:{temperature:0.1,...(gemma?{}:{responseMimeType:'application/json'}),maxOutputTokens:kind==='analysis'?2500:6000}})
+        generationConfig:{...(model==='gemini-4-hydrogen'?{}:{temperature:0.1}),...(gemma?{}:{responseMimeType:'application/json'}),maxOutputTokens:kind==='analysis'?2500:6000}})
     });
     if(!response.ok)return fail('HTTP '+response.status,[404,408,429,500,502,503,504].includes(response.status));
     data=await response.json();
@@ -124,11 +127,12 @@ Deno.serve(async req=>{
       ].join('\n');
       const input={request:job.request,source:body.source,problem:job.feedback,rejected:job.feedback?String(body.invalid).slice(0,10000):undefined};
       const alternative=kind==='analysis'?'gemma-4-26b-a4b-it':'gemma-4-31b-it';
-      const models=Deno.env.get('ELIO_SINGLE_MODEL')==='true'?[model]:[...new Set([model,alternative])];
+      const reserve=kind==='analysis'?'gemini-3.1-flash-lite':'gemini-4-hydrogen';
+      const models=Deno.env.get('ELIO_SINGLE_MODEL')==='true'?[model]:[...new Set([model,reserve,alternative])];
       for(const [i,name] of models.entries()){
         recoverable=false;
         if(await rpc('elio_reserve_quota',{p_user:job.owner})!==true){trace.push('Vyčerpán denní limit');break}
-        const result=await generateDraft(name,apiKey,instructions,input,kind,i?32000:40000);
+        const result=await generateDraft(name,apiKey,instructions,input,kind,[32000,22000,18000][i]);
         trace.push(name+' · '+result.reason);
         if(result.proposal){
           const proposal=result.proposal;

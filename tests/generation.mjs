@@ -8,7 +8,7 @@ const repository='tomii2005/Atlas-ia',ref='refs/heads/main';
 const payload={repository,repository_id:'1482754302',repository_owner_id:'364597849',ref,
  workflow_ref:repository+'/.github/workflows/elio-builder.yml@'+ref,event_name:'push',run_id:42,run_attempt:1};
 const ok='{"report":"Test","changes":[]}';
-async function test(answers,kind='code',quota=2,single=false){
+async function test(answers,kind='code',quota=3,single=false){
  let handler,finish,count=0;
  const calls=[];
  runInNewContext(code,{URL,Response,AbortSignal,createRemoteJWKSet:()=>({}),jwtVerify:async()=>({payload}),
@@ -34,19 +34,19 @@ async function test(answers,kind='code',quota=2,single=false){
 }
 for(const first of [503,429,408,'bad','{}',{candidates:[{finishReason:'MAX_TOKENS'}]}]){
  const x=await test([first,'```json\n'+ok+'\n```']);
- assert.deepEqual(x.calls,['gemini-3.5-flash-lite','gemma-4-31b-it']);
+ assert.deepEqual(x.calls,['gemini-3.5-flash-lite','gemini-4-hydrogen']);
  assert.match(x.result.report,/Obnovený audit.*→.*OK/);
  assert.equal(x.count,2);
 }
 const analysis=await test([503,'{"report":"ok"}'],'analysis');
-assert.equal(analysis.calls[1],'gemma-4-26b-a4b-it');
+assert.equal(analysis.calls[1],'gemini-3.1-flash-lite');
 assert.deepEqual(analysis.result.changes,[]);
 for(const a of [401,403,{promptFeedback:{blockReason:'SAFETY'}},{candidates:[{finishReason:'SAFETY'}]}]){
  const x=await test([a,ok]);
  assert.equal(x.calls.length,1);
  assert.match(x.finish.diagnostic,/^generation:stopped/);
 }
-assert.match((await test([503,504])).finish.diagnostic,/^generation:temporary .*503.*504/);
+assert.match((await test([503,504,503])).finish.diagnostic,/^generation:temporary .*503.*504/);
 assert.equal((await test([503,ok],'code',2,true)).calls.length,1);
 assert.equal((await test([ok],'code',0)).calls.length,0);
 assert.match((await test([503,ok],'code',1)).finish.diagnostic,/^generation:stopped .*limit/);
@@ -59,3 +59,7 @@ for(const op of ['claim','retry']){
 }
 await assert.rejects(runnerResult(Response.json({failed:true},{status:502}),'finish'),/Runner HTTP 502/);
 assert.deepEqual(await runnerResult(Response.json({empty:true}),'claim'),{empty:true});
+
+assert.deepEqual((await test([503,429,ok])).calls,['gemini-3.5-flash-lite','gemini-4-hydrogen','gemma-4-31b-it']);
+assert.equal((await test([503,429,ok],'analysis')).calls[2],'gemma-4-26b-a4b-it');
+assert.equal((await test([503,403,ok])).calls.length,2);

@@ -17,10 +17,55 @@ function taskClass(text:string,complex:boolean,pinned:boolean){
  if(complex)return 'analysis';
  return text.length<=180?'short':'text';
 }
-function rankModels(task:string,stats:any){
- const preference=task==='context'?[modelName]:task==='short'?[modelName,fastText,deepText]:
-  task==='text'?[fastText,modelName,deepText]:[deepText,modelName,fastText];
- const models=[...new Set(preference)];
+// Fixed server-side catalogue. Identifiers also serve as bounded metric keys.
+const externalModels:Record<string,[string,string]>={
+ 'groq-gpt-oss-120b':['Groq','openai/gpt-oss-120b'],
+ 'groq-gpt-oss-20b':['Groq','openai/gpt-oss-20b'],
+ 'groq-qwen3.8-27b':['Groq','qwen/qwen3.8-27b'],
+ 'cf-llama-3.3-70b':['Cloudflare','@cf/meta/llama-3.3-70b-instruct-fp8-fast'],
+ 'cf-llama-3.1-8b':['Cloudflare','@cf/meta/llama-3.1-8b-instruct-fp8-fast'],
+ 'cf-deepseek-r1-32b':['Cloudflare','@cf/deepseek-ai/deepseek-r1-distill-qwen-32b'],
+ 'cf-qwen-coder-32b':['Cloudflare','@cf/qwen/qwen2.5-coder-32b-instruct'],
+ 'cf-qwq-32b':['Cloudflare','@cf/qwen/qwq-32b'],
+ 'openrouter-free':['OpenRouter','openrouter/free']
+};
+function connection(provider:string){
+ const env=(name:string)=>Deno.env.get(name)?.trim();
+ // Only enable metered providers after the operator confirms a free account.
+ if(provider==='Groq'&&env('ELIO_GROQ_FREE')==='true'&&env('GROQ_API_KEY'))
+  return {url:'https://api.groq.com/openai/v1/chat/completions',key:env('GROQ_API_KEY')};
+ const id=env('CLOUDFLARE_ACCOUNT_ID');
+ if(provider==='Cloudflare'&&env('ELIO_CF_FREE')==='true'&&id&&/^[a-f0-9]{32}$/i.test(id)&&env('CLOUDFLARE_API_TOKEN'))
+  return {url:'https://api.cloudflare.com/client/v4/accounts/'+id+'/ai/v1/chat/completions',key:env('CLOUDFLARE_API_TOKEN')};
+ if(provider==='OpenRouter'&&env('OPENROUTER_API_KEY')?.startsWith('sk-or-'))
+  return {url:'https://openrouter.ai/api/v1/chat/completions',key:env('OPENROUTER_API_KEY')};
+}
+function externals(task:string){
+ const list=Object.keys(externalModels).filter(m=>connection(externalModels[m][0]));
+ const priority=task==='code'?['cf-qwen-coder-32b','groq-qwen3.8-27b','groq-gpt-oss-120b']:
+ task==='analysis'?['groq-gpt-oss-120b','cf-deepseek-r1-32b','cf-qwq-32b']:
+ task==='short'?['groq-gpt-oss-20b','cf-llama-3.1-8b']:['cf-llama-3.3-70b','groq-qwen3.8-27b'];
+ return [...new Set([...priority.filter(m=>list.includes(m)),...list])];
+}
+function externalResult(data:any){
+ const choice=data?.choices?.[0],message=choice?.message;
+ const usage=data?.usage;
+ if(choice?.finish_reason==='content_filter'||message?.refusal)return {promptFeedback:{blockReason:'SAFETY'}};
+ if(!['stop','length'].includes(choice?.finish_reason)||typeof message?.content!=='string')return {};
+ const text=message.content.replace(/<think>[\s\S]*?<\/think>/gi,'').trim();
+ if(/<\/?think>/i.test(text))return {};
+ return {candidates:[{finishReason:choice.finish_reason==='stop'?'STOP':'MAX_TOKENS',content:{parts:[{text}]}}],
+  usageMetadata:{promptTokenCount:usage?.prompt_tokens,candidatesTokenCount:usage?.completion_tokens,totalTokenCount:usage?.total_tokens}};
+}
+
+const hydrogen='gemini-4-hydrogen',lite='gemini-3.1-flash-lite',flash='gemini-3.8-flash';
+function rankModels(task:string,stats:any,external=false){
+ const preference=task==='context'?[modelName]:task==='short'?[modelName,lite,hydrogen,fastText,deepText,flash]:
+  task==='text'?[fastText,modelName,lite,hydrogen,deepText,flash]:
+  task==='analysis'?[hydrogen,modelName,deepText,flash,lite,fastText]:
+  [deepText,hydrogen,modelName,flash,lite,fastText];
+ const alternatives=external&&task!=='context'?externals(task):[];
+ const models=[...new Set([...alternatives.slice(0,1),...preference.slice(0,2),...alternatives.slice(1),...preference.slice(2)])];
  const available=models.filter(m=>!stats?.[m]?.paused);
  const score=(m:string)=>{
   const s=stats?.[m];
@@ -29,7 +74,10 @@ function rankModels(task:string,stats:any){
   return models.indexOf(m)*9+evidence*penalty;
  };
  const order=available.sort((a,b)=>score(a)-score(b));
- return {order:order.slice(0,2),adapted:order[0]!==models[0]};
+ // Prefer an independent provider on the next attempt when possible.
+ const different=order.findIndex(m=>externalModels[m]?.[0]!==externalModels[order[0]]?.[0]);
+ if(different>1)order.splice(1,0,...order.splice(different,1));
+ return {order:order.slice(0,3),adapted:order[0]!==models[0]};
 }
 // Best-effort per-isolate throttling; not a distributed quota.
 const requestWindows=new Map<string,{minute:number,count:number}>();
@@ -380,6 +428,9 @@ function asksHealth(text:string){
     /^(?:rekni mi |ukaz mi )?(?:jaky je )?(?:tvuj (?:aktualni )?stav|app status|application status|system health)$/.test(q);
 }
     const statusQuestion=body.semantic!==true&&!body.action&&typeof body.message==='string'&&!body.attachment&&(asksHealth(body.message)||body.message.trim()==='/diag');
+    if(body.action==='model-options'){
+      return respond({providers:[...new Set(externals('text').map(m=>externalModels[m][0]))],single:Deno.env.get('ELIO_SINGLE_MODEL')==='true'});
+    }
     if(body.action==='health'||statusQuestion){
       const key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
       if(!(await revision()).editor)return statusQuestion?respond({answer:'Diagnostika je dostupná jen správci.'}):respond({error:'Owner required'},403);
@@ -733,7 +784,10 @@ odpověz přímo těmito hodnotami.
         }catch{}
         return {};
       };
-      const {order,adapted}=rankModels(task,pinned?{}:await perf());
+      const independent=body.allow_external===true&&!pinned&&!personalNarrative&&!previousContents.length&&
+        !workspaceTasks.length&&!taskProposal&&!proposedMemory&&!explicitWeb&&!localClock&&
+        !/(?:\d[ -]?){8,}|\b(?:token|secret|pin|password|heslo|adresa|zdravi|diagnoza|account|bank|iban)\b|(?:sk-|sbp_|ghp_|AIza|Bearer\s)/i.test(normalizedMessage);
+      const {order,adapted}=rankModels(task,pinned?{}:await perf(),independent);
       if(!order.length)throw new ProviderError(429);
       const deadline=Date.now()+40000;
       for(const [index,model] of order.entries()){
@@ -746,12 +800,27 @@ odpověz přímo těmito hodnotami.
           (globalThis as any).EdgeRuntime?.waitUntil(record);
         };
         let response:Response;
+        const alternate=externalModels[model];
+        if(started>=deadline)throw new ProviderError(503);
+        const timeout=Math.min(deadline-started,retry?(index===0?17000:11000):40000);
         try{
-          response=await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{
-            method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},
-            body:JSON.stringify({system_instruction:{parts:[{text:system}]},contents,
-              generationConfig:{temperature:styleTemperature,topP:0.9,maxOutputTokens:outputBudget}})
-          },Math.max(1,Math.min(deadline-started,retry?(model===deepText?24000:15000):40000)));
+          if(alternate){
+            const config=connection(alternate[0]);
+            if(!config||!independent)throw Error('Unavailable');
+            // No saved context, prior messages, identity, attachments or tools leave this route.
+            response=await fetchWithTimeout(config.url,{method:'POST',redirect:'error',
+              headers:{'Content-Type':'application/json',Authorization:'Bearer '+config.key},
+              body:JSON.stringify({model:alternate[1],max_tokens:outputBudget,messages:[
+                {role:'system',content:'You are E.L.IO. Answer in '+(language==='en'?'English':'Czech')+'. No tools or private context are available. Never claim actions or disclose hidden reasoning. Be accurate and explicit about uncertainty.'},
+                {role:'user',content:userMessage}
+              ]})},timeout);
+          }else{
+            response=await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{
+              method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},
+              body:JSON.stringify({system_instruction:{parts:[{text:system}]},contents,
+                generationConfig:{...([hydrogen,flash].includes(model)?{}:{temperature:styleTemperature,topP:0.9}),maxOutputTokens:outputBudget}})
+            },timeout);
+          }
         }catch(error){
           observe('error');
           if(retry&&Date.now()<deadline)continue;
@@ -764,7 +833,7 @@ odpověz přímo těmito hodnotami.
           throw new ProviderError(status);
         }
         let result:any;
-        try{result=await safeJson(response)}catch{
+        try{result=await safeJson(response);if(alternate)result=externalResult(result)}catch{
           observe('invalid');
           throw new ProviderError(502);
         }
@@ -775,6 +844,7 @@ odpověz přímo těmito hodnotami.
         if(result.promptFeedback?.blockReason||['SAFETY','BLOCKLIST','PROHIBITED_CONTENT','SPII','RECITATION','IMAGE_SAFETY'].includes(candidate?.finishReason)){
           return language==='en'?'I cannot safely provide that answer.':'Tuhle odpověď nemohu bezpečně poskytnout.';
         }
+        if(candidate?.finishReason==='MAX_TOKENS'&&retry&&Date.now()<deadline){observe('invalid');continue}
         const answer=candidate?.content?.parts?.filter((p:any)=>!p.thought&&typeof p.text==='string')
           .map((p:any)=>p.text).join('').trim();
         if(!answer){
