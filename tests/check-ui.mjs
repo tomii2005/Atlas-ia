@@ -48,3 +48,92 @@ assert.match(await downloads['elio-tasks.ics'].text(),/SUMMARY:A\\,B\r\n/);
 assert.deepEqual(JSON.parse(await downloads['elio-conversation.json'].text()),['messages']);
 assert.deepEqual(JSON.parse(await downloads['elio-personal-data.json'].text()).tasks,['tasks']);
 console.log('Export handlers passed');
+
+// Resolve database calls out of order against the real notes editor.
+function noteHarness(){
+ const fields={},pending=[],writes=[],queries=[];
+ const get=id=>fields[id]??={value:'',classList:{add(){},remove(){}},addEventListener(k,f){this[k]=f}};
+ const ctx={$:get,currentUserId:'owner',editingNoteId:null,lang:{value:'cs'},
+  window:{scrollTo(){}},tr:s=>s,setStatus(){},confirm:()=>true,
+  db:{from:()=>({
+   select(){return this},eq(k,v){this[k]=v;return this},
+   insert(){writes.push('insert');return this},update(){writes.push('update');return this},
+   delete(){writes.push('delete');return this},order(){return {data:[]}},
+   single(){queries.push(this);return new Promise(done=>pending.push(done))},
+   then(done){pending.push(done)}
+  })}};
+ runInNewContext(html.slice(html.indexOf('// POZNÁMKY'),html.indexOf('// Independent comparisons')),ctx);
+ return {ctx,get,pending,writes,queries,save:get('save-note').click,
+  open:id=>get('notes-list').click({target:{dataset:{editNote:id}}}),
+  remove:id=>get('notes-list').click({target:{dataset:{deleteNote:id}}})};
+}
+const row=id=>({data:{id,content:id,title:id,updated_at:'2026-12-14T12:00:00Z'}});
+{
+ const {get,save,pending,writes,ctx}=noteHarness();
+ get('note-content').value='first';
+ const first=save();
+ get('note-content').value='second';
+ await Promise.resolve();
+ pending.shift()(row('new'));await first;
+ assert.equal(get('note-content').value,'second');
+ assert.equal(ctx.editingNoteId,'new');
+ const second=save();await save();
+ assert.deepEqual(writes,['insert','update']);
+ pending.shift()(row('new'));await second;
+ assert.equal(get('note-content').value,'');
+}
+for(const mode of ['switch','typing','cancel','account','decline']){
+ const {get,open,pending,ctx}=noteHarness();
+ if(mode==='decline'){
+  get('note-title').value='draft';ctx.confirm=()=>false;
+  await open('A');assert.equal(pending.length,0);continue;
+ }
+ const a=open('A');
+ if(mode==='switch'){const b=open('B');pending.pop()(row('B'));await b}
+ if(mode==='typing')get('note-content').value='draft';
+ if(mode==='cancel')get('cancel-note').click();
+ if(mode==='account')ctx.currentUserId='other';
+ pending.shift()(row('A'));await a;
+ assert.equal(get('note-content').value,mode==='switch'?'B':mode==='typing'?'draft':'',mode);
+}
+for(const mode of ['error','missing','cancel','logout','switch']){
+ const {get,save,pending,ctx,open}=noteHarness();
+ const edit=open('A');pending.shift()(row('A'));await edit;
+ get('note-title').value='edited';
+ const saving=save();
+ if(mode==='cancel'){get('cancel-note').click();get('note-title').value='new'}
+ if(mode==='logout'){ctx.currentUserId='other';get('note-title').value='new'}
+ if(mode==='switch'){const b=open('B');pending.pop()(row('B'));await b}
+ pending.shift()(mode==='error'?{error:Error('offline')}:mode==='missing'?{data:null}:row('A'));
+ await saving;
+ assert.equal(get('note-title').value,['error','missing'].includes(mode)?'edited':mode==='switch'?'B':'new',mode);
+}
+{
+ const {get,save,pending,queries,open}=noteHarness();
+ const edit=open('A');pending.shift()(row('A'));await edit;
+ get('note-content').value='local';
+ const saving=save();
+ assert.equal(queries[1].updated_at,row('A').data.updated_at);
+ assert.equal(queries[1].user_id,'owner');assert.equal(queries[1].id,'A');
+ pending.shift()({error:{code:'PGRST116'}});await saving;
+ assert.match(get('note-status').textContent,/změnila/);
+ assert.equal(get('note-content').value,'local');
+}
+for(const mode of ['edit','failure','success','switch']){
+ const {get,remove,pending,ctx,open,save,writes}=noteHarness();
+ const edit=open('A');pending.shift()(row('A'));await edit;
+ const deleting=remove('A');await save();await remove('A');
+ assert.deepEqual(writes,['delete']);
+ if(mode==='edit')get('note-content').value='latest';
+ if(mode==='switch'){const b=open('B');pending.pop()(row('B'));await b}
+ pending.shift()(mode==='failure'?{error:Error()}:row('A'));await deleting;
+ assert.equal(get('note-content').value,{edit:'latest',failure:'A',success:'',switch:'B'}[mode]);
+ assert.equal(ctx.editingNoteId,mode==='failure'?'A':mode==='switch'?'B':null);
+}
+{
+ const {ctx,get}=noteHarness();
+ ctx.db.from=()=>{throw Error('offline')};
+ await ctx.loadNotes();
+ assert.match(get('notes-list').textContent,/obnovit/);
+}
+console.log('Notes editor regression checks passed');

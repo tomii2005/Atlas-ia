@@ -216,6 +216,7 @@
         <textarea id="note-content"
           placeholder="Obsah poznámky..."></textarea>
 
+        <div id="note-status" class="muted" role="status"></div>
         <button class="primary" id="save-note">
           Uložit poznámku
         </button>
@@ -675,12 +676,36 @@ $('memories').addEventListener('click',async event=>{
 
 // POZNÁMKY
 
-function resetNoteEditor(){
-  editingNoteId = null;
-  $('note-title').value = '';
-  $('note-content').value = '';
-  $('save-note').textContent = 'Uložit poznámku';
+const noteDraft=()=>JSON.stringify([$('note-title').value,$('note-content').value]);
+const noteStatus=text=>{$('note-status').textContent=text};
+let noteBaseline='["",""]',noteVersion=0,noteOpen=0,noteWrite=null,noteStamp=null;
+function beginNoteWrite(id){
+  noteOpen++;
+  $('save-note').disabled=true;
+  return noteWrite={id};
+}
+function finishNoteWrite(token){
+  if(noteWrite!==token)return;
+  noteWrite=null;
+  $('save-note').disabled=false;
+}
+function bindNote(data,baseline){
+  editingNoteId=data.id;
+  noteStamp=data.updated_at;
+  noteBaseline=baseline;
+  $('save-note').textContent=lang.value==='en'?'Save changes':'Uložit změny';
+  $('cancel-note').classList.remove('hidden');
+}
+function resetNoteEditor(keep=false){
+  noteVersion++;
+  noteOpen++;
+  editingNoteId=null;
+  noteStamp=null;
+  noteBaseline='["",""]';
+  if(keep!==true){$('note-title').value='';$('note-content').value=''}
+  $('save-note').textContent=lang.value==='en'?'Save note':'Uložit poznámku';
   $('cancel-note').classList.add('hidden');
+  noteStatus('');
 }
 
 let notesRequest=0;
@@ -690,24 +715,16 @@ async function loadNotes(){
 
   $('notes-list').textContent = 'Načítám...';
 
-  const {data,error} = await db
-    .from('notes')
-    .select('id,title,content,created_at,updated_at')
-    .eq('user_id',currentUserId)
-    .order('updated_at',{ascending:false});
-  if(owner!==currentUserId||request!==notesRequest)return;
-    if(error){
-    const reason = [
-      error.code,
-      error.message,
-      error.details,
-      error.hint
-    ].filter(Boolean).join(' | ');
-
-    $('notes-list').textContent =
-      'Chyba načítání poznámek: ' + (reason || 'Neznámá chyba');
-
-    console.error('E.L.IO. NOTES ERROR:', error);
+  let data;
+  try{
+    const result=await db.from('notes').select('id,title,content,created_at,updated_at')
+      .eq('user_id',owner).order('updated_at',{ascending:false});
+    if(owner!==currentUserId||request!==notesRequest)return;
+    if(result.error||!Array.isArray(result.data))throw Error();
+    data=result.data;
+  }catch{
+    if(owner===currentUserId&&request===notesRequest)
+      $('notes-list').textContent=lang.value==='en'?'Cannot load notes. Refresh to try again.':'Poznámky se nenačetly. Zkus obnovit seznam.';
     return;
   }
 
@@ -737,95 +754,84 @@ async function loadNotes(){
 }
 
 $('save-note').addEventListener('click',async()=>{
-  const title = $('note-title').value.trim() || 'Nová poznámka';
-  const content = $('note-content').value.trim();
-
-  if(!currentUserId) return;
-
-  $('save-note').disabled = true;
-
+  if(!currentUserId||noteWrite)return;
+  const owner=currentUserId,id=editingNoteId,version=noteVersion;
+  const snapshot=noteDraft(),en=lang.value==='en';
+  const title=$('note-title').value.trim()||(en?'New note':'Nová poznámka');
+  const content=$('note-content').value.trim();
+  const token=beginNoteWrite(id);
+  const current=()=>noteWrite===token&&owner===currentUserId&&version===noteVersion;
   try{
-    let result;
-
-    if(editingNoteId){
-      result = await db.from('notes')
-        .update({
-          title,
-          content,
-          updated_at:new Date().toISOString()
-        })
-        .eq('id',editingNoteId)
-        .eq('user_id',currentUserId);
+    let query;
+    if(id){
+      query=db.from('notes').update({title,content,updated_at:new Date().toISOString()})
+        .eq('id',id).eq('user_id',owner);
+      if(noteStamp)query=query.eq('updated_at',noteStamp);
     }else{
-      result = await db.from('notes').insert({
-        title,
-        content,
-        user_id:currentUserId
-      });
+      query=db.from('notes').insert({title,content,user_id:owner});
     }
-
-    if(result.error) throw result.error;
-
-    resetNoteEditor();
-    await loadNotes();
-
-    setStatus('Poznámka byla uložena.');
-
+    const {data,error}=await query.select('id,updated_at').single();
+    if(error||!data?.id)throw error||Error('missing');
+    if(current()){
+      if(noteDraft()===snapshot){
+        resetNoteEditor();
+        noteStatus(en?'Note saved.':'Poznámka byla uložena.');
+      }else{
+        bindNote(data,snapshot);
+        noteStatus(en?'Earlier version saved. Save again to include your latest edits.':'Předchozí verze uložena. Novější úpravy ještě ulož.');
+      }
+    }
+    if(owner===currentUserId&&token===noteWrite)void loadNotes();
   }catch(error){
-    setStatus('Chyba poznámky: '+error.message);
-  }finally{
-    $('save-note').disabled = false;
-  }
+    if(current())noteStatus(id&&(error?.code==='PGRST116'||error?.message==='missing')?
+      (en?'Note changed or deleted. Copy your edits before reopening.':'Poznámka se změnila nebo byla smazána. Před novým otevřením si úpravy zkopíruj.'):
+      (en?'Save not confirmed. Check the list before retrying.':'Uložení se nepotvrdilo. Před dalším pokusem zkontroluj seznam.'));
+  }finally{finishNoteWrite(token)}
 });
 
 $('cancel-note').addEventListener('click',resetNoteEditor);
 
 $('notes-list').addEventListener('click',async event=>{
-  const editId = event.target.dataset.editNote;
-  const deleteId = event.target.dataset.deleteNote;
-
+  const {editNote:editId,deleteNote:deleteId}=event.target.dataset;
+  const owner=currentUserId,en=lang.value==='en';
+  if(!owner)return;
   if(editId){
-    const {data,error} = await db
-      .from('notes')
-      .select('*')
-      .eq('id',editId)
-      .eq('user_id',currentUserId)
-      .single();
-
-    if(error || !data){
-      setStatus('Poznámku se nepodařilo načíst.');
-      return;
-    }
-
-    editingNoteId = data.id;
-    $('note-title').value = data.title || '';
-    $('note-content').value = data.content || '';
-    $('save-note').textContent = 'Uložit změny';
-    $('cancel-note').classList.remove('hidden');
-
-    window.scrollTo({top:0,behavior:'smooth'});
+    if(noteWrite?.id===editId)return;
+    const snapshot=noteDraft();
+    if(snapshot!==noteBaseline&&!confirm(en?'Discard unsaved changes?':'Zahodit neuložené změny?'))return;
+    const request=++noteOpen,version=noteVersion;
+    const current=()=>owner===currentUserId&&request===noteOpen&&version===noteVersion&&snapshot===noteDraft();
+    try{
+      const {data,error}=await db.from('notes').select('id,title,content,updated_at')
+        .eq('id',editId).eq('user_id',owner).single();
+      if(!current())return;
+      if(error||!data)throw Error();
+      noteVersion++;
+      $('note-title').value=data.title||'';
+      $('note-content').value=data.content||'';
+      bindNote(data,noteDraft());
+      noteStatus('');
+      window.scrollTo({top:0,behavior:'smooth'});
+    }catch{if(current())noteStatus(en?'Cannot load note.':'Poznámku se nepodařilo načíst.')}
     return;
   }
-
-  if(deleteId){
-    if(!confirm(tr('Opravdu smazat tuto poznámku?'))) return;
-
-    const {error} = await db
-      .from('notes')
-      .delete()
-      .eq('id',deleteId)
-      .eq('user_id',currentUserId);
-
-    if(error){
-      setStatus('Chyba mazání: '+error.message);
-      return;
+  if(!deleteId||noteWrite||!confirm(tr('Opravdu smazat tuto poznámku?')))return;
+  const snapshot=noteDraft(),version=noteVersion,token=beginNoteWrite(deleteId);
+  try{
+    const {error,data}=await db.from('notes').delete().eq('id',deleteId).eq('user_id',owner).select('id').single();
+    if(owner!==currentUserId||noteWrite!==token)return;
+    if(error||!data?.id)throw Error();
+    if(version===noteVersion){
+      const keep=editingNoteId===deleteId&&snapshot!==noteDraft();
+      if(editingNoteId===deleteId)resetNoteEditor(keep);
+      noteStatus(keep?(en?'Deleted. Your latest edits remain as a new draft.':'Smazáno. Novější úpravy zůstaly jako nový koncept.'):
+        (en?'Note deleted.':'Poznámka smazána.'));
     }
-
-    if(editingNoteId === deleteId) resetNoteEditor();
-
-    await loadNotes();
-    setStatus('Poznámka smazána.');
-  }
+    void loadNotes();
+  }catch{
+    if(owner===currentUserId&&noteWrite===token&&version===noteVersion)
+      noteStatus(en?'Deletion not confirmed.':'Smazání se nepotvrdilo.');
+  }finally{finishNoteWrite(token)}
 });
 
 // Independent comparisons never invoke the chat composer or execute a command.
@@ -2096,7 +2102,7 @@ function showLoggedOut(){
   stopVoiceLoop();voiceSpeaking=false;window.speechSynthesis?.cancel();$('voice-handsfree').checked=false;
   currentUserId = null;$('automation-list').replaceChildren();$('automation-panel').open=false;
   voiceEpoch++;voiceRate=1;voiceEnabled=true;updateVoiceButtons();$('voice-choice').value='';$('voice-volume').value='1';$('voice-pitch').value='1';$('voice-rate').value='1';
-  notesRequest++;editingNoteId=null;$('studio-lines').textContent='';$('task-order').value='due';$('brain-filter').value='';$('brain-sort').value='new';$('prompt-search').value='';$('prompt-library').open=false;$('prompt-results').replaceChildren();$('note-search').value='';$('chat-count').textContent='';$('studio-count').textContent='';$('task-search').value='';
+  notesRequest++;finishNoteWrite(noteWrite);resetNoteEditor();$('studio-lines').textContent='';$('task-order').value='due';$('brain-filter').value='';$('brain-sort').value='new';$('prompt-search').value='';$('prompt-library').open=false;$('prompt-results').replaceChildren();$('note-search').value='';$('chat-count').textContent='';$('studio-count').textContent='';$('task-search').value='';
   $('chat-input').value='';$('voice-input').value='';$('usage-summary').textContent='';$('memory-search').value='';
   $('studio-title').value='';$('studio-text').value='';$('studio-file').value='';refreshFileLabels();$('studio-status').textContent='';
   $('chat-attachment').value='';updateAttachmentInfo();archiveRequest++;clearTimeout(archiveTimer);$('archive-search').value='';$('archive-count').textContent='';
