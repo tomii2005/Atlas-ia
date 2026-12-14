@@ -3,13 +3,41 @@
 <head>
 <meta charset="UTF-8">
   <link rel="manifest" href="/Atlas-ia/manifest.json">
-<meta name="theme-color" content="#09090b">
 <link rel="apple-touch-icon" href="/Atlas-ia/icons/icon-192.png">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#080A12">
+<meta name="theme-color" content="#09090b">
+<script id="theme-init">
+(()=>{
+  const key='elio-theme';
+  const root=document.documentElement;
+  const chromeColor=document.querySelector('meta[name="theme-color"]');
+  function apply(value){
+    const dark=value==='dark';
+    root.dataset.theme=dark?'dark':'default';
+    chromeColor.content=dark?'#050506':'#09090b';
+    document.querySelectorAll('[data-theme-choice]').forEach(button=>{
+      button.setAttribute('aria-pressed',String(root.dataset.theme===button.dataset.themeChoice));
+    });
+  }
+  let saved;
+  try{saved=localStorage.getItem(key)}catch{}
+  apply(saved);
+  document.addEventListener('DOMContentLoaded',()=>{
+    apply(root.dataset.theme);
+    document.querySelectorAll('[data-theme-choice]').forEach(button=>{
+      button.addEventListener('click',()=>{
+        apply(button.dataset.themeChoice);
+        const warning=document.getElementById('theme-warning');
+        try{localStorage.setItem(key,root.dataset.theme);warning.hidden=true}
+        catch{warning.hidden=false}
+      });
+    });
+  });
+})();
+</script>
 <title>E.L.IO. – Intelligence Ecosystem</title>
 
-<link rel="stylesheet" href="/Atlas-ia/css/style.css?v=cosmic-glass-v20">
+<link rel="stylesheet" href="/Atlas-ia/css/style.css?v=cosmic-glass-v21">
 <style>
 #app .elio-thinking{display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;margin:12px 0;padding:12px 16px;border:1px solid #a6eaff88;border-radius:20px;background:linear-gradient(130deg,#a8eaff20,#152b4c66,#c18aff22);box-shadow:inset 0 1px 1px #e5ffff55,0 0 18px #00bfff22;color:#e5f6ff;font-size:13px}
 #app .thinking-orb{width:26px;height:26px;flex:none;border-radius:50%;background:radial-gradient(circle at 30% 25%,#e0ffff,#00baff 25%,#16459a 55%,#7d38c8);box-shadow:0 0 12px #00cfff88;animation:elio-think-pulse 1.8s ease-in-out infinite}
@@ -364,6 +392,14 @@
     <!-- NASTAVENÍ -->
 
     <section class="view" id="view-settings"><div class="section-hero"><div><div class="section-kicker">05 / SYSTEM</div><h2>Nastavení systému</h2><p>Přizpůsob si vlastní inteligenci.</p></div><div class="section-art"><svg viewBox="0 0 180 130" fill="none" stroke="#62dfff" stroke-width="1.5" aria-hidden="true"><circle cx="90" cy="65" r="44"/><circle cx="90" cy="65" r="25"/><circle cx="90" cy="65" r="9"/><path d="M90 9v20M90 101v20M34 65h20M126 65h20M50 25l14 14m52 52 14 14M50 105l14-14m52-52 14-14"/></svg></div></div>
+      <details class="panel workspace-group" id="appearance-box">
+        <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></svg><span>Vzhled</span></summary>
+        <div class="theme-choices">
+          <button type="button" data-theme-choice="default" aria-pressed="true">Základní</button>
+          <button type="button" data-theme-choice="dark" aria-pressed="false">Tmavý</button>
+        </div>
+        <p id="theme-warning" role="status" hidden>Vzhled se nepodařilo uložit do zařízení.</p>
+      </details>
       <details class="panel workspace-group" id="settings-voice-box">
         <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z M16 8q4 4 0 8M19 5q7 7 0 14"/></svg><span>Hlas a přehrávání</span></summary>
         <div class="settings-row">
@@ -568,7 +604,10 @@ function localizeLogin(){
   document.querySelectorAll('.entry button').forEach(b=>b.setAttribute('aria-label',en?'Show password':'Zobrazit heslo'));
   setStatus('');
 }
-const translations=new Map([['Šablony','Templates'],['Režim','Mode'],
+const translations=new Map([
+ ['Vzhled','Appearance'],['Základní','Default'],['Tmavý','Dark'],
+ ['Vzhled se nepodařilo uložit do zařízení.','Could not save the theme on this device.'],
+ ['Šablony','Templates'],['Režim','Mode'],
  ['Najít funkci','Find a feature'],['Např. kalendář, hlas, export','Try calendar, voice, export'],
  ['Příloha','Attachment'],['Šablony zpráv','Message templates'],['Režim práce a koncept','Work mode and draft'],
  ['Historie rozhovorů','Conversation history'],['Správa archivu','Archive tools'],
@@ -665,6 +704,7 @@ const featureHints={
  'memory-filters':'filtr duplicity paměť řazení kategorie export duplicates filters',
  'knowledge-panel':'mapa souvislosti vztahy links connections',
  'voice-manual':'hlas napsat zprávu voice message',
+ 'appearance-box':'vzhled motiv tmavý základní černý barvy noc theme dark appearance default',
  'settings-voice-box':'hlas zvuk přehrávání rychlost hlasu hlasitost výška čtení vyzkoušet voice volume pitch speed',
  'personality-box':'osobnost charakter odpovědi rozsah empatie humor personality responses',
  'phrase-panel':'hlasové zkratky textové fráze naučit shortcuts phrases',

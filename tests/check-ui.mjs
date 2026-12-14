@@ -348,6 +348,7 @@ for(const mode of ['privacy','thread','remove']){
   return get('find-results').children;
  }
  for(const [query,target,view] of [
+  ['tmavy motiv','appearance-box','settings'],['dark theme','appearance-box','settings'],
   ['hlasu rychlost','settings-voice-box','settings'],['odstranit duplicity','studio-transform-menu','notes'],
   ['kalendář','calendar-box','notes'],['gmail','mail-box','notes'],['archiv historie','archive-box','archive'],
   ['duplicity pamet','memory-filters','memory'],['napsat zpravu','voice-manual','voice'],
@@ -382,6 +383,33 @@ for(const mode of ['privacy','thread','remove']){
  viewport.scale=2;ctx.fitChatViewport();assert.equal(height,null);
  viewport.scale=1;active=false;ctx.fitChatViewport();assert.equal(compact,false);
  active=true;viewport.height=800;ctx.fitChatViewport();assert.equal(height,null);
+}
+
+{
+ const script=html.match(/<script id="theme-init">([\s\S]*?)<\/script>/)[1];
+ let saved='invalid',blocked=false;
+ const localStorage={
+  getItem(key){assert.equal(key,'elio-theme');if(blocked)throw Error();return saved},
+  setItem(key,value){assert.equal(key,'elio-theme');if(blocked)throw Error();saved=value}
+ };
+ function launch(){
+  const root={dataset:{}},meta={},warning={hidden:true};
+  const choices=['default','dark'].map(themeChoice=>({
+   dataset:{themeChoice},setAttribute(key,v){this[key]=v},addEventListener(key,fn){this[key]=fn}
+  }));
+  const document={documentElement:root,querySelector:()=>meta,querySelectorAll:()=>choices,
+   getElementById:()=>warning,addEventListener(key,fn){this[key]=fn}};
+  runInNewContext(script,{localStorage,document});
+  assert.equal(root.dataset.theme,!blocked&&saved==='dark'?'dark':'default');
+  document.DOMContentLoaded();
+  return {root,meta,choices,warning};
+ }
+ let page=launch();
+ page.choices[1].click();assert.equal(saved,'dark');assert.equal(page.meta.content,'#050506');
+ page=launch();assert.deepEqual(page.choices.map(b=>b['aria-pressed']),['false','true']);
+ page.choices[0].click();assert.equal(saved,'default');assert.equal(page.meta.content,'#09090b');
+ blocked=true;page=launch();page.choices[1].click();
+ assert.equal(page.root.dataset.theme,'dark');assert.equal(page.warning.hidden,false);
 }
 
 // Use the actual voice and chat markup and stylesheet, without loading the signed-in app.
@@ -459,6 +487,21 @@ for(const mode of ['privacy','thread','remove']){
       if(['thread','keyboard'].includes(mode)&&(log.clientHeight<50||log.scrollHeight<=log.clientHeight))
        errors.push([w,mode,'log',log.clientHeight,log.scrollHeight]);
      }
+     get('view-chat').classList.remove('active');
+     app.classList.remove('chat-keyboard');app.style.removeProperty('--chat-height');
+     get('view-settings').classList.add('active');get('appearance-box').open=true;
+     const choices=d.querySelectorAll('[data-theme-choice]');
+     if(choices.length!==2)errors.push([w,'theme count']);
+     for(const theme of ['dark','default']){
+      d.documentElement.dataset.theme=theme;
+      const style=frame.contentWindow.getComputedStyle(app);
+      if((style.backgroundImage==='none')!==(theme==='dark'))errors.push([w,theme,'background']);
+      for(const choice of choices){
+       const box=choice.getBoundingClientRect();
+       if(box.left<0||box.right>w||box.height<44||choice.scrollWidth>choice.clientWidth+1)
+        errors.push([w,theme,'choice',box.width,choice.scrollWidth]);
+      }
+     }
      frame.remove();
     }
     document.body.textContent=errors.length?JSON.stringify(errors):'LAYOUT_OK';
@@ -468,6 +511,7 @@ for(const mode of ['privacy','thread','remove']){
    const result=execFileSync('google-chrome',['--headless','--disable-gpu','--disable-background-networking','--no-first-run','--user-data-dir='+temp,'--dump-dom','file://'+path],
     {encoding:'utf8',timeout:20000,env:{PATH:process.env.PATH,HOME:temp},stdio:['ignore','pipe','pipe']});
    assert.ok(result.includes('<body>LAYOUT_OK</body>'),result.slice(-600));
+   console.log('Chrome theme layout passed for six viewport sizes and both themes');
    console.log('Chrome chat layout passed for six viewport sizes and four states');
    console.log('Chrome voice layout passed for six viewport sizes and three states');
   }finally{rmSync(temp,{recursive:true,force:true})}
