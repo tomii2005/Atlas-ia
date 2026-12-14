@@ -1814,16 +1814,38 @@ function asksHealth(text){
     /\b(?:jak je na tom|jak funguje|v jakem stavu je|funguje|bezi)\s+(?:(?:ted|aktualne|nase|tato)\s+)*(?:aplikace|apka|elio|system)\b/.test(q)||
     /^(?:rekni mi |ukaz mi )?(?:jaky je )?(?:tvuj (?:aktualni )?stav|app status|application status|system health)$/.test(q);
 }
+// Reviewed, read-only subset. Never feed normalized text to a write action.
+function localRequest(text){
+  if(typeof text!=='string'||text.length>160||/[\r\n]/.test(text))return '';
+  const q=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/\be\.l\.io\.?/g,'elio').replace(/[,\s]+/g,' ').trim()
+    .replace(/[?.!… ]+$/,'').replace(/ (?:prosim|please|diky|thanks)$/,'')
+    .replace(/^(?:(?:elio|ahoj|dobry den|hi|hello) )+/,'');
+  const nav=q.replace(/^(?:(?:prosim te|prosim|please|muzes mi|mohl bys mi|could you|can you|elio) )+/,'');
+  const destinations=[
+    ['openNotes','poznamky|notes'],['openArchive','archiv|archive'],
+    ['openMemory','pamet|dlouhodobou pamet|memory|memories'],
+    ['openSettings','nastaveni|settings'],['openChat','chat|konverzaci']
+  ];
+  const section=nav.match(/^(?:otevri|ukaz|zobraz|prepni na|open|show|go to|switch to) (?:(?:mi|moje|my|the) )?(.+)$/);
+  if(section){
+    const target=destinations.find(([,names])=>names.split('|').includes(section[1]));
+    if(target)return target[0];
+  }
+  const report=q.replace(/^(?:(?:prosim te rekni mi|mohl bys mi rict|muzes mi povedet|could you tell me|can you tell me|please tell me|please|prosim|elio) )+/,'');
+  if(/^(?:jak je na tom vyvoj|jak pokracuje vyvoj elia|stav vyvoje|stav upravy|build status)$/.test(report))return 'kodstav';
+  if(/^(?:historie (?:uprav|vyvoje(?: elia)?)|(?:zobraz|ukaz) historii (?:vyvoje|uprav)|build history)$/.test(report))return 'kodhistorie';
+  if(/^(?:je (?:elio|aplikace|apka) (?:v provozu|funkcni|online)|jak se dari (?:aplikaci )?eli[ou]|is (?:elio|the app) (?:online|working)|(?:show|check) (?:app status|system health)|how is the app doing)$/.test(report))return 'diag';
+  if(/^(?:(?:rekni mi |ukaz mi |zkontroluj )?(?:jaky je )?(?:tvuj (?:aktualni )?stav|stav (?:aplikace|apky|elia|elio))|jak je na tom (?:ted )?(?:aplikace|elio)|jak jsi na tom technicky|what is your status|app status|system health|diagnostika)$/.test(report))return 'diag';
+  return '';
+}
 function intent(text){
+  const local=localRequest(text);
+  if(local)return local;
   if(asksHealth(text))return 'diag';
   const s=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()
     .replace(/^(?:elio[, ]+|prosim[, ]+|please )+/,'');
   if(/^(schvaluji navrh|nasad navrh|zverejni navrh|publish proposal)[.! ]*$/.test(s))return 'nasad';
-  // Only read-only requests get expanded greeting and punctuation handling.
-  const report=s.replace(/e\.l\.io\.?/g,'elio').replace(/[,\s]+/g,' ')
-    .replace(/^(?:elio |prosim |please |dobry den |ahoj |hi |hello )+/,'').replace(/[?.!… ]+$/,'');
-  if(/^(?:jak je na tom vyvoj|jak pokracuje vyvoj elia|stav vyvoje|stav upravy|build status)[?.! ]*$/.test(report))return 'kodstav';
-  if(/^(?:historie (?:uprav|vyvoje(?: elia)?)|(?:zobraz|ukaz) historii (?:vyvoje|uprav)|build history)[?.! ]*$/.test(report))return 'kodhistorie';
   if(/^(?:zkontroluj stav aplikace|diagnostika|jak fungujes|system health)[?.! ]*$/.test(s))return 'diag';
   if(/^(?:vylepsi|zrychli|optimalizuj|vylepsit) (?:mi )?(?:hlasovy rezim|poslech)[.! ]*$/.test(s.replace(/^vylepsi+ /,'vylepsi ')))return 'hlas';
   if(!/^(?:pridej|oprav|vylepsi|uprav|nastav|zmen|zvetsi|zmensi|vytvor|zkontroluj|prover|zjisti|analyzuj|add|fix|improve|change|analyze|check)\b/.test(s))return '';
@@ -1832,7 +1854,18 @@ function intent(text){
   return /kalkulack|motiv|styl odpovedi|delku odpovedi|nadpis|uvodni|backend|kreativit|theme|calculator|responses/.test(s)?'navrh':'kod';
 }
 let recentIntent=null;
-function naturalInput(raw,voice=false){return sendChatMessage(raw,voice)}
+function naturalInput(raw,voice=false){
+  if(!currentUserId||editBusy||isSending||document.hidden)return;
+  // Keep the normal request path for file questions and preserve typed drafts on voice input.
+  const local=(voice||!$('chat-attachment').files.length)?localRequest(raw):'';
+  if(!local)return sendChatMessage(raw,voice);
+  if(!local.startsWith('open')&&navigator.onLine===false){updateConnection();return}
+  if(!voice&&$('chat-input').value.trim()===raw.trim()){
+    $('chat-input').value='';updateChatCount();
+  }
+  recentIntent=null;
+  return dispatchIntent(local,raw,voice);
+}
 function dispatchIntent(action,raw,voice){
   const views=new Map([['openArchive','archive'],['openNotes','notes'],['openMemory','memory'],['openSettings','settings'],['openVoice','voice'],['openChat','chat']]);
   if(views.has(action)){showView(views.get(action));return}

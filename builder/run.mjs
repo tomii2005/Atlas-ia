@@ -1,5 +1,5 @@
 import {cases,needsIntentCheck,impactFailures} from './impact.mjs';
-import {assess,lesson,summary,dailyExercises,dailyProbe,challenges,fitPolicy} from './learning.mjs';
+import {assess,lesson,summary,batchFor,dailyProbe,fitPolicy} from './learning.mjs';
 import {section as excerpt,protectedSource,fitContext} from './context.mjs';
 import {runnerResult,GenerationClosed,healthDetail,suites,checkScript,explainFailure,repairable,repair} from './checks.mjs';
 import {chmodSync,mkdtempSync,rmSync} from 'node:fs';
@@ -92,7 +92,7 @@ function sourceContext(){
   return JSON.stringify(fitContext({source}).source);
 }
 const day=Math.floor(Date.parse(new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date()))/86400000);
-const exercises=dailyExercises(day).concat(challenges(day));
+const exercises=batchFor(day);
 const probeScript=dailyProbe(exercises);
 const evaluationSize=exercises.length+cases.length;
 async function monitor(){
