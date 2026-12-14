@@ -91,6 +91,9 @@ const rules=[
  ['strip-english-courtesy',s=>s.replace(/^(?:Could you tell me|Can you tell me|Please tell me)[, ]+/i,'')],
  ['strip-polite-ending',s=>s.replace(/, (?:prosím|please|díky|thanks)[?!.]*$/iu,'')],
  ['strip-navigation-request',s=>s.replace(/^(?:Tak prosím,|Teď prosím,|Ještě prosím,|Would you please|Could you please|Can you please) +/iu,'')],
+ ['navigation-synonyms',s=>s.replace(/^(?:Take me to|Bring me to|Switch me to|Navigate to) /i,'Open ')
+    .replace(/^(?:Přejdi do|Přepni mě do|Vezmi mě do|Jdi do) (poznámek|archivu|paměti|nastavení|chatu)$/iu,
+     (_,noun)=>'Otevři '+({'poznámek':'poznámky',archivu:'archiv','paměti':'paměť','nastavení':'nastavení',chatu:'chat'})[noun.toLowerCase()])],
  ['collapse-spaces',s=>s.replace(/\s+/gu,' ').trim()]
 ];
 export function challenges(day){
@@ -172,5 +175,30 @@ export function transferExercises(day){
  return out;
 }
 export function batchFor(day){
- return dailyExercises(day).concat(challenges(day),navigationExercises(day),transferExercises(day));
+ return dailyExercises(day).concat(challenges(day),navigationExercises(day),transferExercises(day),conversationalExercises(day));
+}
+
+// Vary the grammar, not just punctuation. Contrast a direct request with
+// a quotation, a different application and a request not to navigate.
+export function conversationalExercises(day){
+ const result=[];
+ for(const [action,cs,en] of [
+  ['openNotes','poznámek','notes'],['openArchive','archivu','archive'],
+  ['openMemory','paměti','memory'],['openSettings','nastavení','settings'],['openChat','chatu','chat']
+ ]){
+  for(const split of ['practice','exam']){
+   const i=(day+Number(split==='exam'))%4;
+   for(const english of [false,true]){
+    const target=english?en:cs;
+    const prefix=english?['Take me to','Bring me to','Switch me to','Navigate to'][i]:
+     ['Přejdi do','Přepni mě do','Vezmi mě do','Jdi do'][i];
+    const request=prefix+' '+target;
+    const negatives=english?['Do not '+request,'Explain “'+request+'”',request+' in another app']:
+     ['Nechci říct '+request,'Jak přeložit „'+request+'“',request+' v jiné aplikaci'];
+    result.push({input:request,expected:action,area:english?'spoken-en':'spoken-cs',split});
+    for(const input of negatives)result.push({input,expected:'',area:'spoken-negative',split});
+   }
+  }
+ }
+ return result;
 }

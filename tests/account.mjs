@@ -24,7 +24,7 @@ assert.equal(await check('one','password',0,'no'),403);
 assert.deepEqual(deleted,[]);
 assert.equal(await check('one','password',0),200);
 assert.deepEqual(deleted,['https://example.test/auth/v1/admin/users/one']);
-const localStorage={'elio-pref:one:lang':'cs','elio-studio:two':'keep','elio-usage:one:day':'1',removeItem(k){delete this[k]}};
+const localStorage={'elio-pref:one:phrases-v1':'[]','elio-pref:one:lang':'cs','elio-studio:two':'keep','elio-usage:one:day':'1',removeItem(k){delete this[k]}};
 runInNewContext(html.slice(html.indexOf('function purgeLocal('),html.indexOf("$('account-form').onsubmit"))+"purgeLocal('one')",{localStorage});
 assert.deepEqual(Object.keys(localStorage),['elio-studio:two','removeItem']);
 console.log('Account guard and cleanup tests passed');

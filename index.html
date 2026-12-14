@@ -312,6 +312,21 @@
     <!-- NASTAVENÍ -->
 
     <section class="view" id="view-settings"><div class="section-hero"><div><div class="section-kicker">05 / SYSTEM</div><h2>Nastavení systému</h2><p>Přizpůsob si vlastní inteligenci.</p></div><div class="section-art"><svg viewBox="0 0 180 130" fill="none" stroke="#62dfff" stroke-width="1.5" aria-hidden="true"><circle cx="90" cy="65" r="44"/><circle cx="90" cy="65" r="25"/><circle cx="90" cy="65" r="9"/><path d="M90 9v20M90 101v20M34 65h20M126 65h20M50 25l14 14m52 52 14 14M50 105l14-14m52-52 14-14"/></svg></div></div>
+      <details class="panel" id="phrase-panel">
+        <summary id="phrase-title">Moje hlasové a textové zkratky</summary>
+        <p id="phrase-help" class="muted"></p>
+        <label for="phrase-input" id="phrase-label">Vlastní fráze</label>
+        <input id="phrase-input" maxlength="80" autocomplete="off" placeholder="Můj zápisník">
+        <label for="phrase-target" id="phrase-destination">Otevřít</label>
+        <select id="phrase-target"></select>
+        <div class="item-actions">
+          <button type="button" class="secondary" id="phrase-try">Vyzkoušet</button>
+          <button type="button" class="primary" id="phrase-save">Naučit E.L.IO.</button>
+        </div>
+        <p role="status" id="phrase-status" class="muted"></p>
+        <div id="phrase-list"></div>
+      </details>
+
 
       <div class="panel">
 
@@ -1821,15 +1836,17 @@ function localRequest(text){
     .replace(/\be\.l\.io\.?/g,'elio').replace(/[,\s]+/g,' ').trim()
     .replace(/[?.!… ]+$/,'').replace(/ (?:prosim|please|diky|thanks)$/,'')
     .replace(/^(?:(?:elio|ahoj|dobry den|hi|hello) )+/,'');
-  const nav=q.replace(/^(?:(?:prosim te|prosim|please|muzes mi|mohl bys mi|could you|can you|elio) )+/,'');
+  const nav=q.replace(/^(?:(?:tak prosim|ted prosim|jeste prosim|prosim te|prosim|please|muzes mi|mohl bys mi|could you|can you|would you please|elio) )+/,'');
   const destinations=[
-    ['openNotes','poznamky|notes'],['openArchive','archiv|archive'],
-    ['openMemory','pamet|dlouhodobou pamet|memory|memories'],
-    ['openSettings','nastaveni|settings'],['openChat','chat|konverzaci']
+    ['openNotes','poznamky|notes','poznamek'],['openArchive','archiv|archive','archivu'],
+    ['openMemory','pamet|dlouhodobou pamet|memory|memories','pameti|dlouhodobe pameti'],
+    ['openSettings','nastaveni|settings','nastaveni'],['openChat','chat|konverzaci','chatu|konverzace']
   ];
-  const section=nav.match(/^(?:otevri|ukaz|zobraz|prepni na|open|show|go to|switch to) (?:(?:mi|moje|my|the) )?(.+)$/);
-  if(section){
-    const target=destinations.find(([,names])=>names.split('|').includes(section[1]));
+  const section=nav.match(/^(?:otevri|ukaz|zobraz|prepni na|open|show|go to|switch to|take me to|bring me to|switch me to|navigate to) (?:(?:mi|moje|my|the) )?(.+)$/);
+  const into=nav.match(/^(?:prejdi|prepni me|vezmi me|jdi) do (.+)$/);
+  if(section||into){
+    const target=destinations.find(([,names,genitive])=>into?
+      genitive.split('|').includes(into[1]):names.split('|').includes(section[1]));
     if(target)return target[0];
   }
   const report=q.replace(/^(?:(?:prosim te rekni mi|mohl bys mi rict|muzes mi povedet|could you tell me|can you tell me|please tell me|please|prosim|elio) )+/,'');
@@ -1853,11 +1870,37 @@ function intent(text){
   if(/^(zkontroluj|prover|zjisti|analyzuj|analyze|check)|smaz|vymaz|hesl|platb|opravnen|prihlas|bezpecnost|databaz|delete|password|permission/.test(s))return 'analyza';
   return /kalkulack|motiv|styl odpovedi|delku odpovedi|nadpis|uvodni|backend|kreativit|theme|calculator|responses/.test(s)?'navrh':'kod';
 }
+// Device-only, explicit examples. Only five existing views are eligible.
+const phraseViews=new Map([
+  ['openNotes',['Poznámky','Notes']],['openMemory',['Paměť','Memory']],
+  ['openArchive',['Archiv','Archive']],['openSettings',['Nastavení','Settings']],
+  ['openChat',['Chat','Chat']]
+]);
+function phraseKey(owner){return 'elio-pref:'+owner+':phrases-v1'}
+function phraseForm(text){
+  if(typeof text!=='string'||text.length>80||!/^[-\p{L}\p{M}\p{N} ,.!?]+$/u.test(text))return '';
+  const key=text.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().trim()
+    .replace(/[.!?]+$/,'').replace(/[, ]+/g,' ').trim();
+  if(key.length<3||!/[a-z]/.test(key)||/(?:^| )(?:ne|nechci|neotvirej|nedelej|preloz|vysvetli|smaz|vymaz|nasad|zrus|oprav|delete|publish|cancel|translate|not|never|no)(?: |$)/.test(key))return '';
+  return key;
+}
+function phraseRows(owner){
+  if(!owner)return [];
+  const stored=JSON.parse(localStorage.getItem(phraseKey(owner))||'[]');
+  if(!Array.isArray(stored))throw Error('Invalid shortcuts');
+  return stored.slice(0,30).filter(row=>row&&phraseViews.has(row.action)&&phraseForm(row.text));
+}
+function personalRequest(text){
+  const key=phraseForm(text);
+  if(!key||!currentUserId||intent(text))return '';
+  try{return phraseRows(currentUserId).find(row=>phraseForm(row.text)===key)?.action||''}
+  catch{return ''}
+}
 let recentIntent=null;
 function naturalInput(raw,voice=false){
   if(!currentUserId||editBusy||isSending||document.hidden)return;
   // Keep the normal request path for file questions and preserve typed drafts on voice input.
-  const local=(voice||!$('chat-attachment').files.length)?localRequest(raw):'';
+  const local=(voice||!$('chat-attachment').files.length)?(localRequest(raw)||personalRequest(raw)):'';
   if(!local)return sendChatMessage(raw,voice);
   if(!local.startsWith('open')&&navigator.onLine===false){updateConnection();return}
   if(!voice&&$('chat-input').value.trim()===raw.trim()){
@@ -2228,6 +2271,71 @@ $('voice-send').addEventListener('click',()=>{
 
 // AUTH
 
+// Shortcut editor. Preview does not navigate, send a message or invoke a model.
+function renderPhrases(reset=false){
+  const owner=currentUserId,en=lang.value==='en',input=$('phrase-input'),target=$('phrase-target');
+  const label=action=>phraseViews.get(action)?.[en?1:0];
+  const status=text=>{$('phrase-status').textContent=text};
+  const failed=()=>status(en?'Device storage unavailable. Changes not saved.':'Úložiště není dostupné. Změny nejsou uložené.');
+  const selected=reset?'openNotes':target.value;
+  if(reset){input.value='';$('phrase-panel').open=false}
+  $('phrase-title').textContent=en?'My voice and text shortcuts':'Moje hlasové a textové zkratky';
+  $('phrase-help').textContent=en?'Save a phrase to open one section. Only in this browser for this account. Avoid private information.':'Fráze otevře jednu sekci. Uloží se pouze v tomto prohlížeči pro tento účet. Nezadávej soukromé údaje.';
+  $('phrase-label').textContent=en?'Your phrase':'Vlastní fráze';
+  $('phrase-destination').textContent=en?'Open':'Otevřít';
+  $('phrase-try').textContent=en?'Preview':'Vyzkoušet';
+  $('phrase-save').textContent=en?'Teach E.L.IO.':'Naučit E.L.IO.';
+  input.placeholder=en?'My notebook':'Můj zápisník';
+  target.replaceChildren();
+  for(const [id] of phraseViews)target.add(new Option(label(id),id));
+  target.value=phraseViews.has(selected)?selected:'openNotes';
+  const list=$('phrase-list');list.replaceChildren();status('');
+  $('phrase-try').onclick=$('phrase-save').onclick=null;
+  if(!owner)return;
+  function save(rows,message){
+    if(owner!==currentUserId)return;
+    try{
+      if(rows.length)localStorage.setItem(phraseKey(owner),JSON.stringify(rows));
+      else localStorage.removeItem(phraseKey(owner));
+    }catch{failed();return}
+    input.value='';renderPhrases();status(message);
+  }
+  $('phrase-try').onclick=()=>{
+    if(owner!==currentUserId)return;
+    const text=input.value.trim(),action=localRequest(text)||personalRequest(text);
+    status(label(action)?(en?'Would open ':'Otevřelo by se → ')+label(action):
+      action||intent(text)?(en?'Built-in request. Nothing executed.':'Vestavěný požadavek. Nic jsem neprovedl.'):
+      (en?'No matching shortcut. Nothing sent.':'Žádná odpovídající zkratka. Nic jsem neodeslal.'));
+  };
+  $('phrase-save').onclick=()=>{
+    if(owner!==currentUserId||!phraseViews.has(target.value))return;
+    const text=input.value.trim(),key=phraseForm(text);
+    if(!key||intent(text)||intent(key)){
+      status(en?'Choose a different short phrase without commands.':'Zvol jinou krátkou frázi bez příkazů.');return;
+    }
+    try{
+      const rows=phraseRows(owner);
+      if(rows.some(row=>phraseForm(row.text)===key)){status(en?'Phrase already exists.':'Tato fráze už existuje.');return}
+      if(rows.length>=30){status(en?'Limit of 30 shortcuts reached.':'Dosažen limit 30 zkratek.');return}
+      save([...rows,{text,action:target.value}],(en?'Learned. Try ':'Uloženo. Vyzkoušej ')+text+' → '+label(target.value));
+    }catch{failed()}
+  };
+  try{
+    for(const row of phraseRows(owner)){
+      const item=document.createElement('div'),remove=document.createElement('button');
+      item.className='item';item.textContent=row.text+' → '+label(row.action)+' ';
+      remove.type='button';remove.className='secondary';remove.textContent=en?'Forget':'Zapomenout';
+      remove.onclick=()=>{
+        if(owner!==currentUserId)return;
+        try{save(phraseRows(owner).filter(r=>r.text!==row.text||r.action!==row.action),en?'Shortcut removed.':'Zkratka odstraněna.')}
+        catch{failed()}
+      };
+      item.append(remove);list.append(item);
+    }
+  }catch{failed()}
+}
+$('elio-lang').addEventListener('change',()=>queueMicrotask(()=>renderPhrases()));
+// End shortcut editor
 function showLoggedOut(){
   closeComparison();configureComparison({single:true});
   $('external-models').checked=false;
@@ -2238,7 +2346,7 @@ function showLoggedOut(){
   activeRevision=0;editPreview=null;paintRelease({});
   for(const id of ['password','registerPassword','registerPasswordConfirm'])$(id).value='';
   stopVoiceLoop();voiceSpeaking=false;window.speechSynthesis?.cancel();$('voice-handsfree').checked=false;
-  currentUserId = null;$('automation-list').replaceChildren();$('automation-panel').open=false;
+  currentUserId = null;renderPhrases(true);$('automation-list').replaceChildren();$('automation-panel').open=false;
   voiceEpoch++;voiceRate=1;voiceEnabled=true;updateVoiceButtons();$('voice-choice').value='';$('voice-volume').value='1';$('voice-pitch').value='1';$('voice-rate').value='1';
   notesRequest++;$('note-match-count').textContent='';finishNoteWrite(noteWrite);resetNoteEditor();$('studio-lines').textContent='';$('task-order').value='due';$('brain-filter').value='';$('brain-sort').value='new';$('prompt-search').value='';$('prompt-library').open=false;$('prompt-results').replaceChildren();$('note-search').value='';$('chat-count').textContent='';$('studio-count').textContent='';$('task-search').value='';
   $('chat-input').value='';$('voice-input').value='';$('usage-summary').textContent='';$('memory-search').value='';
@@ -2289,6 +2397,7 @@ async function showSession(session){
 
   loadingUserId = userId;
   currentUserId = userId;
+  renderPhrases(true);
   loadPersonality(session.user);
   loadLocalPreferences();
   loadStudio();

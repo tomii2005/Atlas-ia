@@ -89,18 +89,22 @@ assert.equal(fitPolicy(learner,assess(learner,[fixture[0],{...fixture[1],expecte
 assert.equal(fitPolicy(learner,assess(learner,[fixture[0]])),null);
 assert.equal(fitPolicy(main,rows),null);
 
-import {batchFor,navigationExercises,transferExercises} from '../builder/learning.mjs';
+import {batchFor,navigationExercises,transferExercises,conversationalExercises} from '../builder/learning.mjs';
 for(let day=0;day<3;day++){
  const all=batchFor(day);
- assert.equal(all.length,840);
+ assert.equal(all.length,920);
  assert.equal(new Set(all.map(x=>x.input)).size,all.length);
  assert.equal(transferExercises(day).length,80);
  const extra=assess(main,transferExercises(day));
  assert.ok(extra.filter(r=>!r.expected).every(r=>r.pass));
  const measured=assess(main,all),policy=fitPolicy(main,measured);
  const total=summary(measured);
- console.log('Expanded exam',day,total.exam,'/ 420. Proposed improvement',policy?.examGain??0);
- assert.ok(total.exam>=400);
+ console.log('Expanded exam',day,total.exam,'/ 460. Proposed improvement',policy?.examGain??0);
+ assert.equal(total.exam,460);
+ assert.equal(conversationalExercises(day).length,80);
+ assert.equal(summary(measured.slice(0,840)).exam,420);
+ assert.ok(measured.filter(r=>r.area==='spoken-negative').every(r=>r.pass));
+
  const score=summary(measured.slice(0,760));
  assert.equal(score.practice,380);assert.equal(score.exam,380);
 }
@@ -111,7 +115,7 @@ const env={currentUserId:'test',editBusy:false,isSending:false,document:{hidden:
  navigator:{onLine:true},$:id=>fields[id],updateChatCount(){},updateConnection(){calls.push('offline')},
  dispatchIntent:(kind,raw,voice)=>calls.push([kind,raw,voice]),sendChatMessage:()=>calls.push('normal')};
 vm.runInNewContext(entry,env);
-for(let day=0;day<3;day++)for(const {input,expected} of navigationExercises(day)){
+for(let day=0;day<3;day++)for(const {input,expected} of navigationExercises(day).concat(transferExercises(day),conversationalExercises(day))){
  for(const voice of [true,false]){
   fields['chat-input'].value=voice?'draft':input;
   env.naturalInput(input,voice);
@@ -139,3 +143,60 @@ env.navigator.onLine=false;env.naturalInput('Stav vývoje');assert.equal(calls.p
 env.document.hidden=true;env.naturalInput('Open archive');env.document.hidden=false;
 env.currentUserId=null;env.naturalInput('Open notes');assert.equal(calls.length,0);
 console.log('Navigation and read-only routing checks passed');
+
+// No network, microphone or session is used by the teaching UI.
+class Control{
+ constructor(){this.value='';this.children=[]}
+ addEventListener(){}
+ add(o){this.children.push(o)}
+ append(o){this.children.push(o)}
+ replaceChildren(){this.children=[]}
+}
+const prefs=new Map(),key='elio-pref:owner:phrases-v1';
+Object.assign(env,{currentUserId:'owner',lang:{value:'cs'},navigator:{onLine:true},
+ document:{hidden:false,createElement:()=>new Control()},
+ Option:class{constructor(label,id){this.label=label;this.value=id}},
+ localStorage:{getItem:k=>prefs.get(k),setItem:(k,v)=>prefs.set(k,v),removeItem:k=>prefs.delete(k)},
+ $:id=>fields[id]??=new Control()
+});
+vm.runInNewContext(main.slice(main.indexOf('function renderPhrases('),main.indexOf('// End shortcut editor')),env);
+env.renderPhrases(true);
+const input=fields['phrase-input'],dest=fields['phrase-target'],list=fields['phrase-list'];
+function teach(text,id='openNotes'){
+ input.value=text;dest.value=id;fields['phrase-save'].onclick();
+}
+for(const text of ['','/nasad','Otevři poznámky','Nasaď návrh','Smaž účet','System health','not settings','a'.repeat(81),'a\nb','<script>']){
+ teach(text);assert.equal(prefs.size,0,text);
+}
+teach('Složka plánů','openVoice');assert.equal(prefs.size,0);
+teach('Můj zápisník');
+assert.equal(list.children.length,1);
+teach('muj   zapisnik!','openArchive');assert.equal(list.children.length,1);
+input.value='muj zapisnik';fields['phrase-try'].onclick();
+assert.match(fields['phrase-status'].textContent,/Poznámky/);
+assert.equal(calls.length,0);
+fields['chat-input'].value='draft';
+env.naturalInput('MŮJ ZÁPISNÍK.',true);assert.equal(calls.pop()[0],'openNotes');
+assert.equal(fields['chat-input'].value,'draft');
+for(const raw of ['ne můj zápisník','můj zápisník a nastavení','Přelož můj zápisník','„můj zápisník“']){
+ env.naturalInput(raw);assert.equal(calls.pop(),'normal');
+}
+const stale=list.children[0].children[0].onclick;
+env.currentUserId=null;env.renderPhrases(true);
+assert.equal(list.children.length,0);assert.equal(input.value,'');
+env.currentUserId='other';env.renderPhrases(true);stale();
+assert.equal(env.personalRequest('muj zapisnik'),'');assert.ok(prefs.has(key));
+env.currentUserId='owner';env.renderPhrases(true);
+list.children[0].children[0].onclick();assert.equal(prefs.has(key),false);
+for(const id of ['openNotes','openArchive','openMemory','openSettings','openChat']){
+ teach('Moje zkratka '+id,id);assert.equal(env.personalRequest('moje zkratka '+id),id);
+}
+for(let n=5;n<32;n++)teach('Položka '+n);
+assert.equal(list.children.length,30);
+prefs.set(key,JSON.stringify([{text:'Testování',action:'nasad'},{text:'Zkouška',action:'openVoice'}]));
+assert.equal(env.personalRequest('Testování'),'');assert.equal(env.personalRequest('Zkouška'),'');
+prefs.set(key,'{broken');env.renderPhrases(true);
+assert.equal(env.personalRequest('Testování'),'');
+assert.match(fields['phrase-status'].textContent,/Úložiště/);
+assert.equal(prefs.get(key),'{broken');
+console.log('Personal shortcut tests passed');
