@@ -31,7 +31,13 @@ if(portrait.complete&&portrait.naturalWidth){
  const breath=motion?1.008+Math.sin(phase*1.25)*.004:1;
  ctx.save();ctx.translate(160+sway,200+nod);ctx.rotate(motion?Math.sin(phase*.58)*.003:0);ctx.scale(breath,breath);
  ctx.drawImage(portrait,-dw/2,-dh/2,dw,dh);ctx.restore();
- host.style.filter=listening?'drop-shadow(0 0 8px #48dfcf66)':thinking&&!talking?'drop-shadow(0 0 8px #a78bfa66)':'none';
+ // Subtle status aura, never paint over the portrait.
+ const hue=talking?'56,186,255':listening?'72,223,207':thinking?'167,139,250':'56,186,255';
+ const rhythm=!motion?0:talking?Math.sin(phase*4.2)*.04+Math.sin(phase*2.1)*.025:Math.sin(phase*1.6)*.035;
+ const strength=(talking ? .26 : listening ? .23 : thinking ? .24 : .08)+rhythm;
+ const radius=talking?14:listening?12:thinking?17:8;
+ host.style.filter='drop-shadow(0 0 '+radius+'px rgba('+hue+','+Math.max(0,strength).toFixed(3)+'))';
+ host.style.boxShadow='0 12px 30px -20px rgba('+hue+','+Math.max(0,strength*1.8).toFixed(3)+')';
  frame=requestAnimationFrame(draw);return;
 }
 ctx.save();ctx.clip(outline);ctx.fillStyle='#030a15';ctx.fillRect(0,0,320,400);
