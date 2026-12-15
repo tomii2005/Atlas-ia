@@ -1799,6 +1799,7 @@ function speakText(text,force=false){
   let offset=0,active=null,timer=null;
   const valid=()=>epoch===voiceEpoch&&owner===currentUserId&&thread===currentConversationId&&!document.hidden;
   function dispose(){
+    window.ElioAvatar?.stop();
     clearTimeout(timer);active=null;
     if(speakText.dispose===dispose)speakText.dispose=null;
   }
@@ -1879,6 +1880,7 @@ function speakText(text,force=false){
           function start(){
             if(!current()||started)return;
             started=true;clearTimeout(timer);
+            window.ElioAvatar?.start(part,rate);
             timer=setTimeout(()=>{
               if(!current())return;
               if(!synth.speaking&&!synth.pending)utterance.onend();
@@ -1886,10 +1888,10 @@ function speakText(text,force=false){
             },Math.max(30000,part.length*350/rate));
           }
           utterance.onstart=start;
-          utterance.onboundary=start;
+          utterance.onboundary=event=>{start();if(current())window.ElioAvatar?.boundary(event.charIndex);};
           utterance.onend=()=>{
             if(!current())return;
-            clearTimeout(timer);active=null;next();
+            window.ElioAvatar?.stop();clearTimeout(timer);active=null;next();
           };
           utterance.onerror=event=>{
             if(!current())return;
@@ -3229,6 +3231,7 @@ updateVoiceButtons();
 localizeApp();
 </script>
 
+ <script src="/Atlas-ia/js/living-avatar.js"></script>
  <script src="/Atlas-ia/js/pwa.js"></script>
   
 </body>
