@@ -133,6 +133,24 @@ function playback(){
  return {advance,ctx,items,synth,queue,field};
 }
 {
+ const {ctx,items,queue}=playback();
+ const events=[];
+ ctx.window.ElioAvatar={start:(text,rate)=>events.push(['start',text,rate]),boundary:index=>events.push(['boundary',index]),stop:()=>events.push(['stop'])};
+ items[0].onstart();
+ items[0].onboundary({charIndex:2});
+ items[0].onend();
+ assert.deepEqual(events.filter(e=>e[0]!=='stop'),[['start','Ahoj',1],['boundary',2]]);
+ assert.equal(events.at(-1)[0],'stop');
+ assert.equal(queue.size,0);
+}
+{
+ const {ctx,items}=playback();
+ let stopped=false;
+ ctx.window.ElioAvatar={start(){},stop(){stopped=true}};
+ items[0].onstart();ctx.stopVoiceLoop();
+ assert.ok(stopped);
+}
+{
  const {advance,items,queue,field}=playback();
  advance(3000);advance(180);
  assert.equal(items.length,2);
