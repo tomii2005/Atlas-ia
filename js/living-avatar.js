@@ -2,7 +2,7 @@
 'use strict';
 const orb=document.getElementById('voice-orb');
 if(!orb)return;
-const host=document.createElement('div');host.id='living-avatar';host.style.cssText='position:relative;width:min(72vw,330px,38vh);height:auto;aspect-ratio:4/5;flex:none;background:#000;border-radius:0;overflow:hidden';
+const host=document.createElement('div');host.id='living-avatar';host.style.cssText='position:relative;width:min(72vw,330px,38vh);height:auto;aspect-ratio:4/5;flex:none;background:transparent;border-radius:0;overflow:hidden';
 const canvas=document.createElement('canvas');canvas.width=320;canvas.height=400;canvas.style.cssText='width:100%;height:100%;display:block';host.append(canvas);
 const ctx=canvas.getContext('2d');if(!ctx||typeof Path2D!=='function')return;
 orb.before(host);
@@ -13,7 +13,7 @@ toggle.onclick=()=>{mode=mode==='orb'?'face':'orb';try{localStorage.setItem('eli
 let speech=null,frame=0,last=0;
 window.ElioAvatar={start(text,rate){speech={text:String(text),rate:rate||1,at:performance.now(),index:0}},boundary(index){if(speech){speech.index=index||0;speech.at=performance.now()}},stop(){speech=null}};
 const portrait=new Image();
-portrait.src='/Atlas-ia/elio-avatar.png?v=c7754eba';
+portrait.src='/Atlas-ia/elio-avatar.PNG?v=d6fb0a36';
 portrait.onload=()=>wake();
 const outline=new Path2D('M160 22 C87 22 48 69 47 145 L52 212 Q58 258 91 302 L135 350 Q160 369 185 350 L229 302 Q262 258 268 212 L273 145 C272 69 233 22 160 22 Z');
 const traces=[];let seed=21;function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
@@ -24,7 +24,6 @@ const listening=orb.classList.contains('active'), talking=!!speech;const thinkin
 ctx.clearRect(0,0,320,400);
 if(portrait.complete&&portrait.naturalWidth){
  const w=portrait.naturalWidth,h=portrait.naturalHeight,scale=Math.min(320/w,400/h),dw=w*scale,dh=h*scale;
- ctx.fillStyle='#000';ctx.fillRect(0,0,320,400);
  ctx.drawImage(portrait,(320-dw)/2,(400-dh)/2,dw,dh);
  host.style.filter=listening?'drop-shadow(0 0 8px #48dfcf66)':thinking&&!talking?'drop-shadow(0 0 8px #a78bfa66)':'none';
  frame=requestAnimationFrame(draw);return;
