@@ -1,7 +1,7 @@
 (()=> {
 'use strict';
 const orb=document.getElementById('voice-orb');
-if(!orb)return;
+if(!orb||document.getElementById('living-avatar'))return;
 const host=document.createElement('div');host.id='living-avatar';host.style.cssText='position:relative;width:min(72vw,330px,38vh);height:auto;aspect-ratio:4/5;flex:none;background:transparent;border-radius:0;overflow:hidden';
 const canvas=document.createElement('canvas');canvas.width=320;canvas.height=400;canvas.style.cssText='width:100%;height:100%;display:block';host.append(canvas);
 const ctx=canvas.getContext('2d');if(!ctx||typeof Path2D!=='function')return;
@@ -24,7 +24,13 @@ const listening=orb.classList.contains('active'), talking=!!speech;const thinkin
 ctx.clearRect(0,0,320,400);
 if(portrait.complete&&portrait.naturalWidth){
  const w=portrait.naturalWidth,h=portrait.naturalHeight,scale=Math.min(320/w,400/h),dw=w*scale,dh=h*scale;
- ctx.drawImage(portrait,(320-dw)/2,(400-dh)/2,dw,dh);
+ const motion=!reduced.matches;
+ const phase=t/1000;
+ const sway=motion?Math.sin(phase*.72)*.7:0;
+ const nod=motion?(talking?Math.sin(phase*3.1)*.65:listening?Math.sin(phase*1.1)*.35:0):0;
+ const breath=motion?1.008+Math.sin(phase*1.25)*.004:1;
+ ctx.save();ctx.translate(160+sway,200+nod);ctx.rotate(motion?Math.sin(phase*.58)*.003:0);ctx.scale(breath,breath);
+ ctx.drawImage(portrait,-dw/2,-dh/2,dw,dh);ctx.restore();
  host.style.filter=listening?'drop-shadow(0 0 8px #48dfcf66)':thinking&&!talking?'drop-shadow(0 0 8px #a78bfa66)':'none';
  frame=requestAnimationFrame(draw);return;
 }
