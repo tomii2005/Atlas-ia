@@ -1066,7 +1066,7 @@ async function loadNotes(){
   const owner=currentUserId,request=++notesRequest;
 
   $('note-match-count').textContent='';
-  $('notes-list').textContent = 'Načítám...';
+  $('notes-list').textContent = lang.value==='en'?'Loading...':'Načítám...';
 
   let data;
   try{
