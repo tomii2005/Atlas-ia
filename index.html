@@ -1066,7 +1066,7 @@ async function loadNotes(){
   const owner=currentUserId,request=++notesRequest;
 
   $('note-match-count').textContent='';
-  $('notes-list').textContent = 'Načítám...';
+  $('notes-list').textContent = lang.value==='en'?'Loading...':'Načítám...';
 
   let data;
   try{
@@ -1764,7 +1764,11 @@ function resetMic(){
   if(old)try{old.abort()}catch{}
 }
 function clearPlayback(){
-  if(typeof speakText==='function')speakText.dispose?.();
+  if(typeof speakText==='function'){
+    speakText.dispose?.();
+    // Other operations can replace either message while replay is offered.
+    speakText.clearFailure?.();
+  }
   const button=$('voice-replay');
   if(button?.style){button.hidden=true;button.style.display='none';button.onclick=null}
 }
@@ -1812,12 +1816,17 @@ function speakText(text,force=false){
     if(!visible)return;
     $('voice-status').textContent=en?'Playback unavailable. Tap Play answer.':'Přehrávání se nespustilo. Klepni na Přehrát odpověď.';
     $('chat-status').textContent=en?'Playback unavailable. Tap Read aloud.':'Zvuk se nepodařilo přehrát. Klepni na Přečíst u odpovědi.';
+    const chatError=$('chat-status').textContent,voiceError=$('voice-status').textContent;
+    speakText.clearFailure=()=>{
+      if($('chat-status').textContent===chatError)$('chat-status').textContent='';
+      if($('voice-status').textContent===voiceError)$('voice-status').textContent='';
+      speakText.clearFailure=null;
+    };
     const replay=$('voice-replay'),retryEpoch=voiceEpoch;
     replay.textContent=en?'Play answer':'Přehrát odpověď';
     replay.hidden=false;replay.style.display='';
     replay.onclick=()=>{
       if(retryEpoch!==voiceEpoch||document.hidden||currentUserId!==owner||currentConversationId!==thread)return;
-      $('voice-status').textContent='';$('chat-status').textContent='';
       speakText(text,true);
     };
   }

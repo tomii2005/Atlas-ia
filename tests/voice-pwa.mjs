@@ -308,3 +308,25 @@ for(const mode of ['failure','edited','cleared','account','thread','voice','atta
  assert.equal(items[1].text+items[2].text,long);
  items[2].onend();
 }
+
+// A chat retry uses speakText directly, unlike the voice screen replay button.
+for(const retry of ['chat','voice','stop']){
+ const {ctx,items,field}=playback();
+ items[0].onerror({error:'not-allowed'});
+ const chat=field('chat-status'),voice=field('voice-status');
+ assert.match(chat.textContent,/Přečíst/);
+ assert.match(voice.textContent,/Přehrát/);
+ if(retry==='chat'){
+  ctx.speakText('Ahoj',true);
+  items[1].onstart();items[1].onend();
+  assert.equal(chat.textContent,'');
+  assert.equal(voice.textContent,'');
+ }else{
+  chat.textContent='Koncept je příliš dlouhý.';
+  if(retry==='voice')field('voice-replay').onclick();
+  else ctx.stopVoiceLoop();
+  assert.equal(chat.textContent,'Koncept je příliš dlouhý.');
+  assert.equal(voice.textContent,'');
+ }
+ assert.ok(field('voice-replay').hidden);
+}
