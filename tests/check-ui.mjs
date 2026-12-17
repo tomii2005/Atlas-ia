@@ -136,6 +136,14 @@ for(const mode of ['edit','failure','success','switch']){
  await ctx.loadNotes();
  assert.match(get('notes-list').textContent,/obnovit/);
 }
+for(const [language,label] of [['en','Loading...'],['cs','Načítám...']]){
+ const {ctx,get}=noteHarness();
+ ctx.lang.value=language;
+ const loading=ctx.loadNotes();
+ assert.equal(get('notes-list').textContent,label);
+ await loading;
+ assert.notEqual(get('notes-list').textContent,label);
+}
 console.log('Notes editor regression checks passed');
 
 // Exercise the actual browser handlers with synthetic rows only.
