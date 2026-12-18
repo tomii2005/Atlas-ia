@@ -346,7 +346,7 @@ function externalResult(data:any){
 }
 
 const hydrogen='gemini-4-hydrogen',lite='gemini-3.1-flash-lite',flash='gemini-3.8-flash';
-function rankModels(task:string,stats:any,external=false,ratings?:any){
+function rankModels(task:string,stats:any,external=false,ratings?:any,fastChat=false){
  const preference=task==='context'?[modelName]:task==='short'?[modelName,lite,hydrogen,fastText,deepText,flash]:
   task==='text'?[fastText,modelName,lite,hydrogen,deepText,flash]:
   task==='analysis'?[hydrogen,modelName,deepText,flash,lite,fastText]:
@@ -363,7 +363,7 @@ function rankModels(task:string,stats:any,external=false,ratings?:any){
   const s=stats?.[m];
   const evidence=Math.min(1,(s?.n||0)/3);
   const penalty=(1-(s?.ok??1))*65+Math.min(30,(s?.ms||0)/1000)*(task==='short'?2:0.65);
-  const slow=task==='short'&&timed.length>=2&&timed.includes(m)
+  const slow=fastChat&&task==='short'&&timed.length>=2&&timed.includes(m)
     ? Math.min(7,Math.max(0,s.ms-Math.min(...timed.map(k=>stats[k].ms)))/1000*2) : 0;
   return models.indexOf(m)*9+evidence*penalty+slow;
  };
@@ -1321,7 +1321,7 @@ odpověz přímo těmito hodnotami.
       const independent=body.allow_external===true&&!pinned&&!personalNarrative&&!previousContents.length&&
         !workspaceTasks.length&&!taskProposal&&!proposedMemory&&!explicitWeb&&!localClock&&
         !/(?:\d[ -]?){8,}|\b(?:token|secret|pin|password|heslo|adresa|zdravi|diagnoza|account|bank|iban)\b|(?:sk-|sbp_|ghp_|AIza|Bearer\s)/i.test(normalizedMessage);
-      const {order,adapted,rated}=rankModels(task,pinned?{}:await perf(),independent,body.model_scores);
+      const {order,adapted,rated}=rankModels(task,pinned?{}:await perf(),independent,body.model_scores,!Object.keys(body.model_scores?.short??{}).length);
       if(!order.length)throw new ProviderError(429);
       const quick=task==='short'&&order.length>1&&contents.length<=5&&outputBudget<=1800;
       const deadline=Date.now()+(quick?26000:40000);
