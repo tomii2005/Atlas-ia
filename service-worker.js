@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "elio-v34";
+const CACHE_NAME = "elio-v35";
 
 const FILES_TO_CACHE = [
   "/Atlas-ia/",
@@ -20,7 +20,7 @@ const FILES_TO_CACHE = [
 
 // These two public assets may fail independently of the app shell.
 const AVATAR_ASSETS = new Map([
-  ["/Atlas-ia/js/living-avatar.js?v=b635edb2", /^(?:application|text)\/javascript(?:;|$)/i],
+  ["/Atlas-ia/js/living-avatar.js?v=afbcff34", /^(?:application|text)\/javascript(?:;|$)/i],
   ["/Atlas-ia/elio-avatar.PNG?v=d6fb0a36", /^image\/png(?:;|$)/i]
 ]);
 

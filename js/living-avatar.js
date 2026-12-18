@@ -129,8 +129,7 @@ function createJaw(image){
  };
 }
 let jaw=null,jawDisabled=false;
-function talkingPortrait(t){
- const [amount,round]=articulation(t);
+function talkingPortrait([amount,round]){
  if(jawDisabled||(!amount&&!round))return portrait;
  try{
   jaw??=createJaw(portrait);
@@ -147,8 +146,57 @@ const outline=new Path2D('M160 22 C87 22 48 69 47 145 L52 212 Q58 258 91 302 L13
 const traces=[];let seed=21;function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
 for(let i=0;i<1100;i++){const x=40+rnd()*240,y=20+rnd()*345,d=rnd()>.5?1:-1;traces.push([x,y,x+d*(5+rnd()*25),y+5+rnd()*20,rnd()])}
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+// Portrait landmarks, measured from the centre of the 320 × 400 canvas.
+const routes={
+ listen:[[[125,-36],[119,-4],[101,-20],[95,-62],[80,-79],[37,-79],[24,-92]],
+         [[119,12],[103,-4],[88,-4],[76,8],[54,8],[40,-6]]],
+ think:[[[99,-92],[80,-92],[64,-107],[33,-107],[24,-107]],
+        [[0,-191],[0,-151],[17,-142],[31,-126],[35,-106],[31,-88],[15,-76],[0,-70]],
+        [[73,-65],[55,-65],[40,-80],[25,-80],[14,-91]]],
+ speak:[[[52,65],[52,37],[68,21],[68,9],[84,9],[98,-5]],
+        [[12,-67],[12,-80],[27,-95],[64,-95],[80,-111],[80,-141]]]
+};
+function circuits(kind,time,opening){
+ const color={listen:'#36ffd3',think:'#c28aff',speak:'#43dcff'}[kind];
+ ctx.save();
+ ctx.globalCompositeOperation='screen';
+ ctx.lineCap=ctx.lineJoin='round';
+ ctx.strokeStyle=ctx.shadowColor=color;
+ ctx.fillStyle='#edffff';
+ for(const side of [-1,1]){
+  ctx.save();ctx.scale(side,1);
+  routes[kind].forEach((points,i)=>{
+   const phase=(time*(kind==='think'?.84:.68)+i*.37)%1;
+   const fade=Math.sin(Math.PI*phase);
+   const pos=phase*(points.length-1),k=Math.floor(pos),f=pos-k;
+   const [x,y]=points[k],[u,v]=points[k+1];
+   const px=x+(u-x)*f,py=y+(v-y)*f;
+   ctx.shadowBlur=0;ctx.globalAlpha=.32;ctx.lineWidth=1;
+   ctx.beginPath();ctx.moveTo(...points[0]);
+   for(const p of points.slice(1))ctx.lineTo(...p);
+   ctx.stroke();
+   ctx.globalAlpha=fade;ctx.shadowBlur=8;ctx.lineWidth=2;
+   ctx.beginPath();ctx.moveTo(...points[Math.max(0,k-1)]);
+   ctx.lineTo(x,y);ctx.lineTo(px,py);ctx.stroke();
+   ctx.beginPath();ctx.arc(px,py,2.1,0,Math.PI*2);ctx.fill();
+  });
+  if(kind==='listen'){
+   ctx.globalAlpha=.65*(1-time%1);ctx.lineWidth=1.6;
+   ctx.beginPath();ctx.arc(103,-13,23+23*(1-time%1),-.87,.87);ctx.stroke();
+  }
+  ctx.restore();
+ }
+ if(kind!=='listen'){
+  ctx.shadowBlur=10;ctx.lineWidth=1.6;
+  ctx.globalAlpha=kind==='think'?.75:.35+opening*.55;
+  ctx.beginPath();
+  const a=kind==='think'?time*2.7:0;
+  ctx.arc(0,-107,27+opening*6,a,a+(kind==='think'?4.7:2*Math.PI));ctx.stroke();
+ }
+ ctx.restore();
+}
 function draw(t){frame=0;if(document.hidden||host.hidden||!(host.offsetWidth&&host.offsetHeight))return;if(t-last<33){frame=requestAnimationFrame(draw);return}last=t;
-const listening=orb.classList.contains('active'), talking=!!speech&&!speech.paused;const thinking=/přemýš|thinking|zpracov|processing/i.test(document.getElementById('voice-status').textContent);const color=listening?'#48dfcf':thinking&&!talking?'#a78bfa':'#38baff';
+const listening=orb.classList.contains('active'), talking=!!speech&&!speech.paused;const thinking=!!document.querySelector('.elio-thinking');const color=listening?'#48dfcf':thinking&&!talking?'#a78bfa':'#38baff';
 ctx.clearRect(0,0,320,400);
 if(portrait.complete&&portrait.naturalWidth){
  const w=portrait.naturalWidth,h=portrait.naturalHeight,scale=Math.min(320/w,400/h),dw=w*scale,dh=h*scale;
@@ -158,7 +206,11 @@ if(portrait.complete&&portrait.naturalWidth){
  const nod=motion?(talking?Math.sin(phase*3.1)*.65:listening?Math.sin(phase*1.1)*.35:0):0;
  const breath=motion?1.008+Math.sin(phase*1.25)*.004:1;
  ctx.save();ctx.translate(160+sway,200+nod);ctx.rotate(motion?Math.sin(phase*.58)*.003:0);ctx.scale(breath,breath);
- ctx.drawImage(talkingPortrait(t),-dw/2,-dh/2,dw,dh);ctx.restore();
+ const shape=articulation(t);
+ ctx.drawImage(talkingPortrait(shape),-dw/2,-dh/2,dw,dh);
+ const kind=talking?'speak':listening?'listen':thinking?'think':null;
+ if(motion&&kind)circuits(kind,phase,shape[0]);
+ ctx.restore();
  // Subtle status aura, never paint over the portrait.
  const hue=talking?'56,186,255':listening?'72,223,207':thinking?'167,139,250':'56,186,255';
  const rhythm=!motion?0:talking?Math.sin(phase*4.2)*.04+Math.sin(phase*2.1)*.025:Math.sin(phase*1.6)*.035;
