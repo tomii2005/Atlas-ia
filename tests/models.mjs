@@ -45,6 +45,7 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
   if(url.includes('/memories?')||url.endsWith('/rpc/elio_memory_matches')){
    const auth=options.headers.Authorization;
    if(url.includes('/memories?')){
+    if(keys.gate)await keys.gate.read();
     keys.reads?.push({auth,query:new URL(url).searchParams.get('user_id')});
     if(keys.unavailable)throw Error('offline');
     return Response.json(keys.recent||[]);
@@ -54,7 +55,7 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
    return Response.json(keys.older||[]);
   }
   if(url.includes('/conversations?'))return Response.json([{id,title:'Test'}]);
-  if(url.includes('/messages?'))return Response.json(history);
+  if(url.includes('/messages?')){keys.gate?.release();return Response.json(history)}
   if(url.endsWith('/messages')){
    saved.push(JSON.parse(options.body).role);return Response.json([{id}]);
   }
@@ -325,6 +326,16 @@ const note=content=>({content,category:'general',created_at:'2026-12-01T10:00:00
 const distractors=Array.from({length:150},(_,i)=>note('UNRELATED_'+i));
 const hints=memoryTerms=>JSON.stringify({intent:'chat',memoryTerms});
 const enabled={use_memory:true};
+{
+ // The history fetch must start while the optional memory read is still pending.
+ let unblock,reading=false,overlap=false;
+ const pending=new Promise(resolve=>{unblock=resolve});
+ const timer=setTimeout(()=>unblock(),500);
+ const gate={async read(){reading=true;await pending;reading=false;clearTimeout(timer)},release(){overlap=reading;unblock()}};
+ const r=await exercise('Co o mně víš?', ['ok'],{},enabled,false,{gate,recent:[{content:'synthetic-overlap-721'}]});
+ assert.ok(overlap,'History waited for memory');
+ assert.match(r.prompts[0],/synthetic-overlap-721/);
+}
 for(const [query,stored] of [
  ['Čím jezdím?','Moje auto je stříbrné.'],['Kde bydlím?','Bydliště je Kutná Hora.'],
  ['What is my occupation?','Moje povolání je elektrikář.'],['Kdy mám schůzku?','Setkání v úterý.']

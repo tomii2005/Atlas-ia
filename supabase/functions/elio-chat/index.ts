@@ -1203,44 +1203,31 @@ function asksHealth(text:string){
           created_at:typeof row.created_at==='string'?row.created_at:undefined});
       }
     };
-    if(body.use_memory!==false){
-      memoryState='unavailable';
-      try{
-        const r=await fetchWithTimeout(supabaseUrl+'/rest/v1/memories?'+memoryParams,{headers:restHeaders},5000);
-        const rows=r.ok?await safeJson(r):null;
-        if(Array.isArray(rows)){
-          appendRows(rows.slice(0,150));
-          memoryState=rows.length>=150?'partial':'recent';
-          if(rows.length>=150&&lookupTerms.length){
-            const older=await fetchWithTimeout(supabaseUrl+'/rest/v1/rpc/elio_memory_matches',{
-              method:'POST',headers:restHeaders,body:JSON.stringify({terms:lookupTerms})
-            },2800);
-            const matches=older.ok?await safeJson(older):null;
-            if(Array.isArray(matches)){
-              appendRows(matches.slice(0,50));
-              memoryState='ranked';
+    // Start the optional read after authorization. Never send context to a model
+    // until both history and the privacy-filtered memory lookup have settled.
+    const memoryReady=(async()=>{
+      if(body.use_memory!==false){
+        memoryState='unavailable';
+        try{
+          const r=await fetchWithTimeout(supabaseUrl+'/rest/v1/memories?'+memoryParams,{headers:restHeaders},5000);
+          const rows=r.ok?await safeJson(r):null;
+          if(Array.isArray(rows)){
+            appendRows(rows.slice(0,150));
+            memoryState=rows.length>=150?'partial':'recent';
+            if(rows.length>=150&&lookupTerms.length){
+              const older=await fetchWithTimeout(supabaseUrl+'/rest/v1/rpc/elio_memory_matches',{
+                method:'POST',headers:restHeaders,body:JSON.stringify({terms:lookupTerms})
+              },2800);
+              const matches=older.ok?await safeJson(older):null;
+              if(Array.isArray(matches)){
+                appendRows(matches.slice(0,50));
+                memoryState='ranked';
+              }
             }
           }
-        }
-      }catch{ /* Keep recent rows when the optional older-memory lookup times out. */ }
-    }
-    const tokenized=userMemories.map(item=>terms(item.content));
-    const frequencies=new Map<string,number>();
-    for(const words of tokenized)for(const t of words)frequencies.set(t,(frequencies.get(t)||0)+1);
-    const ranked=userMemories.map((item,index)=>({item,index,score:memoryScore(tokenized[index],queryTerms,extra,frequencies,userMemories.length)}))
-      .sort((a,b)=>b.score-a.score||(b.item.created_at||'').localeCompare(a.item.created_at||'')||a.index-b.index);
-    const seenMemory=new Set<string>();
-    const selected: Memory[] = []; let memoryBudget = 12000;
-    for(const {item,score} of ranked){
-      if(selected.length>=30)break;
-      if(!score&&!overview)continue;
-      const key=item.content.trim().replace(/\s+/g,' ').toLowerCase();
-      if(seenMemory.has(key)||item.content.length>memoryBudget)continue;
-      seenMemory.add(key);
-      selected.push(item);
-      memoryBudget-=item.content.length;
-    }
-    userMemories.splice(0,userMemories.length,...selected);
+        }catch{ /* Keep recent rows when the optional older-memory lookup times out. */ }
+      }
+    })();
 
     // --------------------------------------------------
     // 6. AKTUÁLNÍ DATUM A ČAS
@@ -1467,6 +1454,24 @@ odpověz přímo těmito hodnotami.
       );
     }
 
+    await memoryReady;
+    const tokenized=userMemories.map(item=>terms(item.content));
+    const frequencies=new Map<string,number>();
+    for(const words of tokenized)for(const t of words)frequencies.set(t,(frequencies.get(t)||0)+1);
+    const ranked=userMemories.map((item,index)=>({item,index,score:memoryScore(tokenized[index],queryTerms,extra,frequencies,userMemories.length)}))
+      .sort((a,b)=>b.score-a.score||(b.item.created_at||'').localeCompare(a.item.created_at||'')||a.index-b.index);
+    const seenMemory=new Set<string>();
+    const selected: Memory[] = []; let memoryBudget = 12000;
+    for(const {item,score} of ranked){
+      if(selected.length>=30)break;
+      if(!score&&!overview)continue;
+      const key=item.content.trim().replace(/\s+/g,' ').toLowerCase();
+      if(seenMemory.has(key)||item.content.length>memoryBudget)continue;
+      seenMemory.add(key);
+      selected.push(item);
+      memoryBudget-=item.content.length;
+    }
+    userMemories.splice(0,userMemories.length,...selected);
     history.reverse();
     const receivedAt = new Date(insertedUserMessage.created_at || now.toISOString());
     const previous = history[history.length - 1] as ConversationMessage | undefined;
