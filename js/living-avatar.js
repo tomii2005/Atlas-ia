@@ -11,7 +11,135 @@ let mode='face';try{mode=localStorage.getItem('elio-avatar')||'face'}catch{}
 function apply(){host.hidden=mode==='orb';host.style.display=host.hidden?'none':'';orb.style.display=host.hidden?'':'none';toggle.textContent=mode==='orb'?'Digitální tvář / Digital face':'Koule / Orb'}
 toggle.onclick=()=>{mode=mode==='orb'?'face':'orb';try{localStorage.setItem('elio-avatar',mode)}catch{}apply()};apply();
 let speech=null,frame=0,last=0;
-window.ElioAvatar={start(text,rate){speech={text:String(text),rate:rate||1,at:performance.now(),index:0}},boundary(index){if(speech){speech.index=index||0;speech.at=performance.now()}},stop(){speech=null}};
+// Timings are local to the current utterance. Word events correct the estimate
+// on voices that provide them, and punctuation leaves a gap for breathing.
+function speechTrack(text,rate){
+ const cues=[];
+ let time=0;
+ for(let i=0;i<text.length;i++){
+  const c=text[i].toLowerCase();
+  let open=.26,round=0,ms=60;
+  if(/[bmp]/.test(c)){open=0;ms=86}
+  else if(/[aá]/.test(c)){open=1;ms=103}
+  else if(/[eéě]/.test(c)){open=.68;round=-.14;ms=94}
+  else if(/[iíyý]/.test(c)){open=.38;round=-.23;ms=90}
+  else if(/[oó]/.test(c)){open=.85;round=.68;ms=108}
+  else if(/[uúůw]/.test(c)){open=.49;round=1;ms=100}
+  else if(/[fvsz]/.test(c)){open=.14;ms=71}
+  else if(/[šžčř]/.test(c)){round=.35;ms=76}
+  else if(/[.!?…]/.test(c)){open=0;ms=235}
+  else if(/[,;:–—]/.test(c)){open=0;ms=145}
+  else if(/\s/.test(c)){open=0;ms=42}
+  if(/[áéíóúůý]/.test(c))ms*=1.53;
+  cues.push({time,open,round});
+  time+=ms/rate;
+ }
+ cues.push({time,open:0,round:0});
+ return cues;
+}
+function articulation(t){
+ if(!speech||speech.paused||reduced.matches)return [0,0];
+ const {cues,index,at}=speech;
+ const elapsed=cues[index].time+Math.max(0,t-at);
+ let i=index;
+ while(i+1<cues.length&&cues[i+1].time<=elapsed)i++;
+ const a=cues[i],b=cues[i+1];
+ if(!b)return [0,0];
+ const blend=Math.min(62,(b.time-a.time)*(a.open===0 ? .42 : .7));
+ const f=Math.max(0,1-(b.time-elapsed)/blend),k=f*f*(3-2*f);
+ return [a.open+(b.open-a.open)*k,a.round+(b.round-a.round)*k];
+}
+window.ElioAvatar={
+ start(text,rate){
+  speech={cues:speechTrack(String(text),rate||1),index:0,at:performance.now()};
+  wake();
+ },
+ boundary(index){
+  if(!speech||!Number.isInteger(index)||index<speech.index||index>=speech.cues.length-1)return;
+  speech.index=index;speech.at=performance.now();
+ },
+ pause(){if(speech)speech.paused=performance.now()||.001},
+ resume(){if(speech?.paused){speech.at+=performance.now()-speech.paused;speech.paused=0}},
+ stop(){speech=null}
+};
+
+// Project a hinged jaw and two independently shaped lip edges. Measurements
+// are in the original portrait's 1086 x 1448 coordinates. Sample the texture
+// once, then redraw only the lower face, without touching the source image.
+function createJaw(image){
+ const width=360,height=480,scale=width/1086,top=288;
+ const surface=document.createElement('canvas');
+ surface.width=width;surface.height=height;
+ const paint=surface.getContext('2d');
+ paint.drawImage(image,0,0,width,height);
+ const source=paint.getImageData(0,0,width,height).data;
+ const patch=paint.createImageData(width,height-top),pixels=patch.data;
+ const edges=Array.from({length:width},(_,x)=>{
+  const dx=(x+.5)/scale-545;
+  const u=Math.min(1,Math.abs(dx)/147);
+  const seam=980+7*Math.exp(-dx*dx/1350)+14*Math.pow(u,9);
+  return {dx,u,seam,depth:Math.max(0,1-dx*dx/155000)};
+ });
+ return (amount,round)=>{
+  const angle=.13*amount,sin=Math.sin(angle),cos=Math.cos(angle);
+  const hinge=700;
+  for(let x=0;x<width;x++){
+   const {dx,u,seam,depth}=edges[x];
+   const lip=Math.max(0,1-u*u);
+   const shape=lip**(1.12+round*.55+2.7*Math.max(0,round)**2);
+   const upper=seam-11*amount*shape;
+   const lower=seam+amount*(53*shape+7*lip);
+   const gap=lower-upper;
+   const chin=1130;
+   // Orthographic projection around the ear-to-ear axis, with soft cheeks.
+   const jawShift=depth*((chin-hinge)*(cos-1)+325*sin);
+   const stretch=1+round*.72*lip;
+   const pivot=top/scale;
+   for(let y=top;y<height;y++){
+    const py=(y+.5)/scale;
+    const dest=((y-top)*width+x)*4;
+    if(py>=upper&&py<lower){
+     // Curved dental arch and a dim tongue inside the mouth.
+     const v=(py-upper)/gap;
+     const tooth=Math.max(0,Math.min(1,(10-12*u*u-(py-upper))*.55))*Math.min(1,gap/22);
+     const tongue=Math.max(0,1-18*(v-.86)**2-2*u*u);
+     pixels[dest]=2+62*tooth+8*tongue;
+     pixels[dest+1]=6+140*tooth+27*tongue;
+     pixels[dest+2]=18+196*tooth+52*tongue;
+     pixels[dest+3]=255;
+     continue;
+    }
+    const sy=py<upper?pivot+(py-pivot)*(seam-pivot)/(upper-pivot):
+     py<chin+jawShift?seam+(py-lower)*(chin-seam)/(chin+jawShift-lower):
+     chin+(py-chin-jawShift)*(1448-chin)/(1448-chin-jawShift);
+    const weight=Math.max(0,1-Math.abs(sy-seam)/94);
+    const sx=545+dx*(1+(stretch-1)*weight*weight);
+    const fx=Math.max(0,Math.min(width-1.001,sx*scale-.5));
+    const fy=Math.max(0,Math.min(height-1.001,sy*scale-.5));
+    const ix=fx|0,iy=fy|0,ax=fx-ix,ay=fy-iy;
+    const a=(iy*width+ix)*4,b=a+width*4;
+    for(let k=0;k<4;k++){
+     pixels[dest+k]=(1-ay)*(source[a+k]*(1-ax)+source[a+4+k]*ax)+
+      ay*(source[b+k]*(1-ax)+source[b+4+k]*ax);
+    }
+   }
+  }
+  paint.putImageData(patch,0,top);
+  return surface;
+ };
+}
+let jaw=null,jawDisabled=false;
+function talkingPortrait(t){
+ const [amount,round]=articulation(t);
+ if(jawDisabled||(!amount&&!round))return portrait;
+ try{
+  jaw??=createJaw(portrait);
+  return jaw(amount,round);
+ }catch{
+  jawDisabled=true;
+  return portrait;
+ }
+}
 const portrait=new Image();
 portrait.src='/Atlas-ia/elio-avatar.PNG?v=d6fb0a36';
 portrait.onload=()=>wake();
@@ -20,7 +148,7 @@ const traces=[];let seed=21;function rnd(){seed=(seed*16807)%2147483647;return s
 for(let i=0;i<1100;i++){const x=40+rnd()*240,y=20+rnd()*345,d=rnd()>.5?1:-1;traces.push([x,y,x+d*(5+rnd()*25),y+5+rnd()*20,rnd()])}
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 function draw(t){frame=0;if(document.hidden||host.hidden||!(host.offsetWidth&&host.offsetHeight))return;if(t-last<33){frame=requestAnimationFrame(draw);return}last=t;
-const listening=orb.classList.contains('active'), talking=!!speech;const thinking=/přemýš|thinking|zpracov|processing/i.test(document.getElementById('voice-status').textContent);const color=listening?'#48dfcf':thinking&&!talking?'#a78bfa':'#38baff';
+const listening=orb.classList.contains('active'), talking=!!speech&&!speech.paused;const thinking=/přemýš|thinking|zpracov|processing/i.test(document.getElementById('voice-status').textContent);const color=listening?'#48dfcf':thinking&&!talking?'#a78bfa':'#38baff';
 ctx.clearRect(0,0,320,400);
 if(portrait.complete&&portrait.naturalWidth){
  const w=portrait.naturalWidth,h=portrait.naturalHeight,scale=Math.min(320/w,400/h),dw=w*scale,dh=h*scale;
@@ -30,7 +158,7 @@ if(portrait.complete&&portrait.naturalWidth){
  const nod=motion?(talking?Math.sin(phase*3.1)*.65:listening?Math.sin(phase*1.1)*.35:0):0;
  const breath=motion?1.008+Math.sin(phase*1.25)*.004:1;
  ctx.save();ctx.translate(160+sway,200+nod);ctx.rotate(motion?Math.sin(phase*.58)*.003:0);ctx.scale(breath,breath);
- ctx.drawImage(portrait,-dw/2,-dh/2,dw,dh);ctx.restore();
+ ctx.drawImage(talkingPortrait(t),-dw/2,-dh/2,dw,dh);ctx.restore();
  // Subtle status aura, never paint over the portrait.
  const hue=talking?'56,186,255':listening?'72,223,207':thinking?'167,139,250':'56,186,255';
  const rhythm=!motion?0:talking?Math.sin(phase*4.2)*.04+Math.sin(phase*2.1)*.025:Math.sin(phase*1.6)*.035;
@@ -51,7 +179,7 @@ ctx.strokeStyle=color;ctx.fillStyle=color;ctx.globalAlpha=.9;
 const blink=!reduced.matches&&t%4800>4660;
 for(const x of [105,215]){ctx.fillStyle='#03101e';ctx.beginPath();ctx.ellipse(x,151,28,blink?2:11,0,0,Math.PI*2);ctx.fill();ctx.stroke();if(!blink){ctx.fillStyle='#a5edff';ctx.beginPath();ctx.ellipse(x,151,12,4,0,0,Math.PI*2);ctx.fill()}}
 line([[72,130],[98,119],[132,132]]);line([[188,132],[222,119],[248,130]]);line([[160,142],[145,218],[160,225],[175,218]]);
-let open=2,width=33;if(talking&&!reduced.matches){const i=Math.min(speech.text.length-1,speech.index+Math.max(0,Math.floor((t-speech.at)*speech.rate/85)));const c=speech.text[i]||' ';open=/[aáeéěoóuúů]/i.test(c)?9:/[iíyý]/i.test(c)?5:/[bmp\s]/i.test(c)?1:4;width=/[ouóúů]/i.test(c)?19:33}
+const [amount,round]=articulation(t),open=2+8*amount,width=33-14*round;
 ctx.fillStyle='#020913';ctx.beginPath();ctx.ellipse(160,270,width,open,0,0,Math.PI*2);ctx.fill();ctx.stroke();
 ctx.globalAlpha=reduced.matches ? .8 : .65+.25*Math.sin(t/900);ctx.strokeRect(145,65,30,30);ctx.strokeRect(151,71,18,18);ctx.globalAlpha=1;frame=requestAnimationFrame(draw)}
 function wake(){if(!frame&&!document.hidden&&!host.hidden&&host.getClientRects().length)frame=requestAnimationFrame(draw)}

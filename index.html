@@ -1897,6 +1897,8 @@ function speakText(text,force=false){
             },Math.max(30000,part.length*350/rate));
           }
           utterance.onstart=start;
+          utterance.onpause=()=>{if(current())window.ElioAvatar?.pause?.()};
+          utterance.onresume=()=>{if(current())window.ElioAvatar?.resume?.()};
           utterance.onboundary=event=>{start();if(current())window.ElioAvatar?.boundary(event.charIndex);};
           utterance.onend=()=>{
             if(!current())return;
@@ -3240,7 +3242,7 @@ updateVoiceButtons();
 localizeApp();
 </script>
 
- <script src="/Atlas-ia/js/living-avatar.js?v=e7767d8c"></script>
+ <script src="/Atlas-ia/js/living-avatar.js?v=b635edb2"></script>
  <script src="/Atlas-ia/js/pwa.js"></script>
   
 </body>
