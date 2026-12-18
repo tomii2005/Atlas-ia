@@ -78,6 +78,7 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
    const item=results.shift();
    if(typeof item==='number')return Response.json({},{status:item});
    if(item==='timeout')throw Error('timeout');
+   if(item==='stalled')return {ok:true,text:()=>new Promise((resolve,reject)=>{options.signal.addEventListener('abort',()=>reject(Error('timeout')));setTimeout(()=>resolve('{}'),100)})};
    if(item==='cut')return Response.json({candidates:[{finishReason:'MAX_TOKENS',content:{parts:[{text:'part'}]}}]});
    if(item==='blocked')return Response.json({promptFeedback:{blockReason:'SAFETY'}});
    return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{thought:true,text:'hidden'},{text:item}]}}]});
@@ -85,7 +86,7 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
   throw Error('unexpected URL');
  };
  const Deno={serve:fn=>handle=fn,env:{get:k=>keys[k]??(k==='SUPABASE_URL'?'https://example.test':k==='ELIO_GEMINI_MODEL'?base:'fake')}};
- runtime.runInNewContext({Deno,fetch,URL,URLSearchParams,Request,Headers,Response,AbortController,atob,TextDecoder,setTimeout,clearTimeout,console:{info(){},error(){},warn(){}}});
+ runtime.runInNewContext({Deno,fetch,URL,URLSearchParams,Request,Headers,Response,AbortController,atob,TextDecoder,setTimeout:keys.fastTimer?((fn,ms)=>setTimeout(fn,ms===8000?5:ms)):setTimeout,clearTimeout,console:{info(){},error(){},warn(){}}});
  const response=await handle(new Request('https://example.test',{method:'POST',headers:{Authorization:'Bearer fake'},body:JSON.stringify({message,conversation_id:id,use_memory:false,use_history:false,use_web:false,...extras})}));
  return {data:await response.json(),called,prompts,payloads,saved,metrics,status:response.status};
 }
@@ -378,3 +379,34 @@ const bulk=await exercise('Co o mně víš?',['ok'],{},enabled,false,{recent:dis
 assert.equal(bulk.prompts[0].match(/UNRELATED_/g)?.length,30);
 const budget=await exercise('Čím jezdím?',['ok'],{},enabled,false,{recent:Array.from({length:10},(_,i)=>note('auto '+i+' '+ 'z'.repeat(3500)))});
 assert.equal(budget.prompts[0].match(/"content":"auto /g)?.length,4);
+
+// Fast answers still pass through authenticated conversation storage.
+for(const message of ['Ahoj, E.L.IO.!','Kolik je teď hodin?','Jaké je dnes datum?','What day is it?']){
+ const reads=[];
+ const r=await exercise(message,[],{},{semantic:true,use_memory:true,timezone:'Europe/Prague'},false,{reads});
+ assert.deepEqual(r.called,[],message);
+ assert.deepEqual(reads,[]);
+ assert.deepEqual(r.saved,['user','assistant']);
+ assert.ok(r.data.answer);
+ if(message.startsWith('Kolik'))assert.match(r.data.answer,/\d{1,2}:\d{2}/);
+}
+for(const message of ['Ahoj, otevři poznámky','Kolik je hodin v Tokiu?','Zapamatuj si, že mám psa']){
+ const r=await exercise(message,['{"intent":"chat"}','ok'],{},{semantic:true});
+ assert.equal(r.called.length,2,message);
+}
+const quick=await exercise('Kolik je 74 + 18?',['92'],{},{semantic:true});
+assert.equal(quick.called.length,1);
+assert.equal(quick.data.answer,'92');
+const stalled=await exercise('Ahoj',['stalled','ok'],{},{},false,{fastTimer:true});
+assert.equal(stalled.data.answer,'ok');
+assert.equal(stalled.data.routing.fallback,true);
+assert.deepEqual(stalled.saved,['user','assistant']);
+console.log('Fast path, action isolation and stalled body fallback passed');
+const observed={[base]:{n:9,ok:1,ms:4100},'gemini-3.1-flash-lite':{n:8,ok:1,ms:1100}};
+const faster=await exercise('Hello',['ok'],observed);
+assert.deepEqual(faster.called,['gemini-3.1-flash-lite']);
+assert.equal(faster.data.routing.adapted,true);
+assert.ok(faster.data.usage.answer_ms>=0);
+assert.ok(faster.data.usage.intent_ms>=0);
+observed['gemini-3.1-flash-lite'].n=1;
+assert.deepEqual((await exercise('Hello',['ok'],observed)).called,[base]);
