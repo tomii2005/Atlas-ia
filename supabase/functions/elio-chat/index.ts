@@ -2084,32 +2084,38 @@ Pokud výsledky nestačí, otevřeně to přiznej.
       user_id: `eq.${userId}`,
     });
 
-    const updateResponse = await fetchWithTimeout(
-      `${supabaseUrl}/rest/v1/conversations?${updateParams}`,
-      {
-        method: "PATCH",
-        headers: {
-          ...restHeaders,
-          Prefer: "return=minimal",
-        },
-        body: JSON.stringify(updateData),
-      },
-      12000,
-    );
-
-    if (!updateResponse.ok) {
-      console.error(
-        "Chyba aktualizace rozhovoru:",
-        updateResponse.status,
-      );
+    // The messages are already durable. A slow timestamp update must not hold
+    // audio playback or turn a saved answer into a retriable send error.
+    const naming=typeof updateData.title==='string';
+    if(naming){updateParams.set('title','eq.Nový rozhovor');updateParams.set('select','title');}
+    else updateParams.set('or','(updated_at.is.null,updated_at.lt.'+updatedAt+')');
+    const refresh=async()=>{
+      try{
+        const result=await fetchWithTimeout(
+          `${supabaseUrl}/rest/v1/conversations?${updateParams}`,
+          {method:'PATCH',headers:{...restHeaders,Prefer:naming?'return=representation':'return=minimal'},
+           body:JSON.stringify(updateData)},12000);
+        if(!result.ok)return null;
+        if(!naming)return conversation.title;
+        const rows=await safeJson(result);
+        return rows?.[0]?.title??null;
+      }catch{return null}
+    };
+    const runtime=(globalThis as any).EdgeRuntime;
+    let conversationTitle=conversation.title;
+    if(!naming&&typeof runtime?.waitUntil==='function'){
+      const job=refresh();
+      try{runtime.waitUntil(job)}catch{await job}
+    }else{
+      conversationTitle=await refresh();
     }
-
     // --------------------------------------------------
     // 25. ODPOVĚĎ FRONTENDU
     // --------------------------------------------------
 
     return respond({
       answer: answerWithSources,
+      conversation_title:conversationTitle,
       routing,
       usage:{...usage,latency_ms:Date.now()-requestStarted,intent_ms:intentMs,answer_ms:answerMs,direct},
       memory_proposal: proposedMemory,
