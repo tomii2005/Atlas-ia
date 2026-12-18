@@ -330,3 +330,63 @@ for(const retry of ['chat','voice','stop']){
  }
  assert.ok(field('voice-replay').hidden);
 }
+
+// Resolve the actual versioned avatar URLs so an asset rename cannot silently
+// disable offline recovery. Use an isolated cache with synthetic responses.
+{
+ const script=html.match(/src="([^"]+\/living-avatar\.js\?[^"]+)"/)[1];
+ const portrait=readFileSync('js/living-avatar.js','utf8').match(/portrait\.src='([^']+)'/)[1];
+ const assets=[script,portrait];
+ const origin='https://example.org';
+ const stored=new Map(),handlers={};
+ let online=true,activated=false,broken=true,override=null;
+ const cache={
+  addAll:async paths=>{assert.ok(paths.includes('/Atlas-ia/index.html'));assert.ok(!paths.some(p=>assets.includes(p)))},
+  put:async(req,res)=>stored.set(typeof req==='string'?req:new URL(req.url).pathname+new URL(req.url).search,res),
+  match:async req=>stored.get(new URL(req.url).pathname+new URL(req.url).search)?.clone()
+ };
+ runInNewContext(readFileSync('service-worker.js','utf8'),{
+  self:{location:{origin},addEventListener:(k,f)=>handlers[k]=f,skipWaiting(){activated=true}},
+  URL,Response,AbortController,setTimeout,clearTimeout,caches:{open:async()=>cache},
+  fetch:async req=>{
+   if(!online)throw Error('offline');
+   const url=new URL(req.url||req,origin);
+   const path=url.pathname+url.search;
+   assert.ok(assets.includes(path));
+   if(override)return override;
+   if(broken&&path===portrait)return new Response('unavailable',{status:503});
+   return new Response(path,{headers:{'Content-Type':path===portrait?'image/png':'application/javascript'}});
+  }
+ });
+ async function install(){
+  const pending=[];handlers.install({waitUntil:p=>pending.push(p)});await Promise.all(pending);
+ }
+ function asset(path){
+  let answer;
+  handlers.fetch({request:{method:'GET',mode:'no-cors',url:origin+path},respondWith:p=>answer=p});
+  return answer;
+ }
+ await install();
+ assert.ok(activated);
+ assert.ok(!stored.has(portrait));
+ assert.ok(stored.has(script),'Avatar script missing after optional image failed');
+ broken=false;
+ assert.equal(await (await asset(portrait)).text(),portrait);
+ online=false;
+ for(const path of assets){
+  assert.equal(await (await asset(path)).text(),path);
+  assert.equal(asset(path+'&code=dummy'),undefined);
+ }
+ online=true;broken=true;
+ assert.equal(await (await asset(portrait)).text(),portrait);
+ broken=false;
+ for(const headers of [{'Content-Type':'text/html'},{'Content-Type':'image/png','Cache-Control':'no-store'}]){
+  override=new Response('unexpected',{headers});
+  await asset(portrait);
+  assert.equal(await stored.get(portrait).clone().text(),portrait);
+ }
+ override=null;
+ stored.clear();
+ await install();assert.equal(stored.size,2);
+ console.log('Offline avatar, partial install and recovery passed');
+}
