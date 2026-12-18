@@ -126,7 +126,7 @@ function playback(){
   setTimeout(fn,delay){queue.set(++id,{fn,delay});return id},clearTimeout(key){queue.delete(key)}};
  runInNewContext(parts('let voiceLoop=','function updateVoiceButtons('),ctx);
  const advance=delay=>{
-  const [key,job]=queue.entries().next().value;
+  const [key,job]=[...queue].find(([,task])=>task.delay===delay)??[];assert.ok(job);
   assert.equal(job.delay,delay);queue.delete(key);job.fn();
  };
  ctx.speakText('Ahoj');
@@ -443,4 +443,49 @@ for(const retry of ['chat','voice','stop']){
  motion.matches=false;ctx.stopVoiceLoop();next.onboundary({charIndex:1});
  assert.equal(tick(),portrait);
  console.log('Portrait speech, mouth shapes, pause, stop and reduced motion passed');
+}
+
+// A missing end event must not stall the next sentence or duplicate it.
+{
+ const {ctx,items,synth,advance,queue}=playback();
+ const first='První věta je připravená. ';
+ const rest='Ještě jedna věta. '+'Další slova '.repeat(22);
+ ctx.speakText(first+rest);
+ assert.equal(items[1].text,first);
+ synth.speaking=true;items[1].onstart();
+ advance(400);synth.speaking=false;
+ synth.paused=true;advance(400);advance(400);
+ assert.equal(items.length,2);
+ synth.paused=false;advance(400);synth.pending=true;advance(400);
+ assert.equal(items.length,2);
+ synth.pending=false;advance(400);advance(400);
+ assert.equal(items.length,3);
+ items[1].onend();assert.equal(items.length,3);
+ items[2].onstart();ctx.stopVoiceLoop();items[2].onend();
+ assert.equal(items.length,3);assert.equal(queue.size,0);
+}
+{
+ const {ctx,items}=playback();
+ ctx.speakText('Tento termín je 15. 12. 2026. Potom následuje schůzka. '+'Text '.repeat(60));
+ assert.equal(items[1].text,'Tento termín je 15. 12. 2026. ');
+ ctx.stopVoiceLoop();
+}
+{
+ const title=requestEnv.$('conversation-title');
+ title.textContent='Original';
+ let finish,reads=0;
+ requestEnv.currentUserId='owner';requestEnv.currentConversationId='thread';
+ requestEnv.db.from=()=>({select(){return this},eq(){return this},maybeSingle(){
+  reads++;return new Promise(done=>finish=done);
+ }});
+ requestEnv.db.functions.invoke=async()=>({data:{answer:'ok',conversation_title:'Current'}});
+ await requestEnv.sendChatMessage('First',true);
+ assert.equal(reads,0);assert.equal(title.textContent,'Current');
+ requestEnv.db.functions.invoke=async()=>({data:{answer:'ok'}});
+ const sent=requestEnv.sendChatMessage('Second',true);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(reads,1);assert.equal(requestEnv.isSending,false);
+ requestEnv.currentConversationId='another';
+ finish({data:{title:'Late'}});await sent;
+ assert.equal(title.textContent,'Current');
 }

@@ -54,6 +54,7 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
    if(keys.archiveOffline)throw Error('archive offline');
    return Response.json(keys.older||[]);
   }
+  if(url.includes('/conversations?')&&options.method==='PATCH')await keys.metadata?.();
   if(url.includes('/conversations?'))return Response.json([{id,title:'Test'}]);
   if(url.includes('/messages?')){keys.gate?.release();return Response.json(history)}
   if(url.endsWith('/messages')){
@@ -86,7 +87,7 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
   throw Error('unexpected URL');
  };
  const Deno={serve:fn=>handle=fn,env:{get:k=>keys[k]??(k==='SUPABASE_URL'?'https://example.test':k==='ELIO_GEMINI_MODEL'?base:'fake')}};
- runtime.runInNewContext({Deno,fetch,URL,URLSearchParams,Request,Headers,Response,AbortController,atob,TextDecoder,setTimeout:keys.fastTimer?((fn,ms)=>setTimeout(fn,ms===8000?5:ms)):setTimeout,clearTimeout,console:{info(){},error(){},warn(){}}});
+ runtime.runInNewContext({EdgeRuntime:{waitUntil:keys.waitUntil||(()=>{})},Deno,fetch,URL,URLSearchParams,Request,Headers,Response,AbortController,atob,TextDecoder,setTimeout:keys.fastTimer?((fn,ms)=>setTimeout(fn,ms===8000?5:ms)):setTimeout,clearTimeout,console:{info(){},error(){},warn(){}}});
  const response=await handle(new Request('https://example.test',{method:'POST',headers:{Authorization:'Bearer fake'},body:JSON.stringify({message,conversation_id:id,use_memory:false,use_history:false,use_web:false,...extras})}));
  return {data:await response.json(),called,prompts,payloads,saved,metrics,status:response.status};
 }
@@ -410,3 +411,25 @@ assert.ok(faster.data.usage.answer_ms>=0);
 assert.ok(faster.data.usage.intent_ms>=0);
 observed['gemini-3.1-flash-lite'].n=1;
 assert.deepEqual((await exercise('Hello',['ok'],observed)).called,[base]);
+
+// Once both messages are durable, optional conversation metadata cannot lose the answer.
+{
+ const jobs=[];
+ let release;
+ const held=new Promise(resolve=>{release=resolve});
+ let released=false;
+ const fallback=setTimeout(()=>{released=true;release()},500);
+ const r=await exercise('Hello',['ready'],{},{},false,{
+  metadata:()=>held,waitUntil:p=>jobs.push(p)
+ });
+ clearTimeout(fallback);release();await Promise.all(jobs);
+ assert.equal(released,false);
+ assert.equal(r.data.answer,'ready');
+ assert.deepEqual(r.saved,['user','assistant']);
+ assert.equal(r.data.conversation_title,'Test');
+}
+{
+ const r=await exercise('Zpráva',['hotovo'],{},{},false,{metadata(){throw Error('offline')}});
+ assert.equal(r.data.answer,'hotovo');
+ assert.deepEqual(r.saved,['user','assistant']);
+}

@@ -1800,11 +1800,11 @@ function speakText(text,force=false){
   if(!cleaned)return;
   clearPlayback();
   const epoch=++voiceEpoch,owner=currentUserId,thread=currentConversationId;
-  let offset=0,active=null,timer=null;
+  let offset=0,active=null,timer=null,pollTimer=null;
   const valid=()=>epoch===voiceEpoch&&owner===currentUserId&&thread===currentConversationId&&!document.hidden;
   function dispose(){
     window.ElioAvatar?.stop();
-    clearTimeout(timer);active=null;
+    clearTimeout(timer);clearTimeout(pollTimer);active=null;
     if(speakText.dispose===dispose)speakText.dispose=null;
   }
   speakText.dispose=dispose;
@@ -1857,7 +1857,9 @@ function speakText(text,force=false){
         const sentence=part.match(/^[\s\S]*[.!?…]\s+/);
         const word=part.match(/^[\s\S]*\s+/);
         const clause=part.match(/^[\s\S]{115,}(?:[,;:]|\s[–—])\s+/);
-        const cut=sentence?.[0].length||clause?.[0].length||word?.[0].length;
+        // A short opening sentence can start speaking before longer chunks.
+        const first=offset===0?part.match(/^[\s\S]{12,}?[.!?…]\s+(?=[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ])/):null;
+        const cut=first?.[0].length||sentence?.[0].length||clause?.[0].length||word?.[0].length;
         if(cut)part=part.slice(0,cut);
         if(/[\uD800-\uDBFF]$/.test(part))part=part.slice(0,-1);
       }
@@ -1881,7 +1883,7 @@ function speakText(text,force=false){
           function retry(){
             if(!current())return;
             if(started||retried){failed();return}
-            clearTimeout(timer);active=null;
+            clearTimeout(timer);clearTimeout(pollTimer);active=null;
             try{synth.cancel()}catch{failed();return}
             // Let the browser finish cancelling before submitting the same chunk.
             timer=setTimeout(()=>play(true),180);
@@ -1892,9 +1894,21 @@ function speakText(text,force=false){
             window.ElioAvatar?.start(part,rate);
             timer=setTimeout(()=>{
               if(!current())return;
-              if(!synth.speaking&&!synth.pending)utterance.onend();
+              if(!synth.speaking&&!synth.pending&&!synth.paused)utterance.onend();
               else failed();
             },Math.max(30000,part.length*350/rate));
+            // Some engines omit "end". Require observable speech followed by
+            // two idle polls. Never infer completion while paused or pending.
+            let heard=!!synth.speaking,idle=0;
+            function poll(){
+              if(!current())return;
+              if(synth.speaking)heard=true;
+              if(!heard||synth.speaking||synth.pending||synth.paused)idle=0;
+              else if(++idle>=2){utterance.onend();return}
+              pollTimer=setTimeout(poll,400);
+            }
+            pollTimer=setTimeout(poll,400);
+
           }
           utterance.onstart=start;
           utterance.onpause=()=>{if(current())window.ElioAvatar?.pause?.()};
@@ -1902,7 +1916,7 @@ function speakText(text,force=false){
           utterance.onboundary=event=>{start();if(current())window.ElioAvatar?.boundary(event.charIndex);};
           utterance.onend=()=>{
             if(!current())return;
-            window.ElioAvatar?.stop();clearTimeout(timer);active=null;next();
+            window.ElioAvatar?.stop();clearTimeout(timer);clearTimeout(pollTimer);active=null;next();
           };
           utterance.onerror=event=>{
             if(!current())return;
@@ -2435,15 +2449,24 @@ async function sendChatMessage(message,voice=false){
 
     if(replyEpoch===voiceEpoch&&!document.hidden&&currentUserId===usageOwner&&currentConversationId===conversationId)speakText(data.answer);
 
-    // A title refresh is optional once the answer has arrived.
-    try{
-      const {data:conversation}=await db.from('conversations').select('title')
-        .eq('id',conversationId).eq('user_id',usageOwner).maybeSingle();
+    // Current servers include the title. Older responses can refresh it
+    // asynchronously without keeping hands-free mode or the composer locked.
+    const title=$('conversation-title');
+    const before=title.textContent;
+    const applyTitle=value=>{
       if(currentUserId===usageOwner&&currentConversationId===conversationId&&
-         generation===conversationGeneration&&conversation?.title){
-        $('conversation-title').textContent=conversation.title;
+         generation===conversationGeneration&&title.textContent===before&&typeof value==='string'&&value){
+        title.textContent=value;
       }
-    }catch{ /* Keep the displayed answer and the current title. */ }
+    };
+    if(data.conversation_title)applyTitle(data.conversation_title);
+    else void (async()=>{
+      try{
+        const {data:conversation}=await db.from('conversations').select('title')
+          .eq('id',conversationId).eq('user_id',usageOwner).maybeSingle();
+        applyTitle(conversation?.title);
+      }catch{ /* Keep the displayed answer and title. */ }
+    })();
   }catch(error){
     if(currentUserId!==usageOwner||thread!==currentConversationId||generation!==conversationGeneration)return;
     const en=lang.value==='en';
