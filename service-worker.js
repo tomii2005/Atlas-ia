@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "elio-v32";
+const CACHE_NAME = "elio-v33";
 
 const FILES_TO_CACHE = [
   "/Atlas-ia/",
@@ -18,10 +18,38 @@ const FILES_TO_CACHE = [
   "/Atlas-ia/icons/icon-512.png"
 ];
 
+// These two public assets may fail independently of the app shell.
+const AVATAR_ASSETS = new Map([
+  ["/Atlas-ia/js/living-avatar.js?v=e7767d8c", /^(?:application|text)\/javascript(?:;|$)/i],
+  ["/Atlas-ia/elio-avatar.PNG?v=d6fb0a36", /^image\/png(?:;|$)/i]
+]);
+
+function usableAvatar(path, response) {
+  return response.status === 200 && !response.redirected &&
+    AVATAR_ASSETS.get(path).test(response.headers.get("content-type") || "") &&
+    !/\b(?:private|no-store)\b/i.test(response.headers.get("cache-control") || "");
+}
+
+async function prepareAvatar(cache, path) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
+  try {
+    const response = await fetch(path, {
+      signal: controller.signal, credentials: "omit", redirect: "error", cache: "no-cache"
+    });
+    if (usableAvatar(path, response)) await cache.put(path, response);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(FILES_TO_CACHE))
+      .then(async cache => {
+        await cache.addAll(FILES_TO_CACHE);
+        await Promise.allSettled(Array.from(AVATAR_ASSETS.keys(), path => prepareAvatar(cache, path)));
+      })
       .then(() => self.skipWaiting())
   );
 });
@@ -50,7 +78,9 @@ self.addEventListener("fetch", (event) => {
   if (!url.pathname.startsWith("/Atlas-ia/")) return;
 
   // Never persist sign-in redirects, recovery codes or arbitrary query strings.
-  const allowed = FILES_TO_CACHE.includes(url.pathname + url.search);
+  const path = url.pathname + url.search;
+  const avatar = AVATAR_ASSETS.has(path);
+  const allowed = avatar || FILES_TO_CACHE.includes(path);
   if (!allowed && request.mode !== "navigate") return;
 
   event.respondWith(
@@ -69,7 +99,7 @@ self.addEventListener("fetch", (event) => {
       try {
         const response = await fetch(request, {cache: "no-cache"});
         if (allowed && !response.redirected) {
-          if (response.status === 200 && cache) {
+          if (response.status === 200 && cache && (!avatar || usableAvatar(path, response))) {
             try { await cache.put(request, response.clone()); } catch {}
           } else if ([502, 503, 504].includes(response.status)) {
             return (await fallback()) || response;
