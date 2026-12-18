@@ -390,3 +390,49 @@ for(const retry of ['chat','voice','stop']){
  await install();assert.equal(stored.size,2);
  console.log('Offline avatar, partial install and recovery passed');
 }
+
+// Exercise portrait playback with the real speech callbacks and synthetic pixels.
+{
+ const {ctx,items,field}=playback();
+ let now=100,frame,painted,patch,portrait;
+ const motion={matches:false};
+ const paint={
+  drawImage(){},
+  getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
+  createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
+  putImageData(data){patch=data.data}
+ };
+ const screen={save(){},restore(){},translate(){},rotate(){},scale(){},clearRect(){},
+  drawImage(image){painted=image}};
+ let canvases=0;
+ function element(){
+  return {style:{},append(){},before(){},getClientRects:()=>[1],offsetWidth:300,offsetHeight:400,
+   addEventListener(){},classList:{contains:()=>false},getContext:()=>canvases++?paint:screen};
+ }
+ const nodes={};
+ const env={window:ctx.window,document:{hidden:false,createElement:element,addEventListener(){},
+  getElementById:id=>id==='living-avatar'?null:(nodes[id]??=element())},
+  Image:class{constructor(){portrait=this;this.complete=true;this.naturalWidth=1086;this.naturalHeight=1448}},
+  Path2D:class{},MutationObserver:class{observe(){}},matchMedia:()=>motion,
+  performance:{now:()=>now},requestAnimationFrame:fn=>{frame=fn;return 1}};
+ runInNewContext(readFileSync('js/living-avatar.js','utf8'),env);
+ const tick=()=>{now+=36;frame(now);return painted};
+ assert.equal(tick(),portrait);
+ items[0].onstart();
+ assert.notEqual(tick(),portrait);
+ assert.ok(patch.some(v=>v>0));
+ items[0].onpause();assert.equal(tick(),portrait);
+ items[0].onresume();assert.notEqual(tick(),portrait);
+ items[0].onend();assert.equal(tick(),portrait);
+ ctx.speakText('Má ústa.');
+ const next=items.at(-1);
+ next.onstart();assert.equal(tick(),portrait);
+ next.onboundary({charIndex:1});assert.notEqual(tick(),portrait);
+ const wide=patch.filter(v=>v===255).length;
+ next.onboundary({charIndex:3});tick();
+ assert.ok(patch.filter(v=>v===255).length<wide);
+ motion.matches=true;assert.equal(tick(),portrait);
+ motion.matches=false;ctx.stopVoiceLoop();next.onboundary({charIndex:1});
+ assert.equal(tick(),portrait);
+ console.log('Portrait speech, mouth shapes, pause, stop and reduced motion passed');
+}
