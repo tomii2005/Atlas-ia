@@ -91,7 +91,7 @@ export async function confirmDelayed(sha,subject,io){
 // A scheduled check may ask Pages to rebuild the same branch. It never writes
 // source or rolls back. Only a later clean probe can certify the result.
 export const monitoredFiles=Object.freeze(['js/gmail.mjs','js/mail.mjs','index.html','css/style.css','css/owner.css',
- 'js/metrics.mjs','js/studio-tools.mjs','js/experience.json','js/pwa.js',
+ 'js/metrics.mjs','js/studio-tools.mjs','js/experience.json','js/pwa.js','js/living-avatar.js',
  'manifest.json','service-worker.js']);
 
 export async function auditDelivery(sha,io,scheduled=false){
