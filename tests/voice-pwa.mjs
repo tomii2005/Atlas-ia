@@ -489,3 +489,35 @@ for(const retry of ['chat','voice','stop']){
  finish({data:{title:'Late'}});await sent;
  assert.equal(title.textContent,'Current');
 }
+
+// A system pause must not consume the speech watchdog or advance the next chunk.
+for(const notified of [true,false,"missing-resume"]){
+ const {ctx,synth,items,queue,advance,field}=playback();
+ synth.speaking=true;
+ items[0].onstart();
+ synth.paused=true;
+ if(notified)items[0].onpause();
+ advance(30000);
+ assert.equal(field('voice-replay').hidden,true,'Pause reported as playback failure');
+ assert.equal(items.length,1);
+ synth.paused=false;
+ if(notified===true)items[0].onresume();
+ advance(400);
+ synth.speaking=false;
+ advance(400);advance(400);
+ assert.equal(queue.size,0);
+ assert.equal(items.length,1);
+}
+{
+ const {ctx,items,synth,queue}=playback();
+ synth.speaking=true;items[0].onstart();items[0].onpause();
+ ctx.stopVoiceLoop();items[0].onresume();
+ assert.equal(queue.size,0);
+}
+{
+ const {items,synth,advance,field}=playback();
+ synth.speaking=true;items[0].onstart();
+ advance(30000);
+ assert.equal(field('voice-replay').hidden,false,'A real stall must still offer retry');
+}
+console.log('Long pause, missing resume, cancellation and stalled playback passed');
