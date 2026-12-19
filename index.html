@@ -546,6 +546,41 @@
   for(const id of ['login','app','account-layer'])watch.observe(document.getElementById(id),{attributes:true,attributeFilter:['class']});
 })();
 </script>
+<script id="reply-timing">
+(()=>{
+  const rows=[];
+  const now=()=>performance.now();
+  window.ElioTiming={
+    now,
+    clear(){rows.length=0},
+    results(){return rows.map(row=>({...row}))},
+    begin(voice,end,final){
+      const zero=now();
+      const row={voice,status:'pending'};
+      if(voice&&Number.isFinite(end)&&Number.isFinite(final)&&end<=final)
+        row.transcriptionMs=Math.round(final-end);
+      rows.push(row);
+      if(rows.length>100)rows.shift();
+      let sent,queued;
+      return {
+        send(){sent=now()},
+        received(){row.requestMs=Math.round(now()-sent)},
+        finish(status){
+          row.status=status;
+          row.elapsedMs=Math.round(now()-zero);
+        },
+        queue(){queued=now()},
+        start(){
+          if(row.synthesisMs!==undefined||queued===undefined)return;
+          const time=now();
+          row.synthesisMs=Math.round(time-queued);
+          row.toSpeechMs=Math.round(time-zero);
+        }
+      };
+    }
+  };
+})();
+</script>
 <script type="module">
 
 import { createClient } from
@@ -1792,12 +1827,13 @@ function resumeVoice(delay=voiceRules.resumeMs){
     startListening();
   },delay);
 }
-function speakText(text,force=false){
+function speakText(text,force=false,timing){
   const synth=window.speechSynthesis;
   if((!voiceEnabled&&!force)||!synth||document.hidden)return;
   const en=lang.value==='en',locale=en?'en-GB':'cs-CZ';
   const cleaned=spokenAnswer(text,en);
   if(!cleaned)return;
+  timing?.queue();
   clearPlayback();
   const epoch=++voiceEpoch,owner=currentUserId,thread=currentConversationId;
   let offset=0,active=null,timer=null,pollTimer=null;
@@ -1911,6 +1947,7 @@ function speakText(text,force=false){
           function start(){
             if(!current()||started)return;
             started=true;clearTimeout(timer);
+            timing?.start();
             window.ElioAvatar?.start(part,rate);
             armWatchdog();
             // Some engines omit "end". Require observable speech followed by
@@ -2252,11 +2289,11 @@ function personalRequest(text){
   catch{return ''}
 }
 let recentIntent=null;
-function naturalInput(raw,voice=false){
+function naturalInput(raw,voice=false,endAt,finalAt){
   if(!currentUserId||editBusy||isSending||document.hidden)return;
   // Keep the normal request path for file questions and preserve typed drafts on voice input.
   const local=(voice||!$('chat-attachment').files.length)?(localRequest(raw)||personalRequest(raw)):'';
-  if(!local)return sendChatMessage(raw,voice);
+  if(!local)return sendChatMessage(raw,voice,endAt,finalAt);
   if(!local.startsWith('open')&&navigator.onLine===false){updateConnection();return}
   if(!voice&&$('chat-input').value.trim()===raw.trim()){
     $('chat-input').value='';updateChatCount();
@@ -2383,7 +2420,7 @@ async function sendComposer(command,voiceReport=false){
   }
 }
 
-async function sendChatMessage(message,voice=false){
+async function sendChatMessage(message,voice=false,endAt,finalAt){
   if(editBusy)return;
   message = message.trim();
 
@@ -2397,6 +2434,7 @@ async function sendChatMessage(message,voice=false){
   }
 
 
+  const timing=globalThis.ElioTiming?.begin(voice,endAt,finalAt);
   const replyEpoch=voiceEpoch;
   const generation=conversationGeneration;
   const input=$('chat-input'),clearDraft=$('chat-clear-draft');
@@ -2429,6 +2467,7 @@ async function sendChatMessage(message,voice=false){
     const conversationId = currentConversationId;
     let attachment=null;
     if(file){if(file.size>2097152||!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw new Error('Unsupported file or max 2 MB exceeded');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});if(currentUserId!==usageOwner||currentConversationId!==conversationId)throw new Error('Session changed');attachment={mime_type:file.type,data};}
+    timing?.send();
     const {data,error} = await db.functions.invoke('elio-chat',{
       body:{
         message,semantic:true,previous_request:prior?.message,previous_intent:prior?.action,
@@ -2446,6 +2485,8 @@ async function sendChatMessage(message,voice=false){
       }
     });
 
+    timing?.received();
+    timing?.finish('discarded');
     thinking.remove();
     if(error) throw error;
     if(data?.error) throw new Error(data.error);
@@ -2453,6 +2494,7 @@ async function sendChatMessage(message,voice=false){
     routed=data?.intent||(data?.fallback?intent(message):'');
     recentIntent={message:message.slice(0,480),owner:usageOwner,thread,time:Date.now(),action:routed||'chat'};
     if(routed||data?.fallback){
+      timing?.finish('route');
       $('chat-status').textContent='';
       if(!routed)addChatMessage('assistant','Rozpoznání požadavku je dočasně nedostupné. Zkus to znovu.');
       return;
@@ -2462,11 +2504,11 @@ async function sendChatMessage(message,voice=false){
     if(currentUserId===usageOwner){recordUsage(data.usage||{},usageOwner);if(file&&$('chat-attachment').files[0]===file){$('chat-attachment').value='';updateAttachmentInfo()}}
 
     if(currentUserId!==usageOwner||currentConversationId!==conversationId)return;
-    if(currentConversationId===conversationId){addChatMessage('assistant',data.answer,null,data.routing);dispatchActionProposals(data);}
+    if(currentConversationId===conversationId){addChatMessage('assistant',data.answer,null,data.routing);timing?.finish('text');dispatchActionProposals(data);}
 
     $('chat-status').textContent = '';
 
-    if(replyEpoch===voiceEpoch&&!document.hidden&&currentUserId===usageOwner&&currentConversationId===conversationId)speakText(data.answer);
+    if(replyEpoch===voiceEpoch&&!document.hidden&&currentUserId===usageOwner&&currentConversationId===conversationId)speakText(data.answer,false,timing);
 
     // Current servers include the title. Older responses can refresh it
     // asynchronously without keeping hands-free mode or the composer locked.
@@ -2489,6 +2531,7 @@ async function sendChatMessage(message,voice=false){
   }catch(error){
     if(currentUserId!==usageOwner||thread!==currentConversationId||generation!==conversationGeneration)return;
     const en=lang.value==='en';
+    timing?.finish('error');
     const restore=recoverable&&!input.value&&$('chat-attachment').files[0]===file;
     if(restore){input.value=draft;updateChatCount()}
     $('chat-status').textContent=(en?'Error: ':'Chyba: ')+(error?.message||(en?'Request failed.':'Požadavek selhal.'))+
@@ -2562,6 +2605,8 @@ function startListening(){
       $('voice-orb').classList.add('active');
       status(en?'Listening…':'Poslouchám…');
     };
+    let speechEnd;
+    mic.onspeechend=()=>{if(active()&&!sent)speechEnd=globalThis.ElioTiming?.now()};
     mic.onresult=event=>{
       if(!active()||sent||voiceSpeaking||isSending||editBusy)return;
       const result=event.results?.[event.resultIndex??0];
@@ -2577,7 +2622,7 @@ function startListening(){
         return;
       }
       $('voice-status').textContent=(en?'Recognized: ':'Rozpoznáno: ')+transcript;
-      naturalInput(transcript,true);
+      naturalInput(transcript,true,speechEnd,globalThis.ElioTiming?.now());
     };
     mic.onerror=event=>{
       if(!active()||sent)return;
@@ -2716,6 +2761,7 @@ function showLoggedOut(){
   activeRevision=0;editPreview=null;paintRelease({});
   for(const id of ['password','registerPassword','registerPasswordConfirm'])$(id).value='';
   stopVoiceLoop();voiceSpeaking=false;window.speechSynthesis?.cancel();$('voice-handsfree').checked=false;
+  globalThis.ElioTiming?.clear();
   currentUserId = null;renderPhrases(true);$('automation-list').replaceChildren();$('automation-panel').open=false;
   voiceEpoch++;voiceRate=1;voiceEnabled=true;updateVoiceButtons();$('voice-choice').value='';$('voice-volume').value='1';$('voice-pitch').value='1';$('voice-rate').value='1';
   if($('prompt-preview').open)$('prompt-preview').close();
