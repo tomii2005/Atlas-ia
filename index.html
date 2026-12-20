@@ -569,6 +569,7 @@
           row.status=status;
           row.elapsedMs=Math.round(now()-zero);
         },
+        failure(reason){row.speechError=reason},
         queue(){queued=now()},
         start(){
           if(row.synthesisMs!==undefined||queued===undefined)return;
@@ -1798,6 +1799,20 @@ function resetMic(){
   $('voice-orb').classList.remove('active');
   if(old)try{old.abort()}catch{}
 }
+let speechStarted=false;
+function prepareVoiceOutput(locale){
+  // Keep the first synthesis request inside the tap, before recognition and network awaits.
+  // Never send the silent utterance through answer playback or avatar callbacks.
+  try{
+    const synth=window.speechSynthesis;
+    if(!synth||speechStarted||!voiceEnabled||synth.speaking||synth.pending||synth.paused)return;
+    const silent=new SpeechSynthesisUtterance(' ');
+    silent.lang=locale;
+    silent.volume=0;
+    synth.speak(silent);
+    synth.cancel();
+  }catch{ /* Recognition and manual replay must still work. */ }
+}
 function clearPlayback(){
   if(typeof speakText==='function'){
     speakText.dispose?.();
@@ -1824,7 +1839,7 @@ function resumeVoice(delay=voiceRules.resumeMs){
     }
     if(isListening)return;
     if(isSending||voiceSpeaking){resumeVoice();return}
-    startListening();
+    startListening(false);
   },delay);
 }
 function speakText(text,force=false,timing){
@@ -1844,8 +1859,10 @@ function speakText(text,force=false,timing){
     if(speakText.dispose===dispose)speakText.dispose=null;
   }
   speakText.dispose=dispose;
-  function failed(){
+  function failed(reason='unknown'){
     if(epoch!==voiceEpoch)return;
+    speechStarted=false;
+    timing?.failure?.(reason);
     const visible=valid();
     dispose();
     stopVoiceLoop();
@@ -1947,6 +1964,7 @@ function speakText(text,force=false,timing){
           function start(){
             if(!current()||started)return;
             started=true;clearTimeout(timer);
+            speechStarted=true;
             timing?.start();
             window.ElioAvatar?.start(part,rate);
             armWatchdog();
@@ -1977,7 +1995,7 @@ function speakText(text,force=false,timing){
           utterance.onerror=event=>{
             if(!current())return;
             if(['voice-unavailable','language-unavailable','synthesis-failed','audio-busy','network','synthesis-unavailable'].includes(event?.error))retry();
-            else failed();
+            else failed(event?.error==='not-allowed'?'not-allowed':'synthesis');
           };
           timer=setTimeout(()=>{
             if(!current()||started)return;
@@ -2572,7 +2590,7 @@ $('chat-input').addEventListener('keydown',event=>{
 const SpeechRecognition =
   window.SpeechRecognition || window.webkitSpeechRecognition;
 
-function startListening(){
+function startListening(manual=true){
   if(!currentUserId || document.hidden || isSending)return;
   const en=lang.value==='en';
   const status=msg=>{$('chat-status').textContent=msg;$('voice-status').textContent=msg};
@@ -2649,7 +2667,13 @@ function startListening(){
       if(voiceLoop&&!sent&&quietCount++>=voiceRules.silenceRetries){stopVoiceLoop();status(en?"No speech detected.":"Neslyšel jsem žádnou řeč.");return}
       if(voiceLoop)resumeVoice();
     };
+    if(manual)prepareVoiceOutput(mic.lang);
     mic.start();
+    // A replay from the previous turn must not interrupt this microphone.
+    if(manual&&recognition===mic&&typeof speakText==='function'&&speakText.clearFailure){
+      voiceEpoch++;
+      clearPlayback();
+    }
   }catch{
     stopVoiceLoop();status(en?'Microphone unavailable.':'Mikrofon se nepodařilo spustit.');
   }

@@ -521,3 +521,59 @@ for(const notified of [true,false,"missing-resume"]){
  assert.equal(field('voice-replay').hidden,false,'A real stall must still offer retry');
 }
 console.log('Long pause, missing resume, cancellation and stalled playback passed');
+
+{
+ const calls=[];
+ let unlocked=false,gesture=true;
+ const ui={};
+ const field=id=>ui[id]??={style:{},value:'1',classList:{add(){},remove(){}},addEventListener(k,f){this[k]=f}};
+ const synth={getVoices:()=>[],speak(item){
+   if(gesture){assert.equal(item.volume,0);assert.equal(item.text.trim(),'');unlocked=true;calls.push('silent')}
+   else if(!unlocked)item.onerror({error:'not-allowed'});
+   else {calls.push(item.text);item.onstart();item.onend()}
+ },cancel(){calls.push('cancel')}};
+ class Recognition{start(){calls.push('mic')}abort(){}}
+ const ctx={window:{speechSynthesis:synth,webkitSpeechRecognition:Recognition},
+ SpeechSynthesisUtterance:class{constructor(text){this.text=text}},
+ document:{hidden:false,addEventListener(){}},navigator:{onLine:true},voiceEnabled:true,voiceRate:1,
+ lang:{value:'cs'},currentUserId:'user',currentConversationId:'thread',recognition:null,isListening:false,
+ isSending:false,editBusy:false,$:field,setTimeout(){},clearTimeout(){}};
+ runInNewContext(parts('let voiceLoop=','function updateVoiceButtons(')+parts('const SpeechRecognition =','// ODESLÁNÍ Z HLASOVÉHO REŽIMU'),ctx);
+ gesture=false;
+ ctx.speakText('Bez aktivace');
+ assert.equal(field('voice-replay').hidden,false);
+ const staleReplay=field('voice-replay').onclick;
+ calls.length=0;
+ gesture=true;
+ field('voice-start').click();
+ assert.deepEqual(calls,['silent','cancel','mic']);
+ assert.equal(field('voice-replay').hidden,true,'An old retry must disappear when listening again');
+ gesture=false;
+ staleReplay();
+ assert.deepEqual(calls,['silent','cancel','mic']);
+ ctx.speakText('Ahoj');
+ assert.equal(calls.at(-1),'Ahoj');
+ assert.equal(field('voice-replay').hidden,true);
+ ctx.prepareVoiceOutput('cs-CZ');
+ assert.equal(calls.filter(x=>x==='silent').length,1);
+ ctx.startListening(false);
+ assert.equal(calls.at(-1),'mic');
+}
+console.log('First tap and automatic speech passed');
+
+// A synthesis failure must never prevent starting recognition. Automatic
+// restarts must not touch the output queue even before the first answer.
+for(const mode of ['auto','busy','disabled','throw','unavailable']){
+ const calls=[];
+ const synth={get speaking(){if(mode==='throw')throw Error('audio not ready');return mode==='busy'},
+   speak(){calls.push('speech')},cancel(){calls.push('cancel')}};
+ class Recognition{start(){calls.push('mic')}}
+ const ctx={window:{speechSynthesis:mode==='unavailable'?null:synth,webkitSpeechRecognition:Recognition},
+  SpeechSynthesisUtterance:class{},document:{hidden:false,addEventListener(){}},navigator:{onLine:true},
+  voiceEnabled:mode!=='disabled',lang:{value:'cs'},currentUserId:'user',currentConversationId:'thread',
+  recognition:null,isListening:false,isSending:false,$:()=>({addEventListener(){}}),clearTimeout(){}};
+ runInNewContext(parts('let voiceLoop=','function updateVoiceButtons(')+parts('const SpeechRecognition =','// ODESLÁNÍ Z HLASOVÉHO REŽIMU'),ctx);
+ ctx.startListening(mode!=='auto');
+ assert.deepEqual(calls,['mic'],mode);
+}
+console.log('First tap isolation and stale replay cancellation passed');
