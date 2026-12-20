@@ -102,6 +102,7 @@ await requestEnv.sendChatMessage('Hlasová zpráva',true);
 assert.equal(requests.length,1);
 assert.equal(requests[0].attachment,null);
 assert.equal(requests[0].message,'Hlasová zpráva');
+assert.equal(requests[0].voice_input,true);
 assert.equal(requestFields['chat-input'].value,'Unsent message');
 assert.equal(requestFields['chat-attachment'].value,'draft.png');
 assert.equal(requestFields['chat-status'].textContent,'');
@@ -109,6 +110,7 @@ assert.equal(requestEnv.isSending,false);
 requestEnv.FileReader=class{readAsDataURL(){this.result='data:image/png;base64,QQ==';this.onload()}};
 await requestEnv.sendChatMessage('Unsent message');
 assert.equal(requests[1].attachment.data,'QQ==');
+assert.equal(requests[1].voice_input,false);
 assert.equal(requestFields['chat-input'].value,'');
 assert.equal(requestFields['chat-attachment'].value,'');
 

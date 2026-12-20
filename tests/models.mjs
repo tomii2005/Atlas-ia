@@ -433,3 +433,28 @@ assert.deepEqual((await exercise('Hello',['ok'],observed)).called,[base]);
  assert.equal(r.data.answer,'hotovo');
  assert.deepEqual(r.saved,['user','assistant']);
 }
+
+// Ordinary single-topic questions need only the answer model.
+const spokenOptions={semantic:true,voice_input:true,use_memory:true};
+for(const message of ['Proč mraky létají?', 'Jak se vyrábí televize', 'Z čeho je sklo?', 'Jak funguje fotovoltaika?', 'Co je to mlha?', 'How does a battery work?', 'Why is the sky blue?']){
+ const r=await exercise(message,['answer'],{},spokenOptions);
+ assert.deepEqual(r.called,[base],message);
+ assert.equal(r.data.answer,'answer');
+ assert.deepEqual(r.saved,['user','assistant']);
+ assert.match(r.prompts[0],/spoken answer/);
+}
+for(const message of ['Jak funguje tvoje paměť?', 'Co je můj oblíbený sport?', 'Co je dnes v mém kalendáři?', 'Jak funguje mikrofon a otevři poznámky', 'Proč si nepamatuješ moje jméno?', 'What is my address?', 'Co je to mlha? Zapamatuj si to.']){
+ const r=await exercise(message,['{"intent":"chat"}','ok'],{},spokenOptions);
+ assert.equal(r.called.length,2,message);
+ assert.equal(r.data.answer,'ok');
+}
+for(const extra of [{voice_input:false},{response_mode:'detailed'},{work_mode:'plan'}]){
+ const r=await exercise('Z čeho je sklo?',extra.voice_input===false?['ok']:['{"intent":"chat"}','ok'],{},{...spokenOptions,...extra});
+ assert.equal(r.data.answer,'ok');
+ assert.doesNotMatch(r.prompts.at(-1),/spoken answer/);
+}
+console.log('Single-call questions and voice response preferences passed');
+const guardedQuestion=await exercise('Co je to mlha?',['ok'],{},{...spokenOptions,allow_external:true},false,groq);
+assert.deepEqual(guardedQuestion.called,[base]);
+const actionFollowUp=await exercise('Co je to mlha?',['{"intent":"chat"}','ok'],{},{...spokenOptions,previous_intent:'task'});
+assert.equal(actionFollowUp.called.length,2);
