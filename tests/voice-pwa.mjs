@@ -615,3 +615,49 @@ for(const mode of ['retry','off','chat','stop','leave','again','hidden','other',
  assert.equal(queue.size,0,mode);
 }
 console.log('Hands-free replay and microphone consent checks passed');
+
+// Simulate a recognizer that reports speech end but never delivers a result.
+for(const mode of ['timeout','late','resume','stop','empty','thread','sync','auto','error']){
+ const tasks=new Map(),output=[],devices=[],controls={};
+ let seq=0,stops=0;
+ const get=id=>controls[id]??={checked:false,classList:{add(){},remove(){},contains(){return true}},addEventListener(k,f){this[k]=f}};
+ class Device{
+  start(){devices.push(this)}
+  abort(){this.aborted=true}
+  stop(){stops++;if(mode==='sync'){this.onresult(result);this.onend()}}
+ }
+ const ctx={...env,window:{webkitSpeechRecognition:Device},document:{hidden:false,addEventListener(){}},
+  recognition:null,isListening:false,lang:{value:'cs'},$:get,naturalInput:text=>output.push(text),
+  setTimeout(fn,delay){tasks.set(++seq,{fn,delay});return seq},clearTimeout(key){tasks.delete(key)}};
+ const tick=delay=>{
+  const task=[...tasks].find(([,t])=>t.delay===delay);
+  assert.ok(task,'Missing '+delay+' ms timer in '+mode);
+  tasks.delete(task[0]);task[1].fn();
+ };
+ runInNewContext(parts('let voiceLoop=','function speakText(')+parts('const SpeechRecognition =','// ODESLÁNÍ Z HLASOVÉHO REŽIMU'),ctx);
+ get('voice-handsfree').checked=mode==='auto';
+ get('voice-start').click();
+ const mic=devices[0];
+ mic.onstart();mic.onspeechend();mic.onspeechend();
+ assert.equal(tasks.size,1,mode);
+ if(mode==='resume'){mic.onspeechstart();mic.onresult(result)}
+ else if(mode==='stop'){get('voice-stop').click();mic.onresult(result)}
+ else if(mode==='empty'){mic.onend();assert.match(get('voice-status').textContent,/Neslyšel/)}
+ else if(mode==='error'){mic.onerror({error:'not-allowed'});assert.match(get('voice-status').textContent,/Povol/)}
+ else{
+  if(mode==='thread')ctx.currentConversationId='changed';
+  tick(2000);
+  assert.equal(stops,mode==='thread'?0:1);
+  if(mode==='late'){mic.onresult(result);mic.onresult(result)}
+  if(mode==='timeout'||mode==='auto'){
+   tick(8000);
+   assert.ok(mic.aborted);assert.equal(ctx.isListening,false);
+   assert.match(get('voice-status').textContent,/Přepis/);
+   mic.onresult(result);mic.onend();
+   if(mode==='auto'){tick(500);assert.equal(devices.length,2);get('voice-stop').click()}
+  }
+ }
+ assert.equal(tasks.size,0,mode);
+ assert.deepEqual(output,['resume','late','sync'].includes(mode)?['Ahoj']:[],mode);
+}
+console.log('Speech-end deadline, late results, pauses and cancellation passed');

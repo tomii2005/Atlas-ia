@@ -1791,7 +1791,13 @@ Promise.all([import('./js/studio-tools.mjs'),fetch('./js/experience.json',{cache
     renderStudioTools();
   }).catch(()=>{});
 let voiceLoop=false,voiceTimer=null,voiceSpeaking=false,voiceEpoch=0,quietCount=0,networkCount=0;
+let transcriptTimer=null;
+function clearTranscriptTimer(){
+  clearTimeout(transcriptTimer);
+  transcriptTimer=null;
+}
 function resetMic(){
+  clearTranscriptTimer();
   const old=recognition;
   recognition=null;isListening=false;
   $('chat-mic').classList.remove('listening');
@@ -2631,13 +2637,41 @@ function startListening(manual=true){
       status(en?'Listening…':'Poslouchám…');
     };
     let speechEnd;
-    mic.onspeechend=()=>{if(active()&&!sent)speechEnd=globalThis.ElioTiming?.now()};
+    mic.onspeechstart=()=>{
+      if(!active()||sent)return;
+      clearTranscriptTimer();
+      speechEnd=undefined;
+      status(en?'Listening…':'Poslouchám…');
+    };
+    mic.onspeechend=()=>{
+      if(!active()||sent||transcriptTimer!==null)return;
+      speechEnd=globalThis.ElioTiming?.now();
+      // Leave normal recognition alone. After silence, ask for a final result
+      // before abandoning a stalled session. stop() can fire callbacks inline.
+      transcriptTimer=setTimeout(()=>{
+        if(!active()||sent)return;
+        status(en?'Waiting for transcription…':'Čekám na přepis…');
+        transcriptTimer=setTimeout(()=>{
+          if(!active()||sent)return;
+          if(voiceLoop&&quietCount++<voiceRules.silenceRetries){
+            resetMic();
+            status(en?'Transcription timed out. Listening again…':'Přepis se nezdařil. Zkus to říct znovu.');
+            resumeVoice();
+          }else{
+            stopVoiceLoop();
+            status(en?'Transcription timed out. Tap the microphone to retry.':'Přepis se nezdařil. Klepni na mikrofon a zkus to znovu.');
+          }
+        },8000);
+        try{mic.stop?.()}catch{ /* Wait for the pending result or timeout. */ }
+      },2000);
+    };
     mic.onresult=event=>{
       if(!active()||sent||voiceSpeaking||isSending||editBusy)return;
       const result=event.results?.[event.resultIndex??0];
       if(result?.isFinal===false||typeof result?.[0]?.transcript!=='string')return;
       const transcript=result[0].transcript.trim();
       if(!transcript)return;
+      clearTranscriptTimer();
       sent=true;quietCount=networkCount=0;
       if(navigator.onLine===false||!thread||transcript.length>8000){
         stopVoiceLoop();
@@ -2671,6 +2705,7 @@ function startListening(manual=true){
     mic.onend=()=>{
       if(!active())return;
       recognition=null;resetMic();
+      if(!voiceLoop&&!sent)status(en?'No speech detected.':'Neslyšel jsem žádnou řeč.');
       if(voiceLoop&&!sent&&quietCount++>=voiceRules.silenceRetries){stopVoiceLoop();status(en?"No speech detected.":"Neslyšel jsem žádnou řeč.");return}
       if(voiceLoop)resumeVoice();
     };
