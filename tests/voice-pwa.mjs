@@ -542,11 +542,15 @@ console.log('Long pause, missing resume, cancellation and stalled playback passe
  gesture=false;
  ctx.speakText('Bez aktivace');
  assert.equal(field('voice-replay').hidden,false);
+ const staleReplay=field('voice-replay').onclick;
  calls.length=0;
  gesture=true;
  field('voice-start').click();
  assert.deepEqual(calls,['silent','cancel','mic']);
+ assert.equal(field('voice-replay').hidden,true,'An old retry must disappear when listening again');
  gesture=false;
+ staleReplay();
+ assert.deepEqual(calls,['silent','cancel','mic']);
  ctx.speakText('Ahoj');
  assert.equal(calls.at(-1),'Ahoj');
  assert.equal(field('voice-replay').hidden,true);
@@ -556,3 +560,20 @@ console.log('Long pause, missing resume, cancellation and stalled playback passe
  assert.equal(calls.at(-1),'mic');
 }
 console.log('First tap and automatic speech passed');
+
+// A synthesis failure must never prevent starting recognition. Automatic
+// restarts must not touch the output queue even before the first answer.
+for(const mode of ['auto','busy','disabled','throw','unavailable']){
+ const calls=[];
+ const synth={get speaking(){if(mode==='throw')throw Error('audio not ready');return mode==='busy'},
+   speak(){calls.push('speech')},cancel(){calls.push('cancel')}};
+ class Recognition{start(){calls.push('mic')}}
+ const ctx={window:{speechSynthesis:mode==='unavailable'?null:synth,webkitSpeechRecognition:Recognition},
+  SpeechSynthesisUtterance:class{},document:{hidden:false,addEventListener(){}},navigator:{onLine:true},
+  voiceEnabled:mode!=='disabled',lang:{value:'cs'},currentUserId:'user',currentConversationId:'thread',
+  recognition:null,isListening:false,isSending:false,$:()=>({addEventListener(){}}),clearTimeout(){}};
+ runInNewContext(parts('let voiceLoop=','function updateVoiceButtons(')+parts('const SpeechRecognition =','// ODESLÁNÍ Z HLASOVÉHO REŽIMU'),ctx);
+ ctx.startListening(mode!=='auto');
+ assert.deepEqual(calls,['mic'],mode);
+}
+console.log('First tap isolation and stale replay cancellation passed');

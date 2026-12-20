@@ -1801,11 +1801,11 @@ function resetMic(){
 }
 let speechStarted=false;
 function prepareVoiceOutput(locale){
-  const synth=window.speechSynthesis;
-  if(!synth||speechStarted||!voiceEnabled||synth.speaking||synth.pending||synth.paused)return;
   // Keep the first synthesis request inside the tap, before recognition and network awaits.
   // Never send the silent utterance through answer playback or avatar callbacks.
   try{
+    const synth=window.speechSynthesis;
+    if(!synth||speechStarted||!voiceEnabled||synth.speaking||synth.pending||synth.paused)return;
     const silent=new SpeechSynthesisUtterance(' ');
     silent.lang=locale;
     silent.volume=0;
@@ -2669,6 +2669,11 @@ function startListening(manual=true){
     };
     if(manual)prepareVoiceOutput(mic.lang);
     mic.start();
+    // A replay from the previous turn must not interrupt this microphone.
+    if(manual&&recognition===mic&&typeof speakText==='function'&&speakText.clearFailure){
+      voiceEpoch++;
+      clearPlayback();
+    }
   }catch{
     stopVoiceLoop();status(en?'Microphone unavailable.':'Mikrofon se nepodařilo spustit.');
   }
