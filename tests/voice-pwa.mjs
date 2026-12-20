@@ -76,7 +76,7 @@ for(const status of [401,403,404])assert.equal((await requestWith(async()=>cache
 assert.equal((await requestWith(async()=>cache,new Response('',{status:503}),'?code=test')).status,503);
 assert.equal((await requestWith(async()=>({match:unavailable}),new Response('',{status:503}))).status,503);
 
-const speechEnv={...env,clearPlayback(){},voiceEnabled:true,voiceRate:1,voiceSpeaking:false,voiceEpoch:0,recognition:null,
+const speechEnv={...env,voiceLoop:false,clearPlayback(){},voiceEnabled:true,voiceRate:1,voiceSpeaking:false,voiceEpoch:0,recognition:null,
  SpeechSynthesisUtterance:class {},window:{speechSynthesis:{cancel(){},getVoices(){return []},speak(){throw Error('Playback unavailable')}}},
  stopVoiceLoop(){speechEnv.voiceSpeaking=false; speechEnv.stopped=true}};
 runInNewContext(parts('function speakText(','function updateVoiceButtons('),speechEnv);
@@ -577,3 +577,41 @@ for(const mode of ['auto','busy','disabled','throw','unavailable']){
  assert.deepEqual(calls,['mic'],mode);
 }
 console.log('First tap isolation and stale replay cancellation passed');
+
+// A blocked first answer must suspend hands-free until the user retries.
+// A chat replay, a stopped session or a changed view must never open the mic.
+for(const mode of ['retry','off','chat','stop','leave','again','hidden','other','single','stopDuring','leaveDuring']){
+ const {ctx,items,field,queue,advance}=playback();
+ let starts=0,active=true;
+ ctx.voiceRules={resumeMs:500};ctx.isSending=false;
+ ctx.startListening=manual=>{assert.equal(manual,false);starts++};
+ field('voice-handsfree').checked=true;
+ field('view-voice').classList.contains=name=>active&&name==='active';
+ if(mode!=='single')runInNewContext('voiceLoop=true',ctx);
+ items[0].onerror({error:'not-allowed'});
+ const button=field('voice-replay'),retry=button.onclick;
+ assert.equal(queue.size,0);
+ if(mode==='off')field('voice-handsfree').checked=false;
+ if(mode==='leave')active=false;
+ if(mode==='hidden')ctx.document.hidden=true;
+ if(mode==='other')ctx.currentConversationId='another';
+ if(mode==='stop')ctx.stopVoiceLoop();
+ if(mode==='chat')ctx.speakText('Ahoj',true);
+ else retry();
+ if(['stop','hidden','other'].includes(mode)){
+  assert.equal(items.length,1);assert.equal(queue.size,0);continue;
+ }
+ if(mode==='again'){
+  items[1].onerror({error:'not-allowed'});
+  assert.equal(queue.size,0);assert.equal(button.hidden,false);continue;
+ }
+ items[1].onstart();
+ if(mode==='stopDuring')ctx.stopVoiceLoop();
+ if(mode==='leaveDuring')active=false;
+ assert.equal(starts,0);
+ items[1].onend();items[1].onend();
+ if(mode==='retry'||mode==='leaveDuring')advance(500);
+ assert.equal(starts,mode==='retry'?1:0,mode);
+ assert.equal(queue.size,0,mode);
+}
+console.log('Hands-free replay and microphone consent checks passed');

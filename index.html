@@ -1864,6 +1864,10 @@ function speakText(text,force=false,timing){
     speechStarted=false;
     timing?.failure?.(reason);
     const visible=valid();
+    // Suspend the microphone on failure. Only the dedicated voice retry
+    // may restore a hands-free session that was already running.
+    const canListen=()=>voiceEnabled&&$('voice-handsfree').checked&&$('view-voice').classList.contains('active');
+    const interruptedLoop=visible&&voiceLoop&&canListen();
     dispose();
     stopVoiceLoop();
     if(!visible)return;
@@ -1876,10 +1880,13 @@ function speakText(text,force=false,timing){
       speakText.clearFailure=null;
     };
     const replay=$('voice-replay'),retryEpoch=voiceEpoch;
-    replay.textContent=en?'Play answer':'Přehrát odpověď';
+    replay.textContent=interruptedLoop
+      ? (en?'Play answer and resume listening':'Přehrát odpověď a pokračovat v poslechu')
+      : (en?'Play answer':'Přehrát odpověď');
     replay.hidden=false;replay.style.display='';
     replay.onclick=()=>{
       if(retryEpoch!==voiceEpoch||document.hidden||currentUserId!==owner||currentConversationId!==thread)return;
+      if(interruptedLoop&&canListen())voiceLoop=true;
       speakText(text,true);
     };
   }
