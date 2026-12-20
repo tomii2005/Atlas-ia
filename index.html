@@ -2501,7 +2501,7 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
     timing?.send();
     const {data,error} = await db.functions.invoke('elio-chat',{
       body:{
-        message,semantic:true,previous_request:prior?.message,previous_intent:prior?.action,
+        message,semantic:true,voice_input:voice===true,previous_request:prior?.message,previous_intent:prior?.action,
         attachment,
         conversation_id:conversationId,
         language:lang.value,
