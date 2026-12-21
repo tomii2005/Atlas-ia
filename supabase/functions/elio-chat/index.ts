@@ -1330,7 +1330,7 @@ odpověz přímo těmito hodnotami.
         }catch{}
         return {};
       };
-      const independent=body.allow_external===true&&!(factual&&body.use_memory!==false)&&!pinned&&!personalNarrative&&!previousContents.length&&
+      const independent=body.allow_external===true&&!privateWorkspace&&!(factual&&body.use_memory!==false)&&!pinned&&!personalNarrative&&!previousContents.length&&
         !workspaceTasks.length&&!taskProposal&&!proposedMemory&&!explicitWeb&&!localClock&&
         !/(?:\d[ -]?){8,}|\b(?:token|secret|pin|password|heslo|adresa|zdravi|diagnoza|account|bank|iban)\b|(?:sk-|sbp_|ghp_|AIza|Bearer\s)/i.test(normalizedMessage);
       const {order,adapted,rated}=rankModels(task,pinned?{}:await perf(),independent,body.model_scores,!Object.keys(body.model_scores?.short??{}).length);
@@ -1554,7 +1554,12 @@ odpověz přímo těmito hodnotami.
     const localClock = /^(kolik je hodin|jaky je cas|kolik je ted hodin|jake je dnes datum|jaky je dnes den|what time is it|what is today.s date|what day is it)[?!. ]*$/i.test(normalizedMessage);
     const sensitiveQuery = /\b(heslo|password|api key|api klic|access token|rodne cislo|cislo uctu|private key|tajny klic)\b/i.test(normalizedMessage) || /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(userMessage);
     const personalNarrative = /\b(moje|moji|muj|meho|mam|mel jsem|cit(im|il)|moje rodina|my family|my password|i feel|i have)\b/i.test(normalizedMessage);
-    const needsSearch = !direct && route==='chat' && !attachment && body.use_web !== false && !localClock && !privateRecall && !sensitiveQuery && (!personalNarrative || explicitWeb) && (searchPattern.test(normalizedMessage) || searchIntentPattern.test(normalizedMessage) || explicitWeb);
+    // Time words such as "today" must not turn a question about personal
+    // records into a public search. This applies even without attached tasks.
+    const workspaceTopic=/\b(?:kalendar\w*|ukol\w*|poznamk\w*|schuz\w*|termin\w*|pripomink\w*|e-?mail\w*|post[ayue]|poste|schran\w*|zprav\w*|inbox|calendar|tasks?|to-dos?|appointments?|meetings?|notes?|reminders?|messages?|mailbox|schedule|agenda)\b/.test(normalizedMessage);
+    const personalScope=/\b(?:muj|moj[ei]\w*|me|ma (?=schuz|poznamk|posta|zprava|pripomink)|mem|mou|meho|memu|mych|mym[ia]?|svuj|sve\w*|svych|svem|svym|nas(?:e|em|ich|i)?|mam|my|mine|our|i have)\b/.test(normalizedMessage);
+    const privateWorkspace=workspaceTopic&&personalScope;
+    const needsSearch = !direct && !privateWorkspace && route==='chat' && !attachment && body.use_web !== false && !localClock && !privateRecall && !sensitiveQuery && (!personalNarrative || explicitWeb) && (searchPattern.test(normalizedMessage) || searchIntentPattern.test(normalizedMessage) || explicitWeb);
 
     // --------------------------------------------------
     // 12. ROZPOZNÁNÍ NAVAZUJÍCÍ OTÁZKY
