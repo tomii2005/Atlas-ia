@@ -12,6 +12,7 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
  let handle;
  const payloads=[],prompts=[],called=[],saved=[],metrics=[];
  const fetch=async(url,options)=>{
+  if(url==='https://api.tavily.com/search'){keys.web?.push(JSON.parse(options.body).query);return Response.json({results:[]})}
   if(url.endsWith('/auth/v1/user'))return Response.json({id:'owner'});
   if(url.endsWith('/rpc/elio_revision')){
    if(keys.offline)return new Response('Unavailable',{status:503});
@@ -458,3 +459,27 @@ const guardedQuestion=await exercise('Co je to mlha?',['ok'],{},{...spokenOption
 assert.deepEqual(guardedQuestion.called,[base]);
 const actionFollowUp=await exercise('Co je to mlha?',['{"intent":"chat"}','ok'],{},{...spokenOptions,previous_intent:'task'});
 assert.equal(actionFollowUp.called.length,2);
+
+// Inspect outgoing calls, not the "searched" flag (an empty result also reports false).
+for(const message of [
+ 'Co je dnes v mém kalendáři?', 'Jaké jsou mé úkoly na zítra?',
+ 'Co bylo v mých poznámkách včera?', 'Ukaž mi dnešní zprávy z mého e-mailu',
+ 'What are my tasks today?', 'What is on my calendar today?', 'Je dnes v mé poště něco nového?',
+ 'Find the latest messages in my inbox', 'Vyhledej na internetu dnešní schůzky v mém kalendáři'
+]){
+ const web=[];
+ const r=await exercise(message,['{"intent":"chat"}','ok'],{},{
+  semantic:true,use_web:true,allow_external:true,use_workspace:true
+ },false,{...groq,web});
+ assert.deepEqual(web,[],message);
+ assert.equal(r.data.answer,'ok',message);
+ assert.deepEqual(r.called,[base,base],message);
+}
+for(const [message,enabled] of [['Jaké bude zítra počasí?',true],['Weather today',true],
+ ['Jaká je dnes cena stolního kalendáře?',true],['Jaký má dnes prezident veřejný program a kalendář?',true],['Weather today',false]]){
+ const web=[];
+ const r=await exercise(message,['ok'],{},{use_web:enabled},false,{web});
+ assert.equal(web.length,Number(enabled),message);
+ assert.equal(r.data.answer,'ok');
+}
+console.log('Private workspace routing and public web lookup passed');
