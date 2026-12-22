@@ -663,3 +663,48 @@ for(const mode of ['timeout','late','resume','stop','empty','thread','sync','aut
  assert.deepEqual(output,['resume','late','sync'].includes(mode)?['Ahoj']:[],mode);
 }
 console.log('Speech-end deadline, late results, pauses and cancellation passed');
+
+{
+ const first='Mlha vzniká ochlazením vzduchu.',answer=first+' Poté se sráží voda.';
+ for(const when of ['before','after','stop']){
+  const {ctx,items}=playback(),stream={};
+  ctx.speakText(first,false,null,stream);
+  const opening=items.at(-1);
+  assert.equal(opening.text,first);
+  if(when==='before')stream.finish(answer);
+  opening.onend();
+  if(when==='stop'){ctx.stopVoiceLoop();assert.equal(stream.finish,null);assert.equal(items.length,2);continue}
+  if(when==='after'){assert.equal(items.length,2);stream.finish(answer)}
+  assert.equal(items.length,3);assert.equal(items.at(-1).text.trim(),'Poté se sráží voda.');
+  items.at(-1).onend();assert.equal(stream.finish,null);
+ }
+ const ctx={TextDecoder,lang:{value:'cs'}};
+ runInNewContext(parts('async function readChatStream(', "$('chat-send').addEventListener"),ctx);
+ const seen=[];
+ const bytes=new TextEncoder().encode('data: '+JSON.stringify({preview:first})+'\n\ndata: '+JSON.stringify({final:{answer}})+'\n\n');
+ const result=await ctx.readChatStream(new Response(new ReadableStream({start(c){
+  for(const byte of bytes)c.enqueue(Uint8Array.of(byte));c.close();
+ }})),value=>seen.push(value));
+ assert.deepEqual(seen,[first]);assert.equal(result.answer,answer);
+ await assert.rejects(ctx.readChatStream(new Response(''),()=>{}),/přerušila/);
+}
+console.log('Streaming speech continuation, cancellation and split UTF-8 frames passed');
+{
+ const first='Mlha vzniká ochlazením vzduchu.',answer=first+' Poté se sráží voda.';
+ const bubble={remove(){}},spoken=[],shown=[];
+ const env={...requestEnv,TextDecoder,ReadableStream,showThinking:()=>bubble,
+  addChatMessage:(_,text)=>shown.push(text),
+  speakText(text,force,timing,stream){
+   spoken.push(text);env.voiceEpoch++;
+   stream.finish=full=>{spoken.push(full.slice(text.length));stream.done=true};
+  },
+  db:{functions:{async invoke(_,request){
+   assert.equal(request.body.stream,true);
+   return {data:new Response('data: '+JSON.stringify({preview:first})+'\n\ndata: '+JSON.stringify({final:{answer,conversation_title:'Test'}})+'\n\n')};
+  }}}
+ };
+ runInNewContext(parts('async function sendChatMessage(', "$('chat-send').addEventListener"),env);
+ await env.sendChatMessage('Jak vzniká mlha?',true);
+ assert.equal(bubble.textContent,first+' …');assert.deepEqual(shown,['Jak vzniká mlha?',answer]);
+ assert.equal(spoken.join(''),answer);assert.equal(env.isSending,false);
+}

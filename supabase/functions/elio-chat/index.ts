@@ -540,7 +540,7 @@ Deno.serve(async (req) => {
     url: string,
     options: RequestInit,
     timeoutMs = 15000,
-    readBody = false,
+    readBody: boolean | ((response:Response)=>Promise<Response>) = false,
   ): Promise<Response> => {
     const controller = new AbortController();
 
@@ -554,6 +554,7 @@ Deno.serve(async (req) => {
         signal: controller.signal,
       });
       // Keep the abort signal active until the response body has arrived.
+      if(typeof readBody==='function'&&fetched.ok)return await readBody(fetched);
       if(readBody&&fetched.ok)return new Response(await fetched.text());
       return fetched;
     } finally {
@@ -1315,6 +1316,44 @@ odpověz přímo těmito hodnotami.
     // --------------------------------------------------
 
     let routing:{model:string,task:string,adapted:boolean,rated:boolean,fallback:boolean}|undefined;
+    let preview='', emitPreview:undefined|((text:string)=>void);
+    // Keep provider frames private. Only publish a complete plain opening sentence.
+    const collectStream=async(response:Response)=>{
+      if(!response.headers.get('content-type')?.includes('text/event-stream'))return new Response(await response.text());
+      const reader=response.body!.getReader(), decoder=new TextDecoder('utf-8',{fatal:true});
+      let pending='', answer='', finishReason='', usageMetadata, promptFeedback;
+      try{
+        for(;;){
+          const {value,done}=await reader.read();
+          pending+=decoder.decode(value,{stream:!done});
+          const lines=pending.split(/\r?\n/);
+          pending=done?'':lines.pop()!;
+          for(const line of lines){
+            if(!line.startsWith('data:'))continue;
+            const frame=JSON.parse(line.slice(5));
+            if(frame.error)throw new ProviderError(502);
+            usageMetadata=frame.usageMetadata??usageMetadata;
+            promptFeedback=frame.promptFeedback??promptFeedback;
+            const candidate=frame.candidates?.[0];
+            finishReason=candidate?.finishReason||finishReason;
+            for(const part of candidate?.content?.parts??[]){
+              if(!part.thought&&typeof part.text==='string')answer+=part.text;
+            }
+            if(promptFeedback?.blockReason||finishReason&& !['STOP','MAX_TOKENS'].includes(finishReason)){
+              return Response.json({promptFeedback:{blockReason:'SAFETY'},usageMetadata});
+            }
+          }
+          if(done)break;
+          if(!preview&&!finishReason&&answer.length<=2048&&!internalArtifact(answer)){
+            const first=answer.trimStart().match(/^[\p{L} ,–-]{12,180}[.!?](?=\s+\p{Lu})/u)?.[0];
+            if(first){preview=first;emitPreview?.(first)}
+          }
+        }
+      }finally{await reader.cancel().catch(()=>{})}
+      if(!finishReason)throw new ProviderError(502);
+      return Response.json({candidates:[{finishReason,content:{parts:[{text:answer}]}}],usageMetadata});
+    };
+
     const generateRouted = async (system:string,contents:any[]):Promise<string>=>{
       const pinned=userMemories.length>0||founder&&(protectedQuestion||/\b(?:kdo jsem|kdo te vytvoril|who am i|founder|zakladatel|tvurce)\b/.test(normalizedMessage))||!!source||!!attachment||sensitiveQuery||privateRecall||needsSearch||sources.length>0||
         route!=='chat'||system.length+JSON.stringify(contents).length>60000||
@@ -1364,15 +1403,16 @@ odpověz přímo těmito hodnotami.
                 {role:'user',content:userMessage}
               ]})},timeout,true);
           }else{
-            response=await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{
+            const live=index===0&&!!emitPreview;
+            response=await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models/'+model+(live?':streamGenerateContent?alt=sse':':generateContent'),{
               method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},
               body:JSON.stringify({system_instruction:{parts:[{text:system+accessPolicy(founder)+answerPolicy("Google",model)}]},contents,
                 generationConfig:{...([hydrogen,flash].includes(model)?{}:{temperature:styleTemperature,topP:0.9}),maxOutputTokens:outputBudget}})
-            },timeout,true);
+            },timeout,live?collectStream:true);
           }
         }catch(error){
           observe('error');
-          if(retry&&Date.now()<deadline)continue;
+          if(!preview&&retry&&Date.now()<deadline)continue;
           throw error;
         }
         if(!response.ok){
@@ -1393,12 +1433,12 @@ odpověz přímo těmito hodnotami.
         if(result.promptFeedback?.blockReason||['SAFETY','BLOCKLIST','PROHIBITED_CONTENT','SPII','RECITATION','IMAGE_SAFETY'].includes(candidate?.finishReason)){
           return language==='en'?'I cannot safely provide that answer.':'Tuhle odpověď nemohu bezpečně poskytnout.';
         }
-        if(candidate?.finishReason==='MAX_TOKENS'&&retry&&Date.now()<deadline){observe('invalid');continue}
+        if(candidate?.finishReason==='MAX_TOKENS'&&!preview&&retry&&Date.now()<deadline){observe('invalid');continue}
         const answer=candidate?.content?.parts?.filter((p:any)=>!p.thought&&typeof p.text==='string')
           .map((p:any)=>p.text).join('').trim();
         if(!answer){
           observe('invalid');
-          if(retry&&candidate?.finishReason==='MAX_TOKENS'&&Date.now()<deadline)continue;
+          if(!preview&&retry&&candidate?.finishReason==='MAX_TOKENS'&&Date.now()<deadline)continue;
           throw new ProviderError(502);
         }
         if(candidate?.finishReason==='MAX_TOKENS'){
@@ -2019,6 +2059,7 @@ Pokud výsledky nestačí, otevřeně to přiznej.
     const taskMatch = route==='task'&&subject&&subject.length<=250?[userMessage,subject]:classified?null:userMessage.match(/^\s*(?:vytvoř úkol|vytvor ukol|přidej úkol|pridej ukol|create task|add task)\s*[:,-]?\s+(.{1,250})$/isu);
     const taskProposal = body.use_workspace!==false && taskMatch && taskMatch[1].trim() ? taskMatch[1].trim() : null;
     const gateway: ModelGateway = {generate:generateRouted};
+    const complete=async()=>{
     const answerStart=Date.now();
     const instant=direct?new Date():null;
     const answer = greeting?(en?'Hello! How can I help?':'Ahoj! Jak ti můžu pomoct?')
@@ -2145,6 +2186,28 @@ Pokud výsledky nestačí, otevřeně to přiznej.
       conversation_id: conversationId,
       updated_at: updatedAt,
     });
+    };
+    // Other accounts require the entire answer for the internal-artifact filter.
+    if(!(founder&&body.stream===true&&factual&&route==='chat'&&!source&&!attachment&&
+      !privateWorkspace&&!sensitiveQuery&&!privateRecall&&!needsSearch&&!taskProposal&&
+      !proposedMemory&&!userMemories.length&&!protectedQuestion))return await complete();
+
+    let closed=false;
+    const encoder=new TextEncoder();
+    return new Response(new ReadableStream({
+      start(controller){
+        const send=(event:unknown)=>{
+          if(!closed)controller.enqueue(encoder.encode('data: '+JSON.stringify(event)+'\n\n'));
+        };
+        emitPreview=text=>send({preview:text});
+        void complete().then(async result=>send({final:await result.json()})).catch(()=>{
+          const failure=respond({error:en?'Answer interrupted.':'Odpověď se přerušila.'},503);
+          return failure.json().then(final=>send({final}));
+        }).finally(()=>{if(!closed)controller.close()});
+      },
+      cancel(){closed=true}
+    }),{headers:{...corsHeadersForRequest,'Content-Type':'text/event-stream',
+      'Cache-Control':'no-store, no-transform','X-Content-Type-Options':'nosniff'}});
   } catch (error) {
     console.error("E.L.IO. error:", error instanceof Error ? error.name : "unknown");
     if(error instanceof ProviderError){const status=error.status===429?429:error.status>=500?503:502;return respond({error:status===429?"Limit poskytovatele AI byl dosažen.":status===503?"Poskytovatel AI je dočasně nedostupný.":"Komunikace s poskytovatelem AI selhala."},status);}

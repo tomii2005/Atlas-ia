@@ -81,6 +81,7 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
    if(typeof item==='number')return Response.json({},{status:item});
    return Response.json({choices:[{finish_reason:item==='blocked'?'content_filter':'stop',message:{content:item}}]});
   }
+  if(url.includes(':streamGenerateContent?alt=sse')){called.push('stream');return keys.live()}
   if(url.includes(':generateContent')){
    const model=url.split('/models/')[1].split(':')[0];called.push(model);
    payloads.push(JSON.parse(options.body));
@@ -96,9 +97,9 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
   throw Error('unexpected URL');
  };
  const Deno={serve:fn=>handle=fn,env:{get:k=>keys[k]??(k==='SUPABASE_URL'?'https://example.test':k==='ELIO_GEMINI_MODEL'?base:'fake')}};
- runtime.runInNewContext({EdgeRuntime:{waitUntil:keys.waitUntil||(()=>{})},Deno,fetch,URL,URLSearchParams,Request,Headers,Response,AbortController,atob,TextDecoder,setTimeout:keys.stall?((fn,ms)=>setTimeout(fn,ms===keys.stall.limit?5:ms)):keys.fastTimer?((fn,ms)=>setTimeout(fn,ms===8000?5:ms)):setTimeout,clearTimeout,console:{info(){},error(){},warn(){}}});
+ runtime.runInNewContext({EdgeRuntime:{waitUntil:keys.waitUntil||(()=>{})},Deno,fetch,URL,URLSearchParams,Request,Headers,Response,AbortController,atob,TextDecoder,TextEncoder,ReadableStream,setTimeout:keys.stall?((fn,ms)=>setTimeout(fn,ms===keys.stall.limit?5:ms)):keys.fastTimer?((fn,ms)=>setTimeout(fn,ms===8000?5:ms)):setTimeout,clearTimeout,console:{info(){},error(){},warn(){}}});
  const response=await handle(new Request('https://example.test',{method:'POST',headers:{Authorization:'Bearer fake'},body:JSON.stringify({message,conversation_id:id,use_memory:false,use_history:false,use_web:false,...extras})}));
- return {data:await response.json(),called,prompts,payloads,saved,metrics,status:response.status};
+ return {data:keys.consume?await keys.consume(response,saved):await response.json(),called,prompts,payloads,saved,metrics,status:response.status};
 }
 for(const [q,expected] of [['Ahoj',base],['Přelož zprávu',fast],['Napiš SQL dotaz',deep],['Porovnej možnosti','gemini-4-hydrogen'],['API klíč',base],['Summarize this document',fast],['Write Python code',deep]]){
  const r=await exercise(q,undefined,{}, {model:'untrusted'});
@@ -515,3 +516,46 @@ console.log('Optional context deadlines and recovery passed');
 const incomplete=await exercise('Čím jezdím?',['ok'],{},{use_memory:true,allow_external:true},false,
  {...groq,recent:distractors,archiveOffline:true});
 assert.deepEqual(incomplete.called,[base]);
+
+{
+ const q='Jak vzniká mlha?',opts={semantic:true,stream:true,voice_input:true};
+ const first='Mlha vzniká ochlazením vzduchu.';
+ for(const end of ['STOP','SAFETY','disconnect']){
+  let upstream;
+  const frame=(text,finishReason)=>new TextEncoder().encode('data: '+JSON.stringify({
+   candidates:[{finishReason,content:{parts:[{thought:true,text:'hidden'},{text}]}}]
+  })+'\r\n\r\n');
+  const r=await exercise(q,[],{},opts,true,{
+   live(){
+    return new Response(new ReadableStream({start(c){
+     upstream=c;
+     const bytes=frame(first+' Poté');
+     const cut=bytes.indexOf(195)+1;
+     c.enqueue(bytes.slice(0,cut));c.enqueue(bytes.slice(cut));
+    }}),{headers:{'content-type':'text/event-stream'}});
+   },
+   async consume(response,saved){
+    assert.equal(response.headers.get('content-type'),'text/event-stream');
+    const reader=response.body.getReader();
+    const read=async()=>JSON.parse(new TextDecoder().decode((await reader.read()).value).slice(6));
+    assert.deepEqual(await read(),{preview:first});
+    assert.deepEqual(saved,['user']);
+    if(end!=='disconnect')upstream.enqueue(frame(' se sráží voda.',end));
+    upstream.close();
+    const {final}=await read();
+    assert.ok((await reader.read()).done);
+    return final;
+   }
+  });
+  assert.deepEqual(r.called,['stream']);
+  assert.deepEqual(r.saved,end==='disconnect'?['user']:['user','assistant']);
+  if(end==='STOP')assert.equal(r.data.answer,first+' Poté se sráží voda.');
+  if(end==='SAFETY')assert.match(r.data.answer,/bezpečně/);
+  if(end==='disconnect')assert.ok(r.data.error);
+ }
+ for(const [editor,keys] of [[false,{}],[true,{otherEditor:true}]]){
+  const r=await exercise(q,['ok'],{},{...opts,founder:true},editor,keys);
+  assert.equal(r.data.answer,'ok');assert.ok(!r.called.includes('stream'));
+ }
+}
+console.log('Stream preview before persistence, refusal, interruption and role checks passed');
