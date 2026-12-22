@@ -553,7 +553,7 @@ Deno.serve(async (req) => {
         ...options,
         signal: controller.signal,
       });
-      // Keep the abort signal active until the provider finishes the body.
+      // Keep the abort signal active until the response body has arrived.
       if(readBody&&fetched.ok)return new Response(await fetched.text());
       return fetched;
     } finally {
@@ -1246,7 +1246,7 @@ function asksHealth(text:string){
       if(!direct&&body.use_memory!==false){
         memoryState='unavailable';
         try{
-          const r=await fetchWithTimeout(supabaseUrl+'/rest/v1/memories?'+memoryParams,{headers:restHeaders},5000);
+          const r=await fetchWithTimeout(supabaseUrl+'/rest/v1/memories?'+memoryParams,{headers:restHeaders},5000,true);
           const rows=r.ok?await safeJson(r):null;
           if(Array.isArray(rows)){
             appendRows(rows.slice(0,150));
@@ -1254,7 +1254,7 @@ function asksHealth(text:string){
             if(rows.length>=150&&lookupTerms.length){
               const older=await fetchWithTimeout(supabaseUrl+'/rest/v1/rpc/elio_memory_matches',{
                 method:'POST',headers:restHeaders,body:JSON.stringify({terms:lookupTerms})
-              },2800);
+              },2800,true);
               const matches=older.ok?await safeJson(older):null;
               if(Array.isArray(matches)){
                 appendRows(matches.slice(0,50));
@@ -1325,12 +1325,14 @@ odpověz přímo těmito hodnotami.
           const r=await fetchWithTimeout(supabaseUrl+'/rest/v1/rpc/elio_model_perf',{
             method:'POST',headers:{apikey:quotaKey,Authorization:'Bearer '+quotaKey,'Content-Type':'application/json'},
             body:JSON.stringify({category:task,observation})
-          },1200);
+          },1200,true);
           if(r.ok)return await safeJson(r);
         }catch{}
         return {};
       };
-      const independent=body.allow_external===true&&!privateWorkspace&&!(factual&&body.use_memory!==false)&&!pinned&&!personalNarrative&&!previousContents.length&&
+      // An incomplete memory lookup cannot establish that a question is independent.
+      const memoryComplete=memoryState!=='unavailable'&&memoryState!=='partial';
+      const independent=memoryComplete&&body.allow_external===true&&!privateWorkspace&&!(factual&&body.use_memory!==false)&&!pinned&&!personalNarrative&&!previousContents.length&&
         !workspaceTasks.length&&!taskProposal&&!proposedMemory&&!explicitWeb&&!localClock&&
         !/(?:\d[ -]?){8,}|\b(?:token|secret|pin|password|heslo|adresa|zdravi|diagnoza|account|bank|iban)\b|(?:sk-|sbp_|ghp_|AIza|Bearer\s)/i.test(normalizedMessage);
       const {order,adapted,rated}=rankModels(task,pinned?{}:await perf(),independent,body.model_scores,!Object.keys(body.model_scores?.short??{}).length);
@@ -1749,7 +1751,7 @@ odpověz přímo těmito hodnotami.
     if (privateRecall && body.use_history !== false) {
       try {
         const params = new URLSearchParams({user_id:`eq.${userId}`,conversation_id:`neq.${conversationId}`,role:"eq.user",select:"content,created_at",order:"created_at.desc",limit:"100"});
-        const response = await fetchWithTimeout(`${supabaseUrl}/rest/v1/messages?${params}`,{headers:restHeaders},5000);
+        const response = await fetchWithTimeout(`${supabaseUrl}/rest/v1/messages?${params}`,{headers:restHeaders},5000,true);
         if(!response.ok){recallStatus="unavailable";console.warn("Cross-chat recall HTTP",response.status);} if(response.ok){const rows=await safeJson(response);if(Array.isArray(rows)){console.info("Cross-chat recall rows",rows.length);const seen=new Set<string>();const hits=rows.filter(x=>typeof x?.content==="string"&&x.content.trim()).map(x=>({x,score:[...terms(x.content)].filter(t=>queryTerms.has(t)).length})).sort((a,b)=>b.score-a.score).filter(({x})=>{const key=normalizeText(x.content).trim();if(seen.has(key))return false;seen.add(key);return true;}).slice(0,8);recallStatus=hits.length?"partial":"empty";if(hits.length)recallContext=JSON.stringify(hits.map(({x,score})=>({created_at:x.created_at,match_count:score,content:x.content.slice(0,1000)})));}}
       } catch (error) { recallStatus="unavailable";console.warn("Cross-chat recall failed",error instanceof Error?error.name:"unknown"); }
     }
