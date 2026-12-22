@@ -12,6 +12,14 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
  let handle;
  const payloads=[],prompts=[],called=[],saved=[],metrics=[];
  const fetch=async(url,options)=>{
+  if(keys.stall?.matches(url,options)){
+   return {ok:true,text:()=>new Promise((resolve,reject)=>{
+    const late=setTimeout(()=>resolve('[]'),150);
+    options.signal.addEventListener('abort',()=>{
+     clearTimeout(late);keys.stall.aborted++;reject(Error('body timeout'));
+    },{once:true});
+   })};
+  }
   if(url==='https://api.tavily.com/search'){keys.web?.push(JSON.parse(options.body).query);return Response.json({results:[]})}
   if(url.endsWith('/auth/v1/user'))return Response.json({id:'owner'});
   if(url.endsWith('/rpc/elio_revision')){
@@ -88,7 +96,7 @@ async function exercise(message,results=['yes'],stats={},extras={},editor=false,
   throw Error('unexpected URL');
  };
  const Deno={serve:fn=>handle=fn,env:{get:k=>keys[k]??(k==='SUPABASE_URL'?'https://example.test':k==='ELIO_GEMINI_MODEL'?base:'fake')}};
- runtime.runInNewContext({EdgeRuntime:{waitUntil:keys.waitUntil||(()=>{})},Deno,fetch,URL,URLSearchParams,Request,Headers,Response,AbortController,atob,TextDecoder,setTimeout:keys.fastTimer?((fn,ms)=>setTimeout(fn,ms===8000?5:ms)):setTimeout,clearTimeout,console:{info(){},error(){},warn(){}}});
+ runtime.runInNewContext({EdgeRuntime:{waitUntil:keys.waitUntil||(()=>{})},Deno,fetch,URL,URLSearchParams,Request,Headers,Response,AbortController,atob,TextDecoder,setTimeout:keys.stall?((fn,ms)=>setTimeout(fn,ms===keys.stall.limit?5:ms)):keys.fastTimer?((fn,ms)=>setTimeout(fn,ms===8000?5:ms)):setTimeout,clearTimeout,console:{info(){},error(){},warn(){}}});
  const response=await handle(new Request('https://example.test',{method:'POST',headers:{Authorization:'Bearer fake'},body:JSON.stringify({message,conversation_id:id,use_memory:false,use_history:false,use_web:false,...extras})}));
  return {data:await response.json(),called,prompts,payloads,saved,metrics,status:response.status};
 }
@@ -483,3 +491,27 @@ for(const [message,enabled] of [['Jaké bude zítra počasí?',true],['Weather t
  assert.equal(r.data.answer,'ok');
 }
 console.log('Private workspace routing and public web lookup passed');
+
+// Return HTTP headers immediately but withhold the body past each read deadline.
+for(const [kind,limit,matches] of [
+ ['recent',5000,url=>url.includes('/memories?')],
+ ['older',2800,url=>url.endsWith('/rpc/elio_memory_matches')],
+ ['cross',5000,url=>url.includes('/messages?')&&new URL(url).searchParams.get('conversation_id')?.startsWith('neq.')],
+ ['stats',1200,(url,opts)=>url.endsWith('/rpc/elio_model_perf')&&!JSON.parse(opts.body).observation]
+]){
+ const stall={limit,matches,aborted:0};
+ const recent=kind==='older'?[note('auto modré'),...distractors]:[];
+ const q=kind==='cross'?'Pamatuješ, co jsme probírali?':kind==='stats'?'Ahoj':'Čím jezdím?';
+ const r=await exercise(q,['ok'],{},{use_memory:kind!=='stats',use_history:true,allow_external:kind==='recent'},false,{...groq,stall,recent});
+ assert.equal(stall.aborted,1,kind);
+ assert.equal(r.data.answer,'ok',kind);
+ assert.deepEqual(r.called,[base],kind);
+ assert.deepEqual(r.saved,['user','assistant'],kind);
+ if(kind==='recent')assert.match(r.prompts[0],/nedostupná/);
+ if(kind==='older')assert.match(r.prompts[0],/auto modré/);
+ if(kind==='cross')assert.equal(r.data.recall_status,'unavailable');
+}
+console.log('Optional context deadlines and recovery passed');
+const incomplete=await exercise('Čím jezdím?',['ok'],{},{use_memory:true,allow_external:true},false,
+ {...groq,recent:distractors,archiveOffline:true});
+assert.deepEqual(incomplete.called,[base]);
