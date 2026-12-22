@@ -691,20 +691,40 @@ console.log('Speech-end deadline, late results, pauses and cancellation passed')
 console.log('Streaming speech continuation, cancellation and split UTF-8 frames passed');
 {
  const first='Mlha vzniká ochlazením vzduchu.',answer=first+' Poté se sráží voda.';
+ const second=answer,full=second+' Vznikají kapičky.';
  const bubble={remove(){}},spoken=[],shown=[];
  const env={...requestEnv,TextDecoder,ReadableStream,showThinking:()=>bubble,
   addChatMessage:(_,text)=>shown.push(text),
   speakText(text,force,timing,stream){
    spoken.push(text);env.voiceEpoch++;
-   stream.finish=full=>{spoken.push(full.slice(text.length));stream.done=true};
+   stream.append=value=>spoken.push(value.slice(text.length));
+   stream.finish=value=>{spoken.push(value.slice(second.length));stream.done=true};
   },
   db:{functions:{async invoke(_,request){
    assert.equal(request.body.stream,true);
-   return {data:new Response('data: '+JSON.stringify({preview:first})+'\n\ndata: '+JSON.stringify({final:{answer,conversation_title:'Test'}})+'\n\n')};
+   const events=[{preview:first},{preview:second},{preview:second},{preview:first},
+     {final:{answer:full,conversation_title:'Test'}}];
+   return {data:new Response(events.map(e=>'data: '+JSON.stringify(e)+'\n\n').join(''))};
   }}}
  };
  runInNewContext(parts('async function sendChatMessage(', "$('chat-send').addEventListener"),env);
  await env.sendChatMessage('Jak vzniká mlha?',true);
- assert.equal(bubble.textContent,first+' …');assert.deepEqual(shown,['Jak vzniká mlha?',answer]);
- assert.equal(spoken.join(''),answer);assert.equal(env.isSending,false);
+ assert.equal(bubble.textContent,second+' …');assert.deepEqual(shown,['Jak vzniká mlha?',full]);
+ assert.equal(spoken.join(''),full);assert.equal(spoken.length,3);assert.equal(env.isSending,false);
 }
+{
+ const {ctx,items}=playback(),stream={};
+ const first='První celá věta.',second=first+' Druhá celá věta.',third=second+' Třetí celá věta.';
+ ctx.speakText(first,false,null,stream);
+ items.at(-1).onend();
+ stream.append(second);
+ assert.equal(items.at(-1).text.trim(),'Druhá celá věta.');
+ stream.append(third);
+ assert.equal(items.length,3); // Never start another utterance over an active one.
+ items.at(-1).onend();
+ assert.equal(items.at(-1).text.trim(),'Třetí celá věta.');
+ items.at(-1).onend();
+ stream.finish(third);
+ assert.equal(items.length,4);assert.equal(stream.append,null);
+}
+console.log('Multiple streamed sentences and queue draining passed');
