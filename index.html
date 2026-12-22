@@ -2518,7 +2518,7 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
     timing?.send();
     let {data,error} = await db.functions.invoke('elio-chat',{
       body:{
-        stream:typeof TextDecoder==='function'&&typeof ReadableStream==='function',
+        stream_text:true,stream:typeof TextDecoder==='function'&&typeof ReadableStream==='function',
         message,semantic:true,voice_input:voice===true,previous_request:prior?.message,previous_intent:prior?.action,
         attachment,
         conversation_id:conversationId,
@@ -2535,16 +2535,22 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
     });
 
     if(!error&&data?.body?.getReader){
-      data=await readChatStream(data,preview=>{
-        if(currentUserId!==usageOwner||thread!==currentConversationId||
-           generation!==conversationGeneration||document.hidden)return;
-        if(stream&&(!preview.startsWith(stream.preview)||preview===stream.preview))return;
+      let displayed='';
+      const visible=()=>currentUserId===usageOwner&&thread===currentConversationId&&
+        generation===conversationGeneration&&!document.hidden;
+      const render=text=>{
+        if(!visible()||text.length<=displayed.length||!text.startsWith(displayed))return;
+        displayed=text;
         const messages=$('chat-messages');
         const follow=messages.scrollHeight-messages.scrollTop-messages.clientHeight<48;
         thinking.className='chat-message chat-assistant';
-        thinking.textContent=preview+' …';
+        thinking.textContent=text+' …';
         $('chat-status').textContent=lang.value==='en'?'Writing…':'Dopisuji…';
         if(follow)messages.scrollTop=messages.scrollHeight;
+      };
+      data=await readChatStream(data,preview=>{
+        if(!visible()||stream&&(!preview.startsWith(stream.preview)||preview===stream.preview))return;
+        render(preview);
         if(stream){
           stream.preview=preview;
           stream.append?.(preview);
@@ -2552,7 +2558,7 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
           stream={preview};
           if(replyEpoch===voiceEpoch)speakText(preview,false,timing,stream);
         }
-      });
+      },render);
     }
     timing?.received();
     timing?.finish('discarded');
@@ -2630,7 +2636,8 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
   }
 }
 
-async function readChatStream(response,onPreview){
+async function readChatStream(response,onPreview,onText){
+  let partial='';
   const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
   let pending='';
   try{
@@ -2644,6 +2651,7 @@ async function readChatStream(response,onPreview){
         if(!line.startsWith('data:'))continue;
         const event=JSON.parse(line.slice(5));
         if(event.final)return event.final;
+        if(typeof event.delta==='string'&&event.delta){partial+=event.delta;onText?.(partial)}
         if(typeof event.preview==='string'&&event.preview)onPreview(event.preview);
       }
     }

@@ -562,3 +562,35 @@ assert.deepEqual(incomplete.called,[base]);
  }
 }
 console.log('Stream preview before persistence, refusal, interruption and role checks passed');
+
+{
+ const question='Jak funguje spalovací motor?',opts={semantic:true,stream:true,stream_text:true,use_history:true};
+ const history=[{role:'assistant',content:'Motor spaluje palivo.'},{role:'user',content:question}];
+ const first='**Spalovací motor** (4 takty)',last=' využívá energii paliva.';
+ const frame=(text,finishReason)=>new TextEncoder().encode('data: '+JSON.stringify({
+  candidates:[{finishReason,content:{parts:[{thought:true,text:'hidden'},{text}]}}]
+ })+'\n\n');
+ for(const q of [question,'Jeste jednou','Ještě jednou!']){
+  let upstream;
+  const r=await exercise(q,['{"intent":"chat"}'],{},opts,true,{
+   live(){return new Response(new ReadableStream({start(c){upstream=c;c.enqueue(frame(first))}}),
+     {headers:{'content-type':'text/event-stream'}})},
+   async consume(response,saved){
+    assert.equal(response.headers.get('content-type'),'text/event-stream');
+    const reader=response.body.getReader();
+    const read=async()=>JSON.parse(new TextDecoder().decode((await reader.read()).value).slice(6));
+    assert.deepEqual(await read(),{delta:first});
+    assert.deepEqual(saved,['user']);
+    upstream.enqueue(frame(last,'STOP'));upstream.close();
+    assert.deepEqual(await read(),{delta:last});
+    return (await read()).final;
+   }
+  },history.slice());
+  assert.equal(r.data.answer,first+last);assert.deepEqual(r.saved,['user','assistant']);
+ }
+ for(const [prior,use_history] of [[[],true],[history,false],[[history[0],{role:'user',content:'Moje poznámky'}],true],[[history[0],{role:'user',content:'What is a private key?'}],true]]){
+  const r=await exercise('Jeste jednou',['{"intent":"chat"}','ok'],{},{...opts,use_history,previous_request:question},true,{},prior.slice());
+  assert.equal(r.data.answer,'ok');assert.ok(!r.called.includes('stream'));
+ }
+}
+console.log('Text before punctuation and verified factual repeats passed');
