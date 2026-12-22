@@ -1127,12 +1127,13 @@ function asksHealth(text:string){
     const arithmetic=/^(?:(?:kolik je|what is) )?\d{1,12}(?:[.,]\d+)?(?: *[+*/×÷-] *\d{1,12}(?:[.,]\d+)?){1,5}$/.test(plain);
     // Skip only the intent call. Authorization, memory retrieval, search,
     // model restrictions and final output checks still run as usual.
-    const factual=plain.length<=140&&
+    const isFactual=(plain:string)=>plain.length<=140&&
       /^(?:co je(?: to)?|co jsou|co znamena|z ceho (?:je|jsou|se)|jak (?:funguje|funguji|vznika|vznikaji|vznikla|vzniklo|se (?:vyrabi|vyrobi|dela|tvori|rika))|proc|kdo (?:vynalezl|objevil|byl|byla)|what (?:is|are|does)|how (?:does|do|is|are)|why (?:is|are|does|do)|who (?:invented|discovered)) [a-z0-9]+(?: [a-z0-9]+){0,12}$/.test(plain)&&
       !/\b(?:ja|me|mi|mne|muj|moj[a-z]*|meho|mem[a-z]*|mou|mam|jsem|jsi|jsme|ty|te|ti|tve[a-z]*|tvuj|tvoj[a-z]*|tobe|tebe|nas[a-z]*|mnou|mym|mych|my|mine|i|we|our|you|your[a-z]*|it|this|that|tohle|toto)\b/.test(plain)&&
       !/\b(?:elio|aplik|apk|[a-z]*pamat|pamet|[a-z]*pomen|[a-z]*pomina|hlas|mikrofon|ucet|uctu|hesl|poznam|ukol|archiv|kalendar|nastav|projekt|zprav|kod|stav|nasad|uloz|otevr|pridej|vytvor|zrus|oprav|zmen|smaz|vymaz|pripomen|vrat|nefunguj|nejde|neumi|nemen|nedela)/.test(plain)&&
       !/\b(?:remember|open|save|delete|update|settings|notes|task|app|voice|and|pak|then)\b/.test(plain)&&
       (!body.previous_intent||body.previous_intent==='chat');
+    const factual=isFactual(plain);
     const skipIntent=direct||smallTalk||arithmetic||factual;
     const intentStart=Date.now();
     let route='chat',subject='',classified=skipIntent;
@@ -1317,7 +1318,8 @@ odpověz přímo těmito hodnotami.
 
     let routing:{model:string,task:string,adapted:boolean,rated:boolean,fallback:boolean}|undefined;
     let preview='', emitPreview:undefined|((text:string)=>void);
-    // Keep provider frames private. Only publish cumulative prefixes of complete plain sentences.
+    let displayed=0,emitText:undefined|((delta:string)=>void);
+    // Display text as it arrives. Speech still needs complete sentences.
     const collectStream=async(response:Response)=>{
       if(!response.headers.get('content-type')?.includes('text/event-stream'))return new Response(await response.text());
       const reader=response.body!.getReader(), decoder=new TextDecoder('utf-8',{fatal:true});
@@ -1342,6 +1344,12 @@ odpověz přímo těmito hodnotami.
             if(promptFeedback?.blockReason||finishReason&& !['STOP','MAX_TOKENS'].includes(finishReason)){
               return Response.json({promptFeedback:{blockReason:'SAFETY'},usageMetadata});
             }
+          }
+          const visible=answer.trimStart();
+          if(emitText&&visible.length>displayed&&visible.length<=12000&&!internalArtifact(answer)&&
+             !/[\x60<>]|https?:\/\/|www\.|(?:Bearer|secret|password|heslo)\s*[:= ]/i.test(answer)){
+            emitText(visible.slice(displayed));
+            displayed=visible.length;
           }
           if(done)break;
           if(!finishReason&&answer.length<=2048&&!internalArtifact(answer)){
@@ -1421,7 +1429,7 @@ odpověz přímo těmito hodnotami.
           }
         }catch(error){
           observe('error');
-          if(!preview&&retry&&Date.now()<deadline)continue;
+          if(!displayed&&!preview&&retry&&Date.now()<deadline)continue;
           throw error;
         }
         if(!response.ok){
@@ -1442,12 +1450,12 @@ odpověz přímo těmito hodnotami.
         if(result.promptFeedback?.blockReason||['SAFETY','BLOCKLIST','PROHIBITED_CONTENT','SPII','RECITATION','IMAGE_SAFETY'].includes(candidate?.finishReason)){
           return language==='en'?'I cannot safely provide that answer.':'Tuhle odpověď nemohu bezpečně poskytnout.';
         }
-        if(candidate?.finishReason==='MAX_TOKENS'&&!preview&&retry&&Date.now()<deadline){observe('invalid');continue}
+        if(candidate?.finishReason==='MAX_TOKENS'&&!displayed&&!preview&&retry&&Date.now()<deadline){observe('invalid');continue}
         const answer=candidate?.content?.parts?.filter((p:any)=>!p.thought&&typeof p.text==='string')
           .map((p:any)=>p.text).join('').trim();
         if(!answer){
           observe('invalid');
-          if(!preview&&retry&&candidate?.finishReason==='MAX_TOKENS'&&Date.now()<deadline)continue;
+          if(!displayed&&!preview&&retry&&candidate?.finishReason==='MAX_TOKENS'&&Date.now()<deadline)continue;
           throw new ProviderError(502);
         }
         if(candidate?.finishReason==='MAX_TOKENS'){
@@ -1603,7 +1611,8 @@ odpověz přímo těmito hodnotami.
     const privateRecall = /\b(pamatujes|pamatuj|vzpominas|probirali|resili jsme|minule jsme|remember|previous chat|last conversation|we discussed|mluvili|mluvil|jinem rozhovoru|jinych rozhovorech|predchozich rozhovorech|drive|rikal jsem|psal jsem|minule|other chats|another conversation|earlier)\b/i.test(normalizedMessage);
     const explicitWeb = /\b(vyhledej|vyhledat|na internetu|search the web|look up online)\b/i.test(normalizedMessage);
     const localClock = /^(kolik je hodin|jaky je cas|kolik je ted hodin|jake je dnes datum|jaky je dnes den|what time is it|what is today.s date|what day is it)[?!. ]*$/i.test(normalizedMessage);
-    const sensitiveQuery = /\b(heslo|password|api key|api klic|access token|rodne cislo|cislo uctu|private key|tajny klic)\b/i.test(normalizedMessage) || /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(userMessage);
+    const isSensitive=(value:string)=> /\b(heslo|password|api key|api klic|access token|rodne cislo|cislo uctu|private key|tajny klic)\b/i.test(normalizeText(value)) || /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(value);
+    const sensitiveQuery=isSensitive(userMessage);
     const personalNarrative = /\b(moje|moji|muj|meho|mam|mel jsem|cit(im|il)|moje rodina|my family|my password|i feel|i have)\b/i.test(normalizedMessage);
     // Time words such as "today" must not turn a question about personal
     // records into a public search. This applies even without attached tasks.
@@ -2197,7 +2206,14 @@ Pokud výsledky nestačí, otevřeně to přiznej.
     });
     };
     // Other accounts require the entire answer for the internal-artifact filter.
-    if(!(founder&&body.stream===true&&factual&&route==='chat'&&!source&&!attachment&&
+    // Match repeat requests against the actual last exchange in this conversation.
+    const priorQuestion=history[history.length-2];
+    const repeatFact=body.use_history!==false&&classified&&/^(?:jeste jednou|zopakuj to|znovu|again|repeat that)$/.test(plain)&&
+      previous?.role==='assistant'&&typeof previous.content==='string'&&!internalArtifact(previous.content)&&
+      priorQuestion?.role==='user'&&typeof priorQuestion.content==='string'&&
+      isFactual(normalizeText(priorQuestion.content).replace(/[?!.]+$/,'').replace(/\s+/g,' ').trim())&&
+      !isSensitive(priorQuestion.content)&&!privateQuestion(priorQuestion.content)&&!internalArtifact(priorQuestion.content);
+    if(!(founder&&body.stream===true&&(factual||repeatFact)&&route==='chat'&&!source&&!attachment&&
       !privateWorkspace&&!sensitiveQuery&&!privateRecall&&!needsSearch&&!taskProposal&&
       !proposedMemory&&!userMemories.length&&!protectedQuestion))return await complete();
 
@@ -2209,6 +2225,7 @@ Pokud výsledky nestačí, otevřeně to přiznej.
           if(!closed)controller.enqueue(encoder.encode('data: '+JSON.stringify(event)+'\n\n'));
         };
         emitPreview=text=>send({preview:text});
+        if(body.stream_text===true)emitText=delta=>send({delta});
         void complete().then(async result=>send({final:await result.json()})).catch(()=>{
           const failure=respond({error:en?'Answer interrupted.':'Odpověď se přerušila.'},503);
           return failure.json().then(final=>send({final}));

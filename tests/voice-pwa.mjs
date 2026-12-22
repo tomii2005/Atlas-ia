@@ -728,3 +728,21 @@ console.log('Streaming speech continuation, cancellation and split UTF-8 frames 
  assert.equal(items.length,4);assert.equal(stream.append,null);
 }
 console.log('Multiple streamed sentences and queue draining passed');
+
+{
+ const first='**Motor** (4 takty)',answer=first+' spaluje palivo.';
+ const frames=[],spoken=[],shown=[];
+ const bubble={set textContent(text){frames.push(text)},remove(){}};
+ const env={...requestEnv,TextDecoder,ReadableStream,showThinking:()=>bubble,
+  addChatMessage:(_,text)=>shown.push(text),speakText:text=>spoken.push(text),
+  db:{functions:{async invoke(_,request){
+   assert.equal(request.body.stream_text,true);
+   const events=[{delta:first},{delta:answer.slice(first.length)},{final:{answer,conversation_title:'Test'}}];
+   return {data:new Response(events.map(e=>'data: '+JSON.stringify(e)+'\n\n').join(''))};
+  }}}
+ };
+ runInNewContext(parts('async function sendChatMessage(', "$('chat-send').addEventListener"),env);
+ await env.sendChatMessage('Jeste jednou',false);
+ assert.deepEqual(frames,[first+' …',answer+' …']);
+ assert.deepEqual(spoken,[answer]);assert.deepEqual(shown,['Jeste jednou',answer]);
+}
