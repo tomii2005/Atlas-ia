@@ -1860,7 +1860,7 @@ function speakText(text,force=false,timing,stream=null){
   let offset=0,active=null,timer=null,pollTimer=null;
   const valid=()=>epoch===voiceEpoch&&owner===currentUserId&&thread===currentConversationId&&!document.hidden;
   function dispose(){
-    if(stream)stream.finish=null;
+    if(stream)stream.append=stream.finish=null;
     window.ElioAvatar?.stop();
     clearTimeout(timer);clearTimeout(pollTimer);active=null;
     if(speakText.dispose===dispose)speakText.dispose=null;
@@ -1912,13 +1912,17 @@ function speakText(text,force=false,timing,stream=null){
     let waiting=false;
     if(stream){
       stream.abort=()=>{if(epoch===voiceEpoch)stopVoiceLoop()};
-      stream.finish=answer=>{
-        if(!valid()){stream.abort();return}
-        const tail=spokenAnswer(answer.slice(text.length).trim(),en);
+      let accepted=text;
+      const extend=(answer,done)=>{
+        if(!valid()||!answer.startsWith(accepted)){stream.abort();return}
+        const tail=spokenAnswer(answer.slice(accepted.length).trim(),en);
+        accepted=answer;
         if(tail)cleaned+=' '+tail;
-        stream.done=true;
-        if(waiting)next();
+        stream.done=done;
+        if(waiting){waiting=false;next()}
       };
+      stream.append=answer=>extend(answer,false);
+      stream.finish=answer=>extend(answer,true);
     }
     function next(){
       if(epoch!==voiceEpoch)return;
@@ -2532,13 +2536,22 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
 
     if(!error&&data?.body?.getReader){
       data=await readChatStream(data,preview=>{
-        if(stream||currentUserId!==usageOwner||thread!==currentConversationId||
+        if(currentUserId!==usageOwner||thread!==currentConversationId||
            generation!==conversationGeneration||document.hidden)return;
+        if(stream&&(!preview.startsWith(stream.preview)||preview===stream.preview))return;
+        const messages=$('chat-messages');
+        const follow=messages.scrollHeight-messages.scrollTop-messages.clientHeight<48;
         thinking.className='chat-message chat-assistant';
         thinking.textContent=preview+' …';
         $('chat-status').textContent=lang.value==='en'?'Writing…':'Dopisuji…';
-        stream={preview};
-        if(replyEpoch===voiceEpoch)speakText(preview,false,timing,stream);
+        if(follow)messages.scrollTop=messages.scrollHeight;
+        if(stream){
+          stream.preview=preview;
+          stream.append?.(preview);
+        }else{
+          stream={preview};
+          if(replyEpoch===voiceEpoch)speakText(preview,false,timing,stream);
+        }
       });
     }
     timing?.received();

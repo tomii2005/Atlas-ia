@@ -1317,7 +1317,7 @@ odpověz přímo těmito hodnotami.
 
     let routing:{model:string,task:string,adapted:boolean,rated:boolean,fallback:boolean}|undefined;
     let preview='', emitPreview:undefined|((text:string)=>void);
-    // Keep provider frames private. Only publish a complete plain opening sentence.
+    // Keep provider frames private. Only publish cumulative prefixes of complete plain sentences.
     const collectStream=async(response:Response)=>{
       if(!response.headers.get('content-type')?.includes('text/event-stream'))return new Response(await response.text());
       const reader=response.body!.getReader(), decoder=new TextDecoder('utf-8',{fatal:true});
@@ -1344,9 +1344,18 @@ odpověz přímo těmito hodnotami.
             }
           }
           if(done)break;
-          if(!preview&&!finishReason&&answer.length<=2048&&!internalArtifact(answer)){
-            const first=answer.trimStart().match(/^[\p{L} ,–-]{12,180}[.!?](?=\s+\p{Lu})/u)?.[0];
-            if(first){preview=first;emitPreview?.(first)}
+          if(!finishReason&&answer.length<=2048&&!internalArtifact(answer)){
+            const full=answer.trimStart();
+            let end=preview.length;
+            while(end<full.length){
+              const sentence=full.slice(end).match(/^\s*[\p{L}][\p{L} ,–-]{11,179}[.!?](?=\s+\p{Lu})/u)?.[0];
+              if(!sentence)break;
+              end+=sentence.length;
+            }
+            if(end>preview.length){
+              preview=full.slice(0,end);
+              emitPreview?.(preview);
+            }
           }
         }
       }finally{await reader.cancel().catch(()=>{})}
