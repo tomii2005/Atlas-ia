@@ -1848,11 +1848,11 @@ function resumeVoice(delay=voiceRules.resumeMs){
     startListening(false);
   },delay);
 }
-function speakText(text,force=false,timing){
+function speakText(text,force=false,timing,stream=null){
   const synth=window.speechSynthesis;
   if((!voiceEnabled&&!force)||!synth||document.hidden)return;
   const en=lang.value==='en',locale=en?'en-GB':'cs-CZ';
-  const cleaned=spokenAnswer(text,en);
+  let cleaned=spokenAnswer(text,en);
   if(!cleaned)return;
   timing?.queue();
   clearPlayback();
@@ -1860,6 +1860,7 @@ function speakText(text,force=false,timing){
   let offset=0,active=null,timer=null,pollTimer=null;
   const valid=()=>epoch===voiceEpoch&&owner===currentUserId&&thread===currentConversationId&&!document.hidden;
   function dispose(){
+    if(stream)stream.finish=null;
     window.ElioAvatar?.stop();
     clearTimeout(timer);clearTimeout(pollTimer);active=null;
     if(speakText.dispose===dispose)speakText.dispose=null;
@@ -1893,7 +1894,7 @@ function speakText(text,force=false,timing){
     replay.onclick=()=>{
       if(retryEpoch!==voiceEpoch||document.hidden||currentUserId!==owner||currentConversationId!==thread)return;
       if(interruptedLoop&&canListen())voiceLoop=true;
-      speakText(text,true);
+      speakText(stream?.answer||text,true);
     };
   }
   try{
@@ -1908,10 +1909,22 @@ function speakText(text,force=false,timing){
     const rate=voiceRate,pitch=Math.max(0.7,Math.min(1.3,Number($('voice-pitch').value)||1));
     const volume=Number($('voice-volume').value);
     voiceSpeaking=true;
+    let waiting=false;
+    if(stream){
+      stream.abort=()=>{if(epoch===voiceEpoch)stopVoiceLoop()};
+      stream.finish=answer=>{
+        if(!valid()){stream.abort();return}
+        const tail=spokenAnswer(answer.slice(text.length).trim(),en);
+        if(tail)cleaned+=' '+tail;
+        stream.done=true;
+        if(waiting)next();
+      };
+    }
     function next(){
       if(epoch!==voiceEpoch)return;
       if(!valid()){dispose();stopVoiceLoop();return}
       if(offset>=cleaned.length){
+        if(stream&&!stream.done){waiting=true;return}
         dispose();
         voiceSpeaking=false;
         if(voiceLoop)resumeVoice();
@@ -2492,15 +2505,16 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
 
   const thinking=showThinking();
   const thread=currentConversationId;
-  let routed='';
+  let routed='',stream=null;
   const prior=recentIntent?.owner===usageOwner&&recentIntent.thread===thread&&Date.now()-recentIntent.time<300000&&$('privacy-history').checked?recentIntent:null;
   try{
     const conversationId = currentConversationId;
     let attachment=null;
     if(file){if(file.size>2097152||!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw new Error('Unsupported file or max 2 MB exceeded');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});if(currentUserId!==usageOwner||currentConversationId!==conversationId)throw new Error('Session changed');attachment={mime_type:file.type,data};}
     timing?.send();
-    const {data,error} = await db.functions.invoke('elio-chat',{
+    let {data,error} = await db.functions.invoke('elio-chat',{
       body:{
+        stream:typeof TextDecoder==='function'&&typeof ReadableStream==='function',
         message,semantic:true,voice_input:voice===true,previous_request:prior?.message,previous_intent:prior?.action,
         attachment,
         conversation_id:conversationId,
@@ -2516,6 +2530,17 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
       }
     });
 
+    if(!error&&data?.body?.getReader){
+      data=await readChatStream(data,preview=>{
+        if(stream||currentUserId!==usageOwner||thread!==currentConversationId||
+           generation!==conversationGeneration||document.hidden)return;
+        thinking.className='chat-message chat-assistant';
+        thinking.textContent=preview+' …';
+        $('chat-status').textContent=lang.value==='en'?'Writing…':'Dopisuji…';
+        stream={preview};
+        if(replyEpoch===voiceEpoch)speakText(preview,false,timing,stream);
+      });
+    }
     timing?.received();
     timing?.finish('discarded');
     thinking.remove();
@@ -2539,7 +2564,10 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
 
     $('chat-status').textContent = '';
 
-    if(replyEpoch===voiceEpoch&&!document.hidden&&currentUserId===usageOwner&&currentConversationId===conversationId)speakText(data.answer,false,timing);
+    if(stream&&data.answer.startsWith(stream.preview)){
+      stream.answer=data.answer;
+      stream.finish?.(data.answer);
+    }else if(replyEpoch===voiceEpoch&&!document.hidden&&currentUserId===usageOwner&&currentConversationId===conversationId)speakText(data.answer,false,timing);
 
     // Current servers include the title. Older responses can refresh it
     // asynchronously without keeping hands-free mode or the composer locked.
@@ -2560,6 +2588,7 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
       }catch{ /* Keep the displayed answer and title. */ }
     })();
   }catch(error){
+    stream?.abort?.();
     if(currentUserId!==usageOwner||thread!==currentConversationId||generation!==conversationGeneration)return;
     const en=lang.value==='en';
     timing?.finish('error');
@@ -2574,6 +2603,7 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
     }
 
   }finally{
+    if(stream&&!stream.done)stream.abort?.();
     if(trackDraft){
       input.removeEventListener('input',discard);
       clearDraft.removeEventListener('click',discard);
@@ -2585,6 +2615,26 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
     $('new-chat').disabled = false;
     if(routed&&currentUserId===usageOwner&&thread===currentConversationId&&(!voice||replyEpoch===voiceEpoch)&&!document.hidden)await dispatchIntent(routed,message,voice);
   }
+}
+
+async function readChatStream(response,onPreview){
+  const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
+  let pending='';
+  try{
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)throw new Error(lang.value==='en'?'Answer interrupted.':'Odpověď se přerušila.');
+      pending+=decoder.decode(value,{stream:true});
+      const lines=pending.split(/\r?\n/);
+      pending=lines.pop();
+      for(const line of lines){
+        if(!line.startsWith('data:'))continue;
+        const event=JSON.parse(line.slice(5));
+        if(event.final)return event.final;
+        if(typeof event.preview==='string'&&event.preview)onPreview(event.preview);
+      }
+    }
+  }finally{await reader.cancel().catch(()=>{})}
 }
 
 $('chat-send').addEventListener('click',()=>{
