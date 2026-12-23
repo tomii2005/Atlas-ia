@@ -678,7 +678,7 @@ console.log('Speech-end deadline, late results, pauses and cancellation passed')
   assert.equal(items.length,3);assert.equal(items.at(-1).text.trim(),'Poté se sráží voda.');
   items.at(-1).onend();assert.equal(stream.finish,null);
  }
- const ctx={TextDecoder,lang:{value:'cs'}};
+ const ctx={TextDecoder,setTimeout,clearTimeout,lang:{value:'cs'}};
  runInNewContext(parts('async function readChatStream(', "$('chat-send').addEventListener"),ctx);
  const seen=[];
  const bytes=new TextEncoder().encode('data: '+JSON.stringify({preview:first})+'\n\ndata: '+JSON.stringify({final:{answer}})+'\n\n');
@@ -693,7 +693,7 @@ console.log('Streaming speech continuation, cancellation and split UTF-8 frames 
  const first='Mlha vzniká ochlazením vzduchu.',answer=first+' Poté se sráží voda.';
  const second=answer,full=second+' Vznikají kapičky.';
  const bubble={remove(){}},spoken=[],shown=[];
- const env={...requestEnv,TextDecoder,ReadableStream,showThinking:()=>bubble,
+ const env={...requestEnv,TextDecoder,ReadableStream,setTimeout,clearTimeout,showThinking:()=>bubble,
   addChatMessage:(_,text)=>shown.push(text),
   speakText(text,force,timing,stream){
    spoken.push(text);env.voiceEpoch++;
@@ -733,7 +733,7 @@ console.log('Multiple streamed sentences and queue draining passed');
  const first='**Motor** (4 takty)',answer=first+' spaluje palivo.';
  const frames=[],spoken=[],shown=[];
  const bubble={set textContent(text){frames.push(text)},remove(){}};
- const env={...requestEnv,TextDecoder,ReadableStream,showThinking:()=>bubble,
+ const env={...requestEnv,TextDecoder,ReadableStream,setTimeout,clearTimeout,showThinking:()=>bubble,
   addChatMessage:(_,text)=>shown.push(text),speakText:text=>spoken.push(text),
   db:{functions:{async invoke(_,request){
    assert.equal(request.body.stream_text,true);
@@ -746,3 +746,50 @@ console.log('Multiple streamed sentences and queue draining passed');
  assert.deepEqual(frames,[first+' …',answer+' …']);
  assert.deepEqual(spoken,[answer]);assert.deepEqual(shown,['Jeste jednou',answer]);
 }
+
+// An open response can stop delivering bytes without EOF. Even cancellation
+// can stay pending when the underlying transport is unresponsive.
+for(const mode of ['idle','edited','success']){
+ const timers=new Map(),shown=[];
+ let id=0,controller,cancels=0,sends=0,removed=false,aborted=false;
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const draft='Jak funguje motor?';
+ const input=requestFields['chat-input'];
+ input.value=draft;
+ requestFields['chat-attachment'].files=[];
+ const response=new Response(new ReadableStream({
+  start(c){controller=c},
+  cancel(){cancels++;return new Promise(()=>{})}
+ }));
+ const push=event=>controller.enqueue(new TextEncoder().encode('data: '+JSON.stringify(event)+'\n\n'));
+ const env={...requestEnv,TextDecoder,ReadableStream,lang:{value:'cs'},
+  setTimeout(fn,ms){timers.set(++id,{fn,ms});return id},clearTimeout(key){timers.delete(key)},
+  showThinking:()=>({remove(){removed=true}}),addChatMessage:(role,text)=>shown.push(text),
+  speakText(text,force,timing,stream){stream.abort=()=>{aborted=true};stream.finish=()=>{stream.done=true}},
+  loadConversation(){return new Promise(()=>{})},
+  db:{functions:{async invoke(){sends++;return {data:response}}}}
+ };
+ runInNewContext(parts('async function sendChatMessage(', "$('chat-send').addEventListener"),env);
+ const pending=env.sendChatMessage(draft);
+ await tick();
+ assert.equal(timers.size,1,'waiting for first stream frame needs a deadline');
+ const initial=id;
+ push({preview:'Motor spaluje palivo.'});await tick();
+ assert.ok(!timers.has(initial));assert.equal(timers.size,1);
+ if(mode==='success')push({final:{answer:'Motor spaluje palivo.',conversation_title:'Test'}});
+ else{
+  if(mode==='edited')input.value='Nová zpráva';
+  const timer=timers.get(id);
+  assert.equal(timer.ms,75000);timer.fn();
+ }
+ await tick();
+ assert.equal(env.isSending,false);
+ await pending;
+ assert.equal(timers.size,0);assert.equal(cancels,1);assert.equal(sends,1);
+ assert.ok(removed);assert.equal(aborted,mode!=='success');
+ for(const key of ['chat-send','chat-mic','new-chat'])assert.equal(requestFields[key].disabled,false);
+ assert.equal(input.value,mode==='edited'?'Nová zpráva':mode==='idle'?draft:'');
+ assert.deepEqual(shown,mode==='success'?[draft,'Motor spaluje palivo.']:[draft]);
+ if(mode!=='success')assert.match(requestFields['chat-status'].textContent,/75/);
+}
+console.log('Stream idle timeout, pending cancellation, draft safety and normal completion passed');
