@@ -2608,13 +2608,15 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
     })();
   }catch(error){
     stream?.abort?.();
+    stream=null;
     if(currentUserId!==usageOwner||thread!==currentConversationId||generation!==conversationGeneration)return;
     const en=lang.value==='en';
     timing?.finish('error');
     const restore=recoverable&&!input.value&&$('chat-attachment').files[0]===file;
     if(restore){input.value=draft;updateChatCount()}
     $('chat-status').textContent=(en?'Error: ':'Chyba: ')+(error?.message||(en?'Request failed.':'Požadavek selhal.'))+
-      (restore?(en?' Draft restored. Check the conversation before resending.':' Koncept obnoven. Před dalším odesláním zkontroluj rozhovor.'):'');
+      (restore&&error?.name!=='ChatStreamTimeout'?(en?' Draft restored. Check the conversation before resending.':' Koncept obnoven. Před dalším odesláním zkontroluj rozhovor.'):'');
+    if(error?.name==='ChatStreamTimeout')return;
     try{
       await loadConversation(thread,true);
     }catch(reloadError){
@@ -2639,10 +2641,24 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
 async function readChatStream(response,onPreview,onText){
   let partial='';
   const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
-  let pending='';
+  let pending='',idleTimer,expired=false;
+  // Do not wait for transport cleanup before unlocking the composer.
+  const cancel=()=>{void reader.cancel().catch(()=>{})};
+  const resetDeadline=()=>{
+    clearTimeout(idleTimer);
+    idleTimer=setTimeout(()=>{expired=true;cancel()},75000);
+  };
   try{
+    resetDeadline();
     for(;;){
       const {done,value}=await reader.read();
+      if(expired){
+        const error=new Error(lang.value==='en'
+          ?'No reply data for 75 seconds. Check the conversation before resending.'
+          :'Už 75 sekund nepřišla další část odpovědi. Před opakováním zkontroluj rozhovor.');
+        error.name='ChatStreamTimeout';
+        throw error;
+      }
       if(done)throw new Error(lang.value==='en'?'Answer interrupted.':'Odpověď se přerušila.');
       pending+=decoder.decode(value,{stream:true});
       const lines=pending.split(/\r?\n/);
@@ -2651,11 +2667,15 @@ async function readChatStream(response,onPreview,onText){
         if(!line.startsWith('data:'))continue;
         const event=JSON.parse(line.slice(5));
         if(event.final)return event.final;
+        if(event.delta||event.preview)resetDeadline();
         if(typeof event.delta==='string'&&event.delta){partial+=event.delta;onText?.(partial)}
         if(typeof event.preview==='string'&&event.preview)onPreview(event.preview);
       }
     }
-  }finally{await reader.cancel().catch(()=>{})}
+  }finally{
+    clearTimeout(idleTimer);
+    if(!expired)cancel();
+  }
 }
 
 $('chat-send').addEventListener('click',()=>{
