@@ -47,11 +47,13 @@ function articulation(t){
  if(!b)return [0,0];
  const blend=Math.min(62,(b.time-a.time)*(a.open===0 ? .42 : .7));
  const f=Math.max(0,1-(b.time-elapsed)/blend),k=f*f*(3-2*f);
- return [a.open+(b.open-a.open)*k,a.round+(b.round-a.round)*k];
+ // Lip rounding starts before the jaw reaches the next vowel.
+ const lead=b.round>a.round?ease(1-(b.time-elapsed)/Math.min(96,b.time-a.time)):k;
+ return [a.open+(b.open-a.open)*k,a.round+(b.round-a.round)*lead];
 }
 window.ElioAvatar={
  start(text,rate){
-  speech={cues:speechTrack(String(text),rate||1),index:0,at:performance.now()};
+  speech={question:/[?？]\s*$/.test(text),cues:speechTrack(String(text),rate||1),index:0,at:performance.now()};
   wake();
  },
  boundary(index){
@@ -87,8 +89,9 @@ function createJaw(image){
    const {dx,u,seam,depth}=edges[x];
    const lip=Math.max(0,1-u*u);
    const shape=lip**(1.12+round*.55+2.7*Math.max(0,round)**2);
-   const upper=seam-11*amount*shape;
-   const lower=seam+amount*(53*shape+7*lip);
+   const corner=amount*(1-round)*u*u*lip*(9+dx*.022);
+   const upper=seam-amount*(14*shape+5*lip)-corner;
+   const lower=seam+amount*(42*shape+12*lip)-corner;
    const gap=lower-upper;
    const chin=1130;
    // Orthographic projection around the ear-to-ear axis, with soft cheeks.
@@ -101,11 +104,13 @@ function createJaw(image){
     if(py>=upper&&py<lower){
      // Curved dental arch and a dim tongue inside the mouth.
      const v=(py-upper)/gap;
-     const tooth=Math.max(0,Math.min(1,(10-12*u*u-(py-upper))*.55))*Math.min(1,gap/22);
-     const tongue=Math.max(0,1-18*(v-.86)**2-2*u*u);
-     pixels[dest]=2+62*tooth+8*tongue;
-     pixels[dest+1]=6+140*tooth+27*tongue;
-     pixels[dest+2]=18+196*tooth+52*tongue;
+     const arch=10-11*u*u+2*Math.cos(dx*.15);
+     const tooth=ease((arch-(py-upper)+3)/6)*ease(gap/22)*(1-.55*round);
+     const tongue=Math.max(0,1-15*(v-.78)**2-2*u*u);
+     const light=ease(gap/16)*(.5+.5*lip);
+     pixels[dest]=2+light*(83*tooth+8*tongue);
+     pixels[dest+1]=6+light*(165*tooth+29*tongue);
+     pixels[dest+2]=18+light*(203*tooth+52*tongue);
      pixels[dest+3]=255;
      continue;
     }
@@ -195,6 +200,111 @@ function circuits(kind,time,opening){
  }
  ctx.restore();
 }
+// Both eyes share a fixation. The lids close quickly and reopen more slowly.
+// Small gaze shifts lead a change in attention, then settle back on the listener.
+const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+let focus=null,blinkAt=0,lookAt=0,lookX=0,lookY=0,lastPose=0;
+const pose={x:0,y:0,brow:0,inner:0,squint:0,nod:0};
+function expression(t,kind,opening){
+ const dt=Math.min(80,Math.max(0,t-lastPose));
+ if(!lastPose||t-lastPose>800){blinkAt=t+1200+rnd()*2200;lookAt=t}
+ lastPose=t;
+ const thinking=kind==='think',listening=kind==='listen',speaking=kind==='speak';
+ if(focus!==kind){focus=kind;lookAt=t}
+ if(t>=lookAt){
+  const aside=thinking&&rnd()<.78;
+  lookX=aside?(rnd()<.5?-10:10):(rnd()-.5)*(listening?3:6);
+  lookY=aside?-5:(rnd()-.5)*3;
+  lookAt=t+950+rnd()*1850;
+ }
+ if(t>blinkAt+220)blinkAt=t+(listening?3200:2200)+rnd()*3300;
+ const age=t-blinkAt;
+ pose.blink=ease(age/68)*(1-ease((age-84)/136));
+ const follow=(key,target,ms)=>{pose[key]+=(target-pose[key])*(1-Math.exp(-dt/ms))};
+ follow('x',lookX,40);follow('y',lookY,52);
+ const asking=speaking&&speech.question;
+ const accent=speaking?opening:0;
+ follow('brow',listening?8:thinking?-3:asking?8+accent*4:accent*7,115);
+ follow('inner',thinking?-7:listening?3:asking?4:0,155);
+ follow('squint',thinking?.19:listening?0:.055*accent,105);
+ follow('nod',listening?.5:accent*1.65,120);
+ return pose;
+}
+
+// Original portrait coordinates. Project the iris on a curved eyeball, then
+// occlude it with two independent lids. Keep the brow and temple texture.
+function createEyes(image){
+ const surface=document.createElement('canvas');
+ surface.width=543;surface.height=724;
+ const paint=surface.getContext('2d');
+ paint.drawImage(image,0,0,543,724);
+ const source=paint.getImageData(0,0,543,724).data;
+ const w=143,h=128,top=230;
+ const patch=paint.createImageData(w,h),pixels=patch.data;
+ const eyes=[-1,1].map(side=>{
+  const cx=545+side*170,left=(cx-143)/2;
+  const columns=Array.from({length:w},(_,x)=>{
+   const dx=(left+x)*2+1-cx,u=dx*side/81;
+   const arch=Math.max(0,1-u*u),falloff=ease(1-Math.abs(dx)/143);
+   const upper=603+42*u*u-6*u,lower=648-10*u*u-5*u;
+   return {dx,u,arch,falloff,upper,lower};
+  });
+  return {side,left,columns};
+ });
+ // Reuse the eye layer during fixation instead of resampling every frame.
+ let previous='';
+ return p=>{
+  const key=[p.x,p.y,p.brow,p.inner,p.squint*40,p.blink*40].map(n=>Math.round(n*4)).join(',');
+  if(key===previous)return surface;
+  previous=key;
+  for(const {side,left,columns} of eyes){
+   const closed=Math.min(1,p.blink+(1-p.blink)*p.squint);
+   for(let x=0;x<w;x++){
+    const {dx,u,arch,falloff,upper,lower}=columns[x];
+    const lift=(p.brow*(1+side*.09)+p.inner*ease(.55-u))*falloff;
+    const aperture=Math.max(0,lower-upper);
+    const lid=upper+closed*.81*aperture,base=lower-closed*.19*aperture;
+    for(let y=0;y<h;y++){
+     const py=(y+top)*2+1;
+     let sx=left+x,sy=top+y,shade=1;
+     const brow=ease((py-460)/83)*(1-ease((py-562)/42));
+     sy+=lift*brow*.5;
+     if(arch>0&&aperture>0){
+      if(py>=lid&&py<=base){
+       const radius=Math.sqrt(Math.max(0,1-(dx*dx+(py-625)**2)/6400));
+       const rim=ease(Math.min(py-upper,lower-py)/9);
+       sx-=.5*p.x*radius*rim;sy-=.5*p.y*radius*rim;
+       shade=1-.32*ease(1-(py-lid)/7);
+      }else if(py<lid&&py>574){
+       sy-=.5*(lid-upper)*ease((py-574)/(lid-574));
+       shade=1-.62*closed*ease(1-(lid-py)/6);
+      }else if(py>base&&py<688){
+       sy+=.5*(lower-base)*ease((688-py)/(688-base));
+      }
+     }
+     const ix=sx|0,iy=sy|0,ax=sx-ix,ay=sy-iy;
+     const a=(iy*543+ix)*4,b=a+543*4,d=(y*w+x)*4;
+     for(let k=0;k<4;k++){
+      pixels[d+k]=(k===3?1:shade)*((1-ay)*(source[a+k]*(1-ax)+source[a+4+k]*ax)+
+       ay*(source[b+k]*(1-ax)+source[b+4+k]*ax));
+     }
+    }
+   }
+   paint.putImageData(patch,left,top);
+  }
+  return surface;
+ };
+}
+let eyes=null,eyesDisabled=false;
+function drawEyes(p,dw,dh){
+ if(eyesDisabled)return;
+ try{
+  eyes??=createEyes(portrait);
+  const surface=eyes(p);
+  ctx.drawImage(surface,116,230,313,128,dw*(116/543-.5),dh*(230/724-.5),dw*313/543,dh*128/724);
+ }catch{eyesDisabled=true}
+}
+
 function draw(t){frame=0;if(document.hidden||host.hidden||!(host.offsetWidth&&host.offsetHeight))return;if(t-last<33){frame=requestAnimationFrame(draw);return}last=t;
 const listening=orb.classList.contains('active'), talking=!!speech&&!speech.paused;const thinking=!!document.querySelector('.elio-thinking');const color=listening?'#48dfcf':thinking&&!talking?'#a78bfa':'#38baff';
 ctx.clearRect(0,0,320,400);
@@ -203,12 +313,15 @@ if(portrait.complete&&portrait.naturalWidth){
  const motion=!reduced.matches;
  const phase=t/1000;
  const sway=motion?Math.sin(phase*.72)*.7:0;
- const nod=motion?(talking?Math.sin(phase*3.1)*.65:listening?Math.sin(phase*1.1)*.35:0):0;
- const breath=motion?1.008+Math.sin(phase*1.25)*.004:1;
- ctx.save();ctx.translate(160+sway,200+nod);ctx.rotate(motion?Math.sin(phase*.58)*.003:0);ctx.scale(breath,breath);
- const shape=articulation(t);
- ctx.drawImage(talkingPortrait(shape),-dw/2,-dh/2,dw,dh);
  const kind=talking?'speak':listening?'listen':thinking?'think':null;
+ const shape=articulation(t);
+ const face=motion&&!speech?.paused?expression(t,kind,shape[0]):null;
+ const breath=motion?1.008+Math.sin(phase*1.25)*.004:1;
+ ctx.save();ctx.translate(160+sway,200+(face?.nod||0));ctx.rotate(motion?Math.sin(phase*.58)*.003:0);ctx.scale(breath,breath);
+ ctx.drawImage(portrait,-dw/2,-dh/2,dw,dh);
+ if(face)drawEyes(face,dw,dh);
+ const lower=talkingPortrait(shape);
+ if(lower!==portrait)ctx.drawImage(lower,0,288,360,192,-dw/2,dh*.1,dw,dh*.4);
  if(motion&&kind)circuits(kind,phase,shape[0]);
  ctx.restore();
  // Subtle status aura, never paint over the portrait.
