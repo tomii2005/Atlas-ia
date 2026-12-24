@@ -1848,7 +1848,7 @@ function resumeVoice(delay=voiceRules.resumeMs){
     startListening(false);
   },delay);
 }
-function speakText(text,force=false,timing,stream=null){
+function speakText(text,force=false,timing,stream=null,tone=''){
   const synth=window.speechSynthesis;
   if((!voiceEnabled&&!force)||!synth||document.hidden)return;
   const en=lang.value==='en',locale=en?'en-GB':'cs-CZ';
@@ -1897,7 +1897,7 @@ function speakText(text,force=false,timing,stream=null){
       replay.onclick=()=>{
         if(retryEpoch!==voiceEpoch||document.hidden||currentUserId!==owner||currentConversationId!==thread)return;
         if(interruptedLoop&&canListen())voiceLoop=true;
-        speakText(answer,true);
+        speakText(answer,true,null,null,tone);
       };
     }
     // A provisional sentence may still be replaced or the stream may fail.
@@ -2003,7 +2003,7 @@ function speakText(text,force=false,timing,stream=null){
             started=true;clearTimeout(timer);
             speechStarted=true;
             timing?.start();
-            window.ElioAvatar?.start(part,rate);
+            window.ElioAvatar?.start(part,rate,tone,offset===part.length);
             armWatchdog();
             // Some engines omit "end". Require observable speech followed by
             // two idle polls. Never infer completion while paused or pending.
@@ -2520,6 +2520,7 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
   const prior=recentIntent?.owner===usageOwner&&recentIntent.thread===thread&&Date.now()-recentIntent.time<300000&&$('privacy-history').checked?recentIntent:null;
   try{
     const conversationId = currentConversationId;
+    const tone=globalThis.window?.ElioAvatar?.replyTone?.(message,prior?.message)||'';
     let attachment=null;
     if(file){if(file.size>2097152||!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw new Error('Unsupported file or max 2 MB exceeded');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});if(currentUserId!==usageOwner||currentConversationId!==conversationId)throw new Error('Session changed');attachment={mime_type:file.type,data};}
     timing?.send();
@@ -2563,7 +2564,7 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
           stream.append?.(preview);
         }else{
           stream={preview};
-          if(replyEpoch===voiceEpoch)speakText(preview,false,timing,stream);
+          if(replyEpoch===voiceEpoch)speakText(preview,false,timing,stream,tone);
         }
       },render);
     }
@@ -2594,7 +2595,7 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
       stream.answer=data.answer;
       stream.finish?.(data.answer);
       if(generation===conversationGeneration)stream.offerReplay?.(data.answer);
-    }else if(replyEpoch===voiceEpoch&&!document.hidden&&currentUserId===usageOwner&&currentConversationId===conversationId)speakText(data.answer,false,timing);
+    }else if(replyEpoch===voiceEpoch&&!document.hidden&&currentUserId===usageOwner&&currentConversationId===conversationId)speakText(data.answer,false,timing,null,tone);
 
     // Current servers include the title. Older responses can refresh it
     // asynchronously without keeping hands-free mode or the composer locked.
@@ -3495,7 +3496,7 @@ updateVoiceButtons();
 localizeApp();
 </script>
 
- <script src="/Atlas-ia/js/living-avatar.js?v=4018fb95"></script>
+ <script src="/Atlas-ia/js/living-avatar.js?v=f6f6881b"></script>
  <script src="/Atlas-ia/js/pwa.js"></script>
   
 </body>
