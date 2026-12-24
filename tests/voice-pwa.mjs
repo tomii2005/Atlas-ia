@@ -948,17 +948,56 @@ console.log('Stream replay waits for a matching final answer and respects cancel
 console.log('Portrait depth, bidirectional projection, touch and fallback passed');
 {
  const script=readFileSync('js/living-avatar.js','utf8');
- const ctx={window:{},performance:{now:()=>100},wake(){},reduced:{matches:false},rnd:()=>.5};
+ const ctx={window:{},performance:{now:()=>ctx.t||0},wake(){},reduced:{matches:false},rnd:()=>.5};
  runInNewContext(script.slice(script.indexOf('let speech='),script.indexOf('// Project a hinged jaw'))+
   script.slice(script.indexOf('const ease='),script.indexOf('// Original portrait coordinates.')),ctx);
- for(const [text,emotion] of [['Ahoj Tomáši!','smile'],['Možná ano.','doubt'],['Páni!','surprise'],['To je motor.','']]){
+ for(const [text,emotion] of [['Ahoj Tomáši!','smile'],['Možná ano.','doubt'],['Páni!','surprise'],['To je motor.',''],['Je mi líto, že to nevyšlo.','care']]){
   assert.equal(ctx.expressionCue(text),emotion);
   ctx.window.ElioAvatar.start(text,1);
   let pose;
   for(let i=0;i<10;i++)pose=ctx.expression((ctx.t=(ctx.t||0)+60),'speak',.5);
-  for(const key of ['smile','doubt','surprise'])assert.equal(pose[key]>.8,emotion===key);
+  for(const key of ['smile','doubt','surprise','care'])assert.equal(pose[key]>.8,emotion===key);
  }
  const [f,s,m]=ctx.speechTrack('fsm',1);
  assert.ok(f.teeth>s.teeth&&s.teeth>m.teeth);
  assert.equal(m.open,0);
+
+ const api=ctx.window.ElioAvatar;
+ const text='Ahoj! Je mi líto, že to nevyšlo. Možná zítra. Chceš to zkusit?';
+ api.start(text,1);
+ assert.equal(ctx.phraseAt(ctx.t).cue,'smile');
+ const frames=ctx.speechTrack(text,1);
+ for(const [word,cue] of [['Je mi','care'],['Možná','doubt'],['Chceš','']]){
+  const i=text.indexOf(word);
+  ctx.t+=250;
+  api.boundary(i);
+  assert.equal(ctx.phraseAt(ctx.t).cue,cue);
+  assert.equal(ctx.voiceTime(ctx.t),frames[i].time);
+ }
+ assert.equal(ctx.phraseAt(ctx.t).question,0);
+ api.boundary(text.indexOf('?'));
+ assert.equal(ctx.phraseAt(ctx.t).question,1);
+ // A word that took longer than expected slows subsequent mouth cues.
+ api.start('Má máma má',1);
+ const word=ctx.speechTrack('Má máma má',1)[3].time;
+ ctx.t+=word*1.6;api.boundary(3);
+ const speed=ctx.voiceTime(ctx.t+100)-word;
+ assert.ok(speed<100&&speed>=68);
+ ctx.t+=100;api.boundary(3);api.boundary(0);
+ assert.equal(ctx.voiceTime(ctx.t),word+speed);
+ api.pause();ctx.t+=500;api.pause();api.boundary(8);
+ assert.equal(ctx.articulation(ctx.t)[0],0);
+ api.resume();assert.equal(ctx.voiceTime(ctx.t),word+speed);
+ api.stop();
+ api.start('Má máma má',1);
+ ctx.t+=word*.75;api.boundary(3);
+ assert.ok(ctx.voiceTime(ctx.t+100)>word+100);
+ api.stop();
+ const look=(ms,kind)=>ctx.expression(ctx.t+=ms,kind,0).x;
+ look(1000,'think');
+ assert.ok(Math.abs(look(200,'think'))>6);
+ look(60,'listen');
+ assert.ok(Math.abs(look(80,'listen'))<1);
+ assert.equal(ctx.expressionCue('Ahoj, to mě mrzí.'),'care');
+ console.log('Sentence expressions, gaze return and adaptive word timing passed');
 }
