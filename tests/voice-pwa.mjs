@@ -898,6 +898,24 @@ console.log('Stream replay waits for a matching final answer and respects cancel
   if(!sign)assert.ok(Math.abs(centre(226)-159.5)<.2);
   else assert.ok(sign*(centre(226)-centre(80))>3);
  }
+ // Rear contour must stay rounded below the ears. Check the actual lower
+ // silhouette during speech at both tilt limits, including the chin pole.
+ assert.ok(ctx.skullPoint(Math.PI,298).z < -75);
+ assert.ok(ctx.skullPoint(Math.PI,344).z < -30);
+ for(const yaw of [-Math.PI/2,0,Math.PI/2,3*Math.PI/4,Math.PI]){
+  for(const pitch of [-.115,.115]){
+   ctx.model.render({yaw,pitch},1);
+   let bottom=0;
+   for(let y=275;y<h;y++){
+    const row=pixels.subarray(y*w*4,(y+1)*w*4).filter((n,i)=>i%4===3);
+    const left=row.indexOf(255);
+    if(left<0)continue;
+    bottom=y;
+    assert.ok(row.slice(left,row.lastIndexOf(255)+1).every(n=>n===255),'Gap below jaw '+[yaw,pitch,y]);
+   }
+   assert.ok(bottom>350&&bottom<h-4,'Cropped chin '+[yaw,pitch,bottom]);
+  }
+ }
  events.pointerdown({clientX:w,clientY:0});
  assert.equal(ctx.pose.x,1);assert.equal(ctx.pose.y,-1);
  const aim=ctx.headAngles(180,{x:0,nod:0},null);

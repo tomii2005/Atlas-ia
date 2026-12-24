@@ -332,16 +332,28 @@ function faceDepth(x,y){
 const sections=[
  [2,0,-12,-12],[9,39,30,-55],[25,71,59,-89],[52,96,79,-117],
  [90,113,91,-135],[130,119,99,-142],[160,116,100,-139],
- [185,114,97,-132],[215,114,99,-119],[245,108,104,-96],
- [275,102,104,-56],[298,92,102,-20],[322,79,103,10],
- [344,63,100,34],[366,42,96,46],[389,14,88,57],[397,0,75,75]
+ [185,114,97,-139],[215,114,99,-133],[245,108,104,-123],
+ [275,102,104,-108],[298,92,102,-91],[322,81,103,-69],
+ [344,69,101,-45],[366,56,98,-16],[380,42,94,8],
+ [389,29,89,27],[395,15,80,46],[397,0,65,65]
 ];
+// Monotone cubic contours keep the occiput and underside tangent at each ring.
+function sectionValue(i,k,t){
+ const slope=j=>(sections[j][k]-sections[j-1][k])/(sections[j][0]-sections[j-1][0]);
+ const tangent=j=>{
+  if(j===0)return slope(1);
+  if(j===sections.length-1)return slope(j);
+  const a=slope(j),b=slope(j+1);
+  return a*b<=0?0:2*a*b/(a+b);
+ };
+ const a=sections[i-1],b=sections[i],span=b[0]-a[0];
+ return a[k]+(b[k]-a[k])*ease(t)+span*t*(1-t)*((1-t)*tangent(i-1)-t*tangent(i));
+}
 function skullPoint(angle,v){
  let i=1;
  while(i<sections.length-1&&v>sections[i][0])i++;
  const a=sections[i-1],b=sections[i],t=(v-a[0])/(b[0]-a[0]);
- const interpolate=k=>a[k]+(b[k]-a[k])*t;
- const radius=interpolate(1),front=interpolate(2),back=interpolate(3);
+ const radius=sectionValue(i,1,t),front=sectionValue(i,2,t),back=sectionValue(i,3,t);
  const ca=Math.cos(angle),sa=Math.sin(angle),x=sa*radius,y=v-200;
  const side=Math.abs(angle);
  const ear=ease((32-Math.hypot((side-1.6)*119,(y+8)*.8))/13);
@@ -353,7 +365,8 @@ function skullPoint(angle,v){
   const lips=11*Math.exp(-((y-70)**2)/410)+9*Math.exp(-((y-108)**2)/550);
   z+=ease(radius/65)*ease(ca/.86)*(nose+lips+detail*.69+18*(1-ca));
  }
- return {x:x+sa*ear*13,y,z,u:160+x,v,ear};
+ // Compress the beard tip vertically, retaining the original texture.
+ return {x:x+sa*ear*13,y:y-17*ease((v-312)/85),z,u:160+x,v,ear};
 }
 
 // Unwrapped copper paths, illuminated vias, acoustic rings and the rear core.
@@ -465,7 +478,8 @@ function reliefRenderer(){
  const {board,layer}=circuitBoard();
  for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
   const angle=(col/(cols-1)-.5)*Math.PI*2;
-  const v=2+395*row/(rows-1);
+  // Extra rings at the two poles prevent a pointed silhouette.
+  const v=2+395*(1-Math.cos(Math.PI*row/(rows-1)))/2;
   const p=skullPoint(angle,v);
   const l=skullPoint(angle-.01,v),r=skullPoint(angle+.01,v);
   const top=skullPoint(angle,Math.max(2,v-2)),bottom=skullPoint(angle,Math.min(397,v+2));
@@ -473,7 +487,7 @@ function reliefRenderer(){
   const nx=-az*by,ny=az*bx-ax*bz,nz=ax*by,n=Math.hypot(nx,ny,nz)||1;
   vertices.push({...p,nx:nx/n,ny:ny/n,nz:nz/n,
    trace:768*col/(cols-1),mix:ease((Math.abs(angle)-.91)/.57),
-   jaw:ease((p.y-53)/70)*ease(Math.cos(angle)),px:0,py:0,pz:0,light:1,rim:0});
+   jaw:ease((p.y-53)/70)*ease(Math.cos(angle))*ease((397-v)/40),px:0,py:0,pz:0,light:1,rim:0});
  }
  const waves=new Float32Array(512);
  let thinking=false;
