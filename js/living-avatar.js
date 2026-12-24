@@ -2,8 +2,8 @@
 'use strict';
 const orb=document.getElementById('voice-orb');
 if(!orb||document.getElementById('living-avatar'))return;
-const host=document.createElement('div');host.id='living-avatar';host.style.cssText='position:relative;width:min(72vw,330px,38vh);height:auto;aspect-ratio:4/5;flex:none;background:transparent;border-radius:0;overflow:hidden';
-const canvas=document.createElement('canvas');canvas.width=320;canvas.height=400;canvas.style.cssText='width:100%;height:100%;display:block';host.append(canvas);
+const host=document.createElement('div');host.id='living-avatar';host.style.cssText='position:relative;width:min(72vw,330px,38vh);height:auto;aspect-ratio:4/5;min-height:0;max-width:100%;flex:0 1 auto;background:transparent;border-radius:0;overflow:hidden';
+const canvas=document.createElement('canvas');canvas.width=320;canvas.height=400;canvas.style.cssText='width:100%;height:100%;object-fit:contain;display:block';host.append(canvas);
 const screen=canvas.getContext('2d');let ctx=screen;if(!ctx||typeof Path2D!=='function')return;
 orb.before(host);
 const toggle=document.createElement('button');toggle.type='button';toggle.className='secondary';toggle.style.cssText='width:auto;align-self:center';document.getElementById('voice-status').before(toggle);
@@ -715,5 +715,20 @@ const [amount,round]=articulation(t),open=2+8*amount,width=33-14*round;
 ctx.fillStyle='#020913';ctx.beginPath();ctx.ellipse(160,270,width,open,0,0,Math.PI*2);ctx.fill();ctx.stroke();
 ctx.globalAlpha=reduced.matches ? .8 : .65+.25*Math.sin(t/900);ctx.strokeRect(145,65,30,30);ctx.strokeRect(151,71,18,18);ctx.globalAlpha=1;frame=requestAnimationFrame(draw)}
 function wake(){if(!frame&&!document.hidden&&!host.hidden&&host.getClientRects().length)frame=requestAnimationFrame(draw)}
+// The stage shrinks when status, replay or manual input takes space.
+// Keep the full 320×400 canvas, including its touch target, inside it.
+function fitPortrait(width,height,waveHeight){
+ return Math.max(0,Math.floor(Math.min(width,(height-waveHeight)*.8)));
+}
+if(typeof ResizeObserver==='function'){
+ const stage=host.parentElement,wave=stage.querySelector('.voice-wave');
+ const resize=new ResizeObserver(([entry])=>{
+  const {width,height}=entry.contentRect;
+  const limit=fitPortrait(width,height,wave?.offsetHeight||0);
+  host.style.maxWidth=limit+'px';
+  if(limit)wake();
+ });
+ resize.observe(stage);
+}
 new MutationObserver(wake).observe(document.getElementById('view-voice'),{attributes:true,attributeFilter:['class']});document.addEventListener('visibilitychange',wake);toggle.addEventListener('click',wake);wake();
 })();

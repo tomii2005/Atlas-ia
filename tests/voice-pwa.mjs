@@ -1056,3 +1056,36 @@ console.log('Portrait depth, bidirectional projection, touch and fallback passed
  assert.deepEqual(starts,[['care',true],['care',false]]);
  console.log('Reply tone, privacy, topic changes and streamed chunks passed');
 }
+
+// A long editor report used to leave ~233px for a 351px portrait on iPhone.
+{
+ const script=readFileSync('js/living-avatar.js','utf8');
+ const stage={querySelector:()=>wave},host={parentElement:stage,style:{}},wave={offsetHeight:28};
+ let callback,wakes=0;
+ const env={host,wake(){wakes++},ResizeObserver:class{
+  constructor(fn){callback=fn}
+  observe(node){assert.equal(node,stage)}
+ }};
+ runInNewContext(script.slice(script.indexOf('function fitPortrait('),script.indexOf('new MutationObserver(wake)')),env);
+ for(const [width,height,bar] of [[0,0,0],[348,233,28],[348,320,28],[310,155,0],[280,90,0],[280,180,28],[340,450,28]]){
+  wave.offsetHeight=bar;
+  callback([{contentRect:{width,height}}]);
+  const limit=parseFloat(host.style.maxWidth);
+  assert.ok(limit<=width&&limit*1.25+bar<=height);
+  assert.equal(limit,Math.floor(Math.min(width,(height-bar)*.8)));
+ }
+ assert.equal(wakes,6);
+ const target={replaceChildren(node){this.child=node}};
+ const doc={createElement(tag){return {tag,style:{},append(...nodes){this.children=nodes}}}};
+ const ui={document:doc,$:id=>{assert.equal(id,'app-status');return target},lang:{value:'cs'}};
+ runInNewContext(parts('function showHealthReport(', 'async function syncRelease('),ui);
+ const report='Kontrola <test> '.repeat(60);
+ ui.showHealthReport(report);
+ const details=target.child;
+ assert.equal(details.tag,'details');assert.ok(!details.open);
+ assert.equal(details.children[0].tag,'summary');
+ assert.match(details.children[0].textContent,/Podrobnosti/);
+ assert.equal(details.children[1].textContent,report);
+ assert.match(details.children[1].style.cssText,/overflow:auto/);
+ console.log('Collapsible system check and responsive voice portrait passed');
+}
