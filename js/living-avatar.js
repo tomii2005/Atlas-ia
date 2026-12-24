@@ -18,23 +18,25 @@ function speechTrack(text,rate){
  let time=0;
  for(let i=0;i<text.length;i++){
   const c=text[i].toLowerCase();
-  let open=.26,round=0,ms=60;
+  let open=.26,round=0,ms=60,teeth=0;
   if(/[bmp]/.test(c)){open=0;ms=86}
   else if(/[aá]/.test(c)){open=1;ms=103}
   else if(/[eéě]/.test(c)){open=.68;round=-.14;ms=94}
   else if(/[iíyý]/.test(c)){open=.38;round=-.23;ms=90}
   else if(/[oó]/.test(c)){open=.85;round=.68;ms=108}
   else if(/[uúůw]/.test(c)){open=.49;round=1;ms=100}
-  else if(/[fvsz]/.test(c)){open=.14;ms=71}
+  else if(/[fv]/.test(c)){open=.16;teeth=1;ms=77}
+  else if(/[szc]/.test(c)){open=.19;round=-.14;teeth=.58;ms=74}
+  else if(c==='h'&&/[cC]/.test(text[i-1])){open=.36;ms=53}
   else if(/[šžčř]/.test(c)){round=.35;ms=76}
   else if(/[.!?…]/.test(c)){open=0;ms=235}
   else if(/[,;:–—]/.test(c)){open=0;ms=145}
   else if(/\s/.test(c)){open=0;ms=42}
   if(/[áéíóúůý]/.test(c))ms*=1.53;
-  cues.push({time,open,round});
+  cues.push({time,open,round,teeth});
   time+=ms/rate;
  }
- cues.push({time,open:0,round:0});
+ cues.push({time,open:0,round:0,teeth:0});
  return cues;
 }
 function articulation(t){
@@ -49,11 +51,19 @@ function articulation(t){
  const f=Math.max(0,1-(b.time-elapsed)/blend),k=f*f*(3-2*f);
  // Lip rounding starts before the jaw reaches the next vowel.
  const lead=b.round>a.round?ease(1-(b.time-elapsed)/Math.min(96,b.time-a.time)):k;
- return [a.open+(b.open-a.open)*k,a.round+(b.round-a.round)*lead];
+ return [a.open+(b.open-a.open)*k,a.round+(b.round-a.round)*lead,a.teeth+(b.teeth-a.teeth)*k];
+}
+// Local expression cues, scoped to the current utterance.
+function expressionCue(text){
+ const line=String(text).trim().toLowerCase();
+ if(/^(?:nejsem si jist|možná|těžko říct|perhaps|maybe|i.m not sure)/.test(line))return 'doubt';
+ if(/^(?:páni|vážně\?|opravdu\?|wow|really\?|to je překvapení)/.test(line))return 'surprise';
+ if(/^(?:ahoj|čau|děkuji|díky|výborně|skvělé|gratuluji|hello|hi\b|thanks|great job)/.test(line))return 'smile';
+ return '';
 }
 window.ElioAvatar={
  start(text,rate){
-  speech={question:/[?？]\s*$/.test(text),cues:speechTrack(String(text),rate||1),index:0,at:performance.now()};
+  speech={cue:expressionCue(text),question:/[?？]\s*$/.test(text),cues:speechTrack(String(text),rate||1),index:0,at:performance.now()};
   wake();
  },
  boundary(index){
@@ -82,14 +92,14 @@ function createJaw(image){
   const seam=980+7*Math.exp(-dx*dx/1350)+14*Math.pow(u,9);
   return {dx,u,seam,depth:Math.max(0,1-dx*dx/155000)};
  });
- return (amount,round)=>{
+ return (amount,round,teeth,smile)=>{
   const angle=.13*amount,sin=Math.sin(angle),cos=Math.cos(angle);
   const hinge=700;
   for(let x=0;x<width;x++){
    const {dx,u,seam,depth}=edges[x];
    const lip=Math.max(0,1-u*u);
    const shape=lip**(1.12+round*.55+2.7*Math.max(0,round)**2);
-   const corner=amount*(1-round)*u*u*lip*(9+dx*.022);
+   const corner=smile*44*u*u*lip+amount*(1-round)*u*u*lip*(9+dx*.022);
    const upper=seam-amount*(14*shape+5*lip)-corner;
    const lower=seam+amount*(42*shape+12*lip)-corner;
    const gap=lower-upper;
@@ -104,8 +114,8 @@ function createJaw(image){
     if(py>=upper&&py<lower){
      // Curved dental arch and a dim tongue inside the mouth.
      const v=(py-upper)/gap;
-     const arch=10-11*u*u+2*Math.cos(dx*.15);
-     const tooth=ease((arch-(py-upper)+3)/6)*ease(gap/22)*(1-.55*round);
+     const arch=10+teeth*6-11*u*u+2*Math.cos(dx*.15);
+     const tooth=ease((arch-(py-upper)+3)/6)*ease(gap/(22-15*teeth))*(1-.55*round);
      const tongue=Math.max(0,1-15*(v-.78)**2-2*u*u);
      const light=ease(gap/16)*(.5+.5*lip);
      pixels[dest]=2+light*(83*tooth+8*tongue);
@@ -134,11 +144,11 @@ function createJaw(image){
  };
 }
 let jaw=null,jawDisabled=false;
-function talkingPortrait([amount,round]){
- if(jawDisabled||(!amount&&!round))return portrait;
+function talkingPortrait([amount,round,teeth=0],smile=0){
+ if(jawDisabled||(!amount&&!round&&!smile))return portrait;
  try{
   jaw??=createJaw(portrait);
-  return jaw(amount,round);
+  return jaw(amount,round,teeth,smile);
  }catch{
   jawDisabled=true;
   return portrait;
@@ -204,7 +214,7 @@ function circuits(kind,time,opening){
 // Small gaze shifts lead a change in attention, then settle back on the listener.
 const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
 let focus=null,blinkAt=0,lookAt=0,lookX=0,lookY=0,lastPose=0;
-const pose={x:0,y:0,brow:0,inner:0,squint:0,nod:0};
+const pose={x:0,y:0,brow:0,inner:0,squint:0,nod:0,smile:0,doubt:0,surprise:0};
 function expression(t,kind,opening){
  const dt=Math.min(80,Math.max(0,t-lastPose));
  if(!lastPose||t-lastPose>800){blinkAt=t+1200+rnd()*2200;lookAt=t}
@@ -224,9 +234,10 @@ function expression(t,kind,opening){
  follow('x',lookX,40);follow('y',lookY,52);
  const asking=speaking&&speech.question;
  const accent=speaking?opening:0;
+ for(const key of ['smile','doubt','surprise'])follow(key,speaking&&speech.cue===key?1:0,140);
  follow('brow',listening?8:thinking?-3:asking?8+accent*4:accent*7,115);
  follow('inner',thinking?-7:listening?3:asking?4:0,155);
- follow('squint',thinking?.19:listening?0:.055*accent,105);
+ follow('squint',thinking?.19:listening?0:.055*accent+.1*pose.smile,105);
  follow('nod',listening?.5:accent*1.65,120);
  return pose;
 }
@@ -261,9 +272,9 @@ function createEyes(image){
    const closed=Math.min(1,p.blink+(1-p.blink)*p.squint);
    for(let x=0;x<w;x++){
     const {dx,u,arch,falloff,upper,lower}=columns[x];
-    const lift=(p.brow*(1+side*.09)+p.inner*ease(.55-u))*falloff;
+    const lift=(p.surprise*12+p.doubt*side*11+p.brow*(1+side*.09)+p.inner*ease(.55-u))*falloff;
     const aperture=Math.max(0,lower-upper);
-    const lid=upper+closed*.81*aperture,base=lower-closed*.19*aperture;
+    const lid=upper+closed*.81*aperture-p.surprise*3*arch,base=lower-closed*.19*aperture;
     for(let y=0;y<h;y++){
      const py=(y+top)*2+1;
      let sx=left+x,sy=top+y,shade=1;
@@ -305,8 +316,6 @@ function drawEyes(p,dw,dh){
  }catch{eyesDisabled=true}
 }
 
-// A front-facing relief in portrait pixels. Use short turns only: the source
-// portrait contains no profile texture. The ears sit close to the pivot.
 function faceDepth(x,y){
  const u=Math.abs(x);
  const bump=(a,b,w,h)=>Math.exp(-(((u-a)/w)**2+((y-b)/h)**2));
@@ -317,6 +326,87 @@ function faceDepth(x,y){
   +32*bump(0,26,17,18)+17*bump(0,0,13,39)
   -12*bump(46,-26,29,17)+8*bump(46,-52,38,15);
 }
+// Closed cross sections in portrait coordinates. Each row gives the image
+// height, half-width, front plane and occipital contour. The lower rings
+// converge towards the chin instead of mirroring the face on the back.
+const sections=[
+ [2,0,-12,-12],[9,39,30,-55],[25,71,59,-89],[52,96,79,-117],
+ [90,113,91,-135],[130,119,99,-142],[160,116,100,-139],
+ [185,114,97,-132],[215,114,99,-119],[245,108,104,-96],
+ [275,102,104,-56],[298,92,102,-20],[322,79,103,10],
+ [344,63,100,34],[366,42,96,46],[389,14,88,57],[397,0,75,75]
+];
+function skullPoint(angle,v){
+ let i=1;
+ while(i<sections.length-1&&v>sections[i][0])i++;
+ const a=sections[i-1],b=sections[i],t=(v-a[0])/(b[0]-a[0]);
+ const interpolate=k=>a[k]+(b[k]-a[k])*t;
+ const radius=interpolate(1),front=interpolate(2),back=interpolate(3);
+ const ca=Math.cos(angle),sa=Math.sin(angle),x=sa*radius,y=v-200;
+ const side=Math.abs(angle);
+ const ear=ease((32-Math.hypot((side-1.6)*119,(y+8)*.8))/13);
+ const slope=.5*(front-back);
+ let z=back+slope*(1+ca);
+ if(ca>0){
+  const detail=faceDepth(x,y)-faceDepth(0,y);
+  const nose=24*Math.exp(-((y-26)**2)/324)+12*Math.exp(-(y*y)/1340);
+  const lips=11*Math.exp(-((y-70)**2)/410)+9*Math.exp(-((y-108)**2)/550);
+  z+=ease(radius/65)*ease(ca/.86)*(nose+lips+detail*.69+18*(1-ca));
+ }
+ return {x:x+sa*ear*13,y,z,u:160+x,v,ear};
+}
+
+// Unwrapped copper paths, illuminated vias, acoustic rings and the rear core.
+// Store a second channel for the buried luminous traces.
+function circuitBoard(){
+ const w=768,h=400,board=new Uint8ClampedArray(w*h),layer=new Uint8ClampedArray(w*h);
+ let seed=365;
+ const random=()=>((seed=seed*16807%2147483647)/2147483647);
+ function dot(x,y,power,target){
+  const k=y*w+(x+w)%w;
+  target[k]=Math.max(target[k],power);
+ }
+ for(let n=0;n<640;n++){
+  let x=Math.floor(random()*384),y=Math.floor(random()*350)+20;
+  const target=n%3?board:layer,power=35+random()*190;
+  for(let j=0;j<4;j++){
+   const dx=j===1?1:j===3?-1:0,dy=j===3?0:1;
+   const length=3+Math.floor(random()*22);
+   for(let k=0;k<length&&y<399;k++,x+=dx,y+=dy){
+    for(const sign of [-1,1]){
+     dot(x*sign,y,power,target);
+     dot(x*sign+1,y,power*.3,target);
+    }
+   }
+  }
+  for(const sign of [-1,1])for(let k=-2;k<=2;k++){
+   dot(x*sign+k,y,245-65*Math.abs(k),target);
+   dot(x*sign,y+k,245-65*Math.abs(k),target);
+  }
+ }
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const u=Math.min(x,w-x),k=y*w+x;
+  const ear=Math.hypot(u-188,(y-192)*.82);
+  const core=Math.hypot(u,(y-141)*.93);
+  const r=Math.min(ear,core*.64);
+  if(r<37){
+   board[k]*=.18;
+   layer[k]*=.25;
+   for(const ring of (ear<core*.64?[7,15,19,29,34]:[23,29,34])){
+    board[k]+=160*Math.exp(-((r-ring)**2)/.8)+25*Math.exp(-((r-ring)**2)/9);
+   }
+   if(ear<37)layer[k]+=250*Math.exp(-r*r/26);
+   else if(core<32){
+    const infinity=Math.abs(Math.hypot(u-11,y-141)-11);
+    board[k]+=245*Math.exp(-infinity*infinity/2);
+    layer[k]+=200*Math.exp(-infinity*infinity/20);
+   }
+  }
+  if(u<5)layer[k]+=165/(1+u);
+ }
+ return {board,layer};
+}
+
 const turn={yaw:0,pitch:0,x:0,y:0,until:0,last:0};
 function pointAt(event){
  if(reduced.matches||host.hidden)return;
@@ -326,17 +416,38 @@ function pointAt(event){
  turn.y=Math.max(-1,Math.min(1,2*(event.clientY-box.top)/box.height-1));
  turn.until=performance.now()+1550;
 }
-host.addEventListener('pointerdown',pointAt);
-host.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)pointAt(e)});
+// Horizontal drags inspect the profile and rear. Keep vertical page scrolling.
+let drag=null;
+if(host.style)host.style.touchAction='pan-y pinch-zoom';
+host.addEventListener('pointerdown',e=>{
+ if(reduced.matches||host.hidden)return;
+ pointAt(e);
+ turn.inspect=null;
+ drag={id:e.pointerId,x:e.clientX,angle:turn.yaw};
+ host.setPointerCapture?.(e.pointerId);
+});
+host.addEventListener('pointermove',e=>{
+ if(reduced.matches)return;
+ if(drag&&drag.id===e.pointerId){
+  pointAt(e);
+  const distance=(e.clientX-drag.x)/Math.max(1,host.getBoundingClientRect().width);
+  turn.inspect=Math.max(-Math.PI,Math.min(Math.PI,drag.angle+distance*7.2));
+  turn.until=performance.now()+2400;
+ }else if(e.pointerType==='mouse'&&turn.inspect==null)pointAt(e);
+});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])host.addEventListener(event,e=>{
+ if(drag&&drag.id===e.pointerId){drag=null;turn.until=performance.now()+1900}
+});
 function headAngles(t,face,kind){
  const dt=t-turn.last;
  turn.last=t;
  if(dt>600){turn.yaw=turn.pitch=0}
- const touch=ease((turn.until-t)/500);
+ const touch=drag?1:ease((turn.until-t)/850);
+ if(!touch)turn.inspect=null;
  const yaw=face.x*.009+Math.sin(t*.00124)*.049+Math.sin(t*.00065)*.025;
  const pitch=(kind==='listen'?.027:kind==='think'?-.03:0)+face.nod*.018+Math.sin(t*.0017)*.016;
  const k=1-Math.exp(-Math.min(dt,80)/210);
- turn.yaw+=((1-touch)*yaw+touch*turn.x*.225-turn.yaw)*k;
+ turn.yaw+=((1-touch)*yaw+touch*(turn.inspect??turn.x*.225)-turn.yaw)*k;
  turn.pitch+=((1-touch)*pitch+touch*turn.y*.115-turn.pitch)*k;
  return turn;
 }
@@ -350,17 +461,22 @@ function reliefRenderer(){
  if(!paint?.getImageData||!paint.clearRect||!screen.putImageData)return null;
  const output=screen.createImageData(width,height),dst=output.data;
  const depth=new Float32Array(width*height);
- const step=8,cols=width/step+1,rows=height/step+1;
- const vertices=[];
+ const cols=81,rows=65,vertices=[];
+ const {board,layer}=circuitBoard();
  for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
-  const u=col*step,v=row*step,x=u-160,y=v-200;
-  const z=faceDepth(x,y)-52;
-  const nx=(faceDepth(x-2,y)-faceDepth(x+2,y))/4;
-  const ny=(faceDepth(x,y-2)-faceDepth(x,y+2))/4;
-  const n=Math.hypot(nx,ny,1);
-  vertices.push({u,v,x:x*(1-z/920),y:y*(1-z/920),z,nx:nx/n,ny:ny/n,nz:1/n,
-   jaw:ease((y-53)/70)*ease((130-Math.abs(x))/80),px:0,py:0,pz:0,light:1,rim:0});
+  const angle=(col/(cols-1)-.5)*Math.PI*2;
+  const v=2+395*row/(rows-1);
+  const p=skullPoint(angle,v);
+  const l=skullPoint(angle-.01,v),r=skullPoint(angle+.01,v);
+  const top=skullPoint(angle,Math.max(2,v-2)),bottom=skullPoint(angle,Math.min(397,v+2));
+  const ax=r.x-l.x,az=r.z-l.z,bx=bottom.x-top.x,by=bottom.y-top.y,bz=bottom.z-top.z;
+  const nx=-az*by,ny=az*bx-ax*bz,nz=ax*by,n=Math.hypot(nx,ny,nz)||1;
+  vertices.push({...p,nx:nx/n,ny:ny/n,nz:nz/n,
+   trace:768*col/(cols-1),mix:ease((Math.abs(angle)-.91)/.57),
+   jaw:ease((p.y-53)/70)*ease(Math.cos(angle)),px:0,py:0,pz:0,light:1,rim:0});
  }
+ const waves=new Float32Array(512);
+ let thinking=false;
  let src;
  function triangle(a,b,c){
   const bx=b.px-a.px,by=b.py-a.py,cx=c.px-a.px,cy=c.py-a.py;
@@ -384,29 +500,43 @@ function reliefRenderer(){
     const q=(iy*width+ix)*4,r=q+width*4;
     const tl=(1-fx)*(1-fy),tr=fx*(1-fy),bl=(1-fx)*fy,br=fx*fy;
     const alpha=tl*src[q+3]+tr*src[q+7]+bl*src[r+3]+br*src[r+7];
-    if(alpha<1)continue;
+    const mix=i*a.mix+j*b.mix+k*c.mix;
+    const mask=mix+(1-mix)*(1-alpha/255);
     depth[p]=z;
     const light=i*a.light+j*b.light+k*c.light,rim=i*a.rim+j*b.rim+k*c.rim;
+    const trace=i*a.trace+j*b.trace+k*c.trace;
+    const line=board[iy*768+(trace%768|0)]||0;
+    const shift=i*a.shift+j*b.shift+k*c.shift;
+    const deep=layer[iy*768+((trace+shift+768)%768|0)]||0;
+    const pulse=waves[(iy*4.482+Math.abs(trace-384)*3.096)&511];
+    const glow=deep*(.24+pulse*pulse*(thinking?1.12:.59));
+    const energy=line+glow;
+    const inner=thinking&&v>30&&v<144?glow*.46*ease((144-v)/38)*ease((v-30)/30):0;
     for(let d=0;d<3;d++){
-     dst[p*4+d]=(tl*src[q+d]+tr*src[q+4+d]+bl*src[r+d]+br*src[r+4+d])*light+
-      rim*(d===2?34:d===1?17:3);
+     const face=tl*src[q+d]+tr*src[q+4+d]+bl*src[r+d]+br*src[r+4+d];
+     const shell=d===0?3+energy*.14+(thinking?glow*.52:0):
+      d===1?15+energy*.65:39+energy*1.12;
+     dst[p*4+d]=((face+inner*(d===2?1:d===1?.37:.64))*(1-mask)+shell*mask)*light+rim*(d===2?98:d===1?61:8);
     }
-    dst[p*4+3]=alpha;
+    dst[p*4+3]=255;
    }
   }
  }
- function render({yaw,pitch},opening){
+ function render({yaw,pitch},opening,time=0,kind=null){
+  thinking=kind==='think';
+  for(let i=0;i<512;i++)waves[i]=.5+.5*Math.sin(time*3.4+i*Math.PI/256);
   src=paint.getImageData(0,0,width,height).data;
   const s=Math.sin(yaw),c=Math.cos(yaw),sn=Math.sin(pitch),cs=Math.cos(pitch);
   for(const a of vertices){
    const z=a.z-a.jaw*opening*5;
    const rz=c*z-s*a.x;
    a.pz=cs*rz-sn*a.y;
-   const scale=920/(920-a.pz);
+   const scale=(1-.057*s*s)/(1-a.pz/5600);
    a.px=160+(c*a.x+s*z)*scale;
    a.py=200+(cs*a.y+sn*rz)*scale;
    const nx=c*a.nx+s*a.nz,ny=cs*a.ny+sn*(c*a.nz-s*a.nx);
    const nz=cs*(c*a.nz-s*a.nx)-sn*a.ny;
+   a.shift=nx*5;
    a.light=.81+.24*nz-.24*nx-.13*ny;
    a.rim=(1-Math.max(0,nz))**3;
   }
@@ -442,7 +572,7 @@ if(portrait.complete&&portrait.naturalWidth){
  ctx.save();ctx.translate(160+sway,200+(face?.nod||0));ctx.rotate(motion?Math.sin(phase*.58)*.003:0);ctx.scale(breath,breath);
  ctx.drawImage(portrait,-dw/2,-dh/2,dw,dh);
  if(face)drawEyes(face,dw,dh);
- const lower=talkingPortrait(shape);
+ const lower=talkingPortrait(shape,talking&&face&&speech.cue==='smile'&&pose.smile>.04?pose.smile:0);
  if(lower!==portrait)ctx.drawImage(lower,0,288,360,192,-dw/2,dh*.1,dw,dh*.4);
  if(motion&&kind)circuits(kind,phase,shape[0]);
  ctx.restore();
@@ -450,7 +580,7 @@ if(portrait.complete&&portrait.naturalWidth){
   ctx=screen;
   try{
    const started=performance.now();
-   relief.render(face?headAngles(t,face,kind):turn,shape[0]);
+   relief.render(face?headAngles(t,face,kind):turn,shape[0],phase,kind);
    // Leave time for speech and controls on slower phones.
    slowFrames=performance.now()-started>25?slowFrames+1:Math.max(0,slowFrames-1);
    if(slowFrames>=8)relief=null;
