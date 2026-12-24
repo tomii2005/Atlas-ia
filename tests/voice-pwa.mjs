@@ -1018,3 +1018,41 @@ console.log('Portrait depth, bidirectional projection, touch and fallback passed
  assert.equal(ctx.lipExpression(ctx.expression(ctx.t+=40,'speak',0)),0);
  console.log('Sentence expressions, gaze return and adaptive word timing passed');
 }
+{
+ const script=readFileSync('js/living-avatar.js','utf8');
+ const ctx={window:{},performance:{now:()=>1},wake(){},reduced:{matches:false}};
+ runInNewContext(script.slice(script.indexOf('let speech='),script.indexOf('// Project a hinged jaw'))+
+  script.slice(script.indexOf('const ease='),script.indexOf('// Original portrait coordinates.')),ctx);
+ const api=ctx.window.ElioAvatar;
+ const cue=(text,tone,opening)=>{api.start(text,1,tone,opening);return ctx.phraseAt(1).cue};
+ assert.equal(api.replyTone('A co ted?','Je mi smutno.'),'care');
+ assert.equal(api.replyTone('Jak funguje motor?','Je mi smutno.'),'');
+ assert.equal(api.replyTone('Přelož „Mám strach“.'),'');
+ assert.equal(api.replyTone('Nemám radost.'),'');
+ assert.equal(cue('Díky za důvěru.',api.replyTone('Mám strach.')),'care');
+ assert.equal(cue('Díky za důvěru.'),'smile');
+ assert.equal(cue('Rozumím.',api.replyTone('Vyhrál jsem!')),'smile');
+ assert.equal(cue('Rozumím, bohužel to nejde.','smile'),'');
+ assert.equal(cue('To mě mrzí.','smile'),'care');
+ assert.equal(cue('Pokračujeme.','care',false),'');
+ for(const [history,thread,owner,age,expected] of [
+  [true,'thread','owner',0,'care'],[false,'thread','owner',0,''],
+  [true,'other','owner',0,''],[true,'thread','other',0,''],[true,'thread','owner',301000,'']]){
+  requestFields['privacy-history'].checked=history;
+  let tone;
+  const env={...requestEnv,currentConversationId:'thread',db:{functions:{async invoke(_,payload){requests.push(payload.body);return {data:{answer:'Rozumím.',conversation_title:'Test'}}}}},window:{ElioAvatar:api},speakText(...args){tone=args[4]},
+   recentIntent:{owner,thread,time:Date.now()-age,message:'Mám strach.'}};
+  runInNewContext(parts('async function sendChatMessage(', "$('chat-send').addEventListener"),env);
+  await env.sendChatMessage('A co teď?',true);
+  assert.equal(tone,expected);
+  assert.ok(!JSON.stringify(requests.at(-1)).includes('"care"'));
+ }
+ const {ctx:player,items}=playback(),stream={},starts=[];
+ player.window.ElioAvatar={start:(text,rate,tone,first)=>starts.push([tone,first]),stop(){}};
+ player.speakText('Díky za důvěru.',false,null,stream,'care');
+ items.at(-1).onstart();
+ stream.finish('Díky za důvěru. Jsem tady.');
+ items.at(-1).onend();items.at(-1).onstart();
+ assert.deepEqual(starts,[['care',true],['care',false]]);
+ console.log('Reply tone, privacy, topic changes and streamed chunks passed');
+}

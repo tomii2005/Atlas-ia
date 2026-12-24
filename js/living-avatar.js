@@ -66,14 +66,35 @@ function expressionCue(text){
  if(/^(?:ahoj|čau|děkuji|díky|výborně|skvělé|paráda|hurá|super(?=[ !,.]|$)|gratuluju|gratuluji|hello|hi\b|thanks|great job)|(?:mám (?:velkou )?radost|to je (?:super(?=[ !,.]|$)|skvěl[áéý]|paráda)|to se (?:ti |nám )?povedlo|podařilo se nám|well done)/.test(line))return 'smile';
  return '';
 }
-function phrases(text,cues){
+// Only inspect the current request and, for a short follow-up, the already
+// scoped previous request. Keep no conversation state on the avatar.
+function replyTone(message,previous=''){
+ const clean=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+ let line=clean(message);
+ if(/^(?:ano|jo|prosim|a co ted|co mam delat|pokracuj|rekni mi vic|yes|please|go on|what now)[.!?… ]*$/.test(line))line=clean(previous);
+ if(/^(?:preloz|napis|vysvetli|translate|write|explain)\b/.test(line))return '';
+ if(/\b(?:je mi smutno|jsem smutn[ay]|mam strach|bojim se|je mi hrozne|jsem zoufal[ay]|umrel[ao]? mi|zemrel[ao]? mi|pris(?:el|la) jsem o|i feel (?:sad|awful)|i'm scared|i lost my)\b/.test(line))return 'care';
+ if(/[?？]|\b(?:nepovedlo|nepodarilo|nemam|nevyhral[ai]?|bohuzel|nevyslo|nebyl[ao]?|not|didn't)\b/.test(line))return '';
+ return /\b(?:mam (?:velkou )?radost|jsem stastn[ay]|vyhral[ai]? jsem|povedlo se mi|podarilo se mi|i won|i am happy|i'm happy)\b/.test(line)?'smile':'';
+}
+function phrases(text,cues,tone,opening){
  const parts=[];
  let from=0;
  for(const match of text.matchAll(/[.!?…？]+(?:[”"»)]*)(?=\s|$)|$/gu)){
   const end=match.index+match[0].length;
   const line=text.slice(from,end).trim();
-  if(line)parts.push({start:cues[from].time,end:cues[match.index].time,
-   cue:expressionCue(line),question:/[?？]/.test(match[0])});
+  if(line){
+   let cue=expressionCue(line),gain=1;
+   const first=opening&&!parts.length;
+   // A polite greeting should not produce a grin after bad news.
+   if(tone==='care'&&(cue==='smile'||cue==='surprise'||(!cue&&first))){
+    cue='care';gain=first ? .78 : .48;
+   }else if(first&&tone==='smile'&&!cue&&/^(?:rozumím|to zní dobře|jasně|i see|sounds good)[.!…]*$/iu.test(line)){
+    cue='smile';gain=.58;
+   }
+   parts.push({start:cues[from].time,end:cues[match.index].time,
+    cue,gain,question:/[?？]/.test(match[0])});
+  }
   from=end;
  }
  return parts;
@@ -88,15 +109,16 @@ function phraseAt(t){
  }
  if(!part)return {cue:'',strength:0,question:0,beat:0};
  const age=Math.max(0,time-part.start);
- return {cue:part.cue,strength:1-.42*ease((age-900)/1150),
+ return {cue:part.cue,strength:part.gain*(1-.42*ease((age-900)/1150)),
   question:part.question?ease(1-(part.end-time)/830):0,
   beat:ease((age-55)/120)*(1-ease((age-175)/240))};
 }
 window.ElioAvatar={
- start(text,rate){
+ replyTone,
+ start(text,rate,tone='',opening=true){
   pose.smile=pose.care=pose.doubt=pose.surprise=0;
   const line=String(text),cues=speechTrack(line,rate||1);
-  speech={parts:phrases(line,cues),cues,index:0,at:performance.now(),pace:1};
+  speech={parts:phrases(line,cues,tone,opening),cues,index:0,at:performance.now(),pace:1};
   wake();
  },
  boundary(index){
