@@ -59,10 +59,11 @@ function voiceTime(t){
 }
 function expressionCue(text){
  const line=String(text).trim().toLowerCase();
- if(/(?:mrzí mě|je mi líto|to mě mrzí|chápu,? že|to musí být těžké|i.m sorry|sorry to hear|that sounds hard)/.test(line))return 'care';
- if(/(?:nejsem si jist|možná|těžko říct|nejspíš|perhaps|maybe|i.m not sure)/.test(line))return 'doubt';
- if(/^(?:páni|vážně\?|opravdu\?|wow|really\?|to je překvapení)/.test(line))return 'surprise';
- if(/^(?:ahoj|čau|děkuji|díky|výborně|skvělé|gratuluji|hello|hi\b|thanks|great job)|(?:mám radost|to se povedlo|podařilo se nám|well done)/.test(line))return 'smile';
+ if(/(?:mrzí mě|je mi líto|to mě mrzí|chápu,? že|to musí být těžké|to je mi líto|to je smutné|upřímnou soustrast|drž se(?=[!., ]|$)|to mě moc mrzí|chápu, jak|i.m sorry|sorry to hear|that sounds hard)/.test(line))return 'care';
+ if(/(?:nejsem si jist|možná|těžko říct|nejspíš|nejsem si úplně jist|tím si nejsem jist|perhaps|maybe|i.m not sure)/.test(line))return 'doubt';
+ if(/^(?:ty jo[!,]|no teda[!,]|tak to jsem nečekal|páni|vážně\?|opravdu\?|wow|really\?|to je překvapení)/.test(line))return 'surprise';
+ if(/(?:nepovedlo|nezdařilo|nemám radost|nepodařilo|není to (?:super|skvěl)|špatnou zprávu|bohužel|nevyšlo)/.test(line))return '';
+ if(/^(?:ahoj|čau|děkuji|díky|výborně|skvělé|paráda|hurá|super(?=[ !,.]|$)|gratuluju|gratuluji|hello|hi\b|thanks|great job)|(?:mám (?:velkou )?radost|to je (?:super(?=[ !,.]|$)|skvěl[áéý]|paráda)|to se (?:ti |nám )?povedlo|podařilo se nám|well done)/.test(line))return 'smile';
  return '';
 }
 function phrases(text,cues){
@@ -87,12 +88,13 @@ function phraseAt(t){
  }
  if(!part)return {cue:'',strength:0,question:0,beat:0};
  const age=Math.max(0,time-part.start);
- return {cue:part.cue,strength:1-.68*ease((age-680)/920),
+ return {cue:part.cue,strength:1-.42*ease((age-900)/1150),
   question:part.question?ease(1-(part.end-time)/830):0,
   beat:ease((age-55)/120)*(1-ease((age-175)/240))};
 }
 window.ElioAvatar={
  start(text,rate){
+  pose.smile=pose.care=pose.doubt=pose.surprise=0;
   const line=String(text),cues=speechTrack(line,rate||1);
   speech={parts:phrases(line,cues),cues,index:0,at:performance.now(),pace:1};
   wake();
@@ -128,23 +130,25 @@ function createJaw(image){
   const dx=(x+.5)/scale-545;
   const u=Math.min(1,Math.abs(dx)/147);
   const seam=980+7*Math.exp(-dx*dx/1350)+14*Math.pow(u,9);
-  return {dx,u,seam,depth:Math.max(0,1-dx*dx/155000)};
+  // Carry the corners into the cheeks, tapering outside the lip seam.
+  const cheek=ease(Math.abs(dx)/152)*(1-ease((Math.abs(dx)-145)/107));
+  return {dx,u,seam,cheek,depth:Math.max(0,1-dx*dx/155000)};
  });
  return (amount,round,teeth,smile)=>{
   const angle=.13*amount,sin=Math.sin(angle),cos=Math.cos(angle);
   const hinge=700;
   for(let x=0;x<width;x++){
-   const {dx,u,seam,depth}=edges[x];
+   const {dx,u,seam,cheek,depth}=edges[x];
    const lip=Math.max(0,1-u*u);
    const shape=lip**(1.12+round*.55+2.7*Math.max(0,round)**2);
-   const corner=smile*44*u*u*lip+amount*(1-round)*u*u*lip*(9+dx*.022);
+   const corner=smile*(46+dx*.016)*cheek+amount*(1-round)*u*u*lip*(9+dx*.022);
    const upper=seam-amount*(14*shape+5*lip)-corner;
    const lower=seam+amount*(42*shape+12*lip)-corner;
    const gap=lower-upper;
    const chin=1130;
    // Orthographic projection around the ear-to-ear axis, with soft cheeks.
    const jawShift=depth*((chin-hinge)*(cos-1)+325*sin);
-   const stretch=1+round*.72*lip;
+   const stretch=1+round*.72*lip-.1*Math.max(0,smile)*cheek;
    const pivot=top/scale;
    for(let y=top;y<height;y++){
     const py=(y+.5)/scale;
@@ -253,6 +257,10 @@ function circuits(kind,time,opening){
 const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
 let focus=null,focusedAt=0,blinkAt=0,lookAt=0,lookX=0,lookY=0,lastPose=0;
 const pose={x:0,y:0,brow:0,inner:0,squint:0,nod:0,smile:0,doubt:0,surprise:0,care:0,tilt:0};
+function lipExpression(p){
+ // Blend the outgoing pose into the next sentence, even on a closed consonant.
+ return p.smile-.70*p.care-.16*p.doubt;
+}
 function expression(t,kind,opening){
  const dt=Math.min(80,Math.max(0,t-lastPose));
  if(!lastPose||t-lastPose>800){blinkAt=t+1200+rnd()*2200;lookAt=t}
@@ -284,13 +292,13 @@ function expression(t,kind,opening){
  const asking=phrase?.question||0;
  const beat=phrase?.beat||0;
  for(const key of ['smile','doubt','surprise','care'])
-  follow(key,phrase?.cue===key?phrase.strength:0,key==='surprise'?95:145);
+  follow(key,phrase?.cue===key?phrase.strength:0,key==='surprise'?85:115);
  const ack=listening?ease((t-focusedAt-350)/190)*(1-ease((t-focusedAt-540)/300)):0;
  follow('brow',listening?8:thinking?-3:asking*10+opening*2+beat*4,120);
- follow('inner',thinking?-7:listening?3:asking*4+pose.care*10,155);
- follow('squint',thinking?.19:listening?0:.05*opening+.14*pose.smile+.08*pose.care,105);
+ follow('inner',thinking?-7:listening?3:asking*4+pose.care*46+pose.smile*32,155);
+ follow('squint',thinking?.19:listening?0:.05*opening+.25*pose.smile+.12*pose.care,105);
  follow('nod',listening?.5+ack*3:opening*.55+beat*1.65+pose.care*1.2-asking,95);
- follow('tilt',pose.doubt*.045-pose.care*.027+(listening?.012:0),195);
+ follow('tilt',pose.doubt*.079-pose.care*.052+(listening?.012:0),195);
  return pose;
 }
 
@@ -308,7 +316,7 @@ function createEyes(image){
   const cx=545+side*170,left=(cx-143)/2;
   const columns=Array.from({length:w},(_,x)=>{
    const dx=(left+x)*2+1-cx,u=dx*side/81;
-   const arch=Math.max(0,1-u*u),falloff=ease(1-Math.abs(dx)/143);
+   const arch=Math.max(0,1-u*u),falloff=1-ease((Math.abs(dx)-44)/99);
    const upper=603+42*u*u-6*u,lower=648-10*u*u-5*u;
    return {dx,u,arch,falloff,upper,lower};
   });
@@ -317,16 +325,19 @@ function createEyes(image){
  // Reuse the eye layer during fixation instead of resampling every frame.
  let previous='';
  return p=>{
-  const key=[p.x,p.y,p.brow,p.inner,p.doubt*11,p.surprise*12,p.squint*40,p.blink*40].map(n=>Math.round(n*4)).join(',');
+  const key=[p.x,p.y,p.brow,p.inner,p.doubt*11,p.surprise*12,p.smile*16,p.squint*40,p.blink*40].map(n=>Math.round(n*4)).join(',');
   if(key===previous)return surface;
   previous=key;
   for(const {side,left,columns} of eyes){
-   const closed=Math.min(1,p.blink+(1-p.blink)*p.squint);
+   const closed=Math.min(1,p.blink+(1-p.blink)*(p.squint+(side<0 ? .29*p.doubt : 0)));
    for(let x=0;x<w;x++){
     const {dx,u,arch,falloff,upper,lower}=columns[x];
-    const lift=(p.surprise*12+p.doubt*side*11+p.brow*(1+side*.09)+p.inner*ease(.55-u))*falloff;
+    const lift=(p.surprise*32+p.doubt*side*27+p.brow*(1+side*.09)+p.inner*ease(.55-u)*(1-ease((-u-1.1)/.6)))*falloff;
     const aperture=Math.max(0,lower-upper);
-    const lid=upper+closed*.81*aperture-p.surprise*3*arch,base=lower-closed*.19*aperture;
+    // Open the upper lid for surprise, lift the lower lid in a smile.
+    const extra=p.surprise*14*arch*(1-closed);
+    const lowerShare=.19+.42*p.smile;
+    const lid=upper+closed*(1-lowerShare)*aperture-extra,base=lower-closed*lowerShare*aperture;
     for(let y=0;y<h;y++){
      const py=(y+top)*2+1;
      let sx=left+x,sy=top+y,shade=1;
@@ -335,7 +346,8 @@ function createEyes(image){
      if(arch>0&&aperture>0){
       if(py>=lid&&py<=base){
        const radius=Math.sqrt(Math.max(0,1-(dx*dx+(py-625)**2)/6400));
-       const rim=ease(Math.min(py-upper,lower-py)/9);
+       if(extra>0)sy+=.5*extra*(base-py)/Math.max(1,base-lid);
+       const rim=ease(Math.min(py-lid,base-py)/9);
        sx-=.5*p.x*radius*rim;sy-=.5*p.y*radius*rim;
        shade=1-.32*ease(1-(py-lid)/7);
       }else if(py<lid&&py>574){
@@ -642,8 +654,7 @@ if(portrait.complete&&portrait.naturalWidth){
  ctx.save();ctx.translate(160+sway,200+(face?.nod||0));ctx.rotate(motion?Math.sin(phase*.58)*.003:0);ctx.scale(breath,breath);
  ctx.drawImage(portrait,-dw/2,-dh/2,dw,dh);
  if(face)drawEyes(face,dw,dh);
- const mood=talking&&face?phraseAt(t).cue:'';
- const lower=talkingPortrait(shape,mood==='smile'?pose.smile:mood==='care'?-.34*pose.care:0);
+ const lower=talkingPortrait(shape,talking&&face?lipExpression(face):0);
  if(lower!==portrait)ctx.drawImage(lower,0,288,360,192,-dw/2,dh*.1,dw,dh*.4);
  if(motion&&kind)circuits(kind,phase,shape[0]);
  ctx.restore();

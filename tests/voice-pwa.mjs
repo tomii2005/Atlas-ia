@@ -999,5 +999,22 @@ console.log('Portrait depth, bidirectional projection, touch and fallback passed
  look(60,'listen');
  assert.ok(Math.abs(look(80,'listen'))<1);
  assert.equal(ctx.expressionCue('Ahoj, to mě mrzí.'),'care');
+ for(const text of ['To je super!', 'Paráda!', 'To se ti povedlo.'])assert.equal(ctx.expressionCue(text),'smile');
+ for(const text of ['Nemám radost.', 'To se nepovedlo.', 'Supermarket je otevřený.', 'Ahoj, bohužel to nevyšlo.'])assert.equal(ctx.expressionCue(text),'');
+ assert.equal(ctx.expressionCue('Ahoj, to mě moc mrzí.'),'care');
+ assert.equal(ctx.expressionCue('Tak to jsem nečekal!'),'surprise');
+ const settle=text=>{
+  api.start(text,1);
+  let p;
+  for(let i=0;i<12;i++)p=ctx.expression(ctx.t+=60,'speak',0);
+  return {...p};
+ };
+ const happy=settle('Paráda, to se ti opravdu skvěle povedlo!');
+ assert.ok(happy.inner>22&&happy.squint>.18&&ctx.lipExpression(happy)>.9);
+ assert.ok(ctx.phraseAt(ctx.t+1600).strength>.55);
+ const sad=settle('To mě moc mrzí.');
+ assert.ok(sad.inner>happy.inner&&ctx.lipExpression(sad)<-.6);
+ api.start('Má ústa.',1);
+ assert.equal(ctx.lipExpression(ctx.expression(ctx.t+=40,'speak',0)),0);
  console.log('Sentence expressions, gaze return and adaptive word timing passed');
 }
