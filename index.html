@@ -2221,6 +2221,17 @@ async function checkMorning(now=new Date()){
     };
   }catch{ /* The report also remains accessible in the archive. */ }
 }
+function showHealthReport(plan){
+  const details=document.createElement('details');
+  const summary=document.createElement('summary');
+  summary.textContent=lang.value==='en'?'⚠ System check · Details':'⚠ Kontrola systému · Podrobnosti';
+  summary.style.cssText='cursor:pointer;min-height:28px;line-height:28px';
+  const body=document.createElement('div');
+  body.textContent=plan;
+  body.style.cssText='max-height:min(20vh,9em);overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap';
+  details.append(summary,body);
+  $('app-status').replaceChildren(details);
+}
 async function syncRelease(initial=false){
   const owner=currentUserId;
   if(!owner||editBusy)return;
@@ -2229,7 +2240,9 @@ async function syncRelease(initial=false){
     editorOwner=r.editor?owner:null;
     checkMorning();
     if(initial&&r.editor)releaseCall({action:'health'},owner).then(d=>{
-      if(currentUserId===owner&&healthPlan(d))setStatus('E.L.IO. · '+healthPlan(d));
+      if(currentUserId!==owner)return;
+      const plan=healthPlan(d);
+      if(plan)showHealthReport(plan);
     }).catch(()=>{});
     if(editBusy||r.revision<=activeRevision)return;
     paintRelease(r.settings);activeRevision=r.revision;
@@ -3496,7 +3509,7 @@ updateVoiceButtons();
 localizeApp();
 </script>
 
- <script src="/Atlas-ia/js/living-avatar.js?v=f6f6881b"></script>
+ <script src="/Atlas-ia/js/living-avatar.js?v=60231cfb"></script>
  <script src="/Atlas-ia/js/pwa.js"></script>
   
 </body>
