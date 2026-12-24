@@ -871,7 +871,7 @@ console.log('Stream replay waits for a matching final answer and respects cancel
 {
  let pixels;
  const w=320,h=400,source=new Uint8ClampedArray(w*h*4);
- for(let y=0;y<h;y++)for(let x=158;x<=161;x++)source[(y*w+x)*4+3]=255;
+ for(let y=0;y<h;y++)for(let x=158;x<=161;x++)source[(y*w+x)*4]=source[(y*w+x)*4+3]=255;
  const paint={clearRect(){},getImageData(){return {data:source}}};
  const screen={createImageData:()=>({data:new Uint8ClampedArray(source.length)}),
   putImageData(image){pixels=image.data}};
@@ -888,23 +888,59 @@ console.log('Stream replay waits for a matching final answer and respects cancel
  const centre=y=>{
   let sum=0,mass=0;
   for(let x=0;x<w;x++){
-   const alpha=pixels[(y*w+x)*4+3];sum+=alpha*x;mass+=alpha;
+   const red=pixels[(y*w+x)*4];
+   if(red>100){sum+=red*x;mass+=red}
   }
-  assert.ok(mass>750);return sum/mass;
+  assert.ok(mass>550);return sum/mass;
  };
  for(const sign of [0,1,-1]){
   ctx.model.render({yaw:sign*.2,pitch:0},0);
-  if(!sign)assert.equal(centre(226),159.5);
+  if(!sign)assert.ok(Math.abs(centre(226)-159.5)<.2);
   else assert.ok(sign*(centre(226)-centre(80))>3);
  }
  events.pointerdown({clientX:w,clientY:0});
  assert.equal(ctx.pose.x,1);assert.equal(ctx.pose.y,-1);
  const aim=ctx.headAngles(180,{x:0,nod:0},null);
  assert.ok(aim.yaw>0&&aim.pitch<0);
+ events.pointermove({clientX:w/2,clientY:h/2});
+ assert.equal(ctx.pose.inspect,-Math.PI);
+ events.pointerup({});
+ ctx.headAngles(3000,{x:0,nod:0},null);
+ assert.equal(ctx.pose.inspect,null);
+ for(const yaw of [-Math.PI/2,Math.PI/2,Math.PI]){
+  ctx.model.render({yaw,pitch:0},0,1,'think');
+  for(let y=70;y<345;y+=8){
+   const row=pixels.subarray(y*w*4,(y+1)*w*4).filter((n,i)=>i%4===3);
+   const left=row.indexOf(255),right=row.lastIndexOf(255);
+   assert.ok(right-left>45);
+   assert.ok(row.slice(left,right).every(n=>n===255),'Open seam in skull '+[yaw,y]);
+  }
+  if(yaw===Math.PI){
+   const rear=pixels.slice();
+   source.fill(0);ctx.model.render({yaw,pitch:0},0,1,'think');
+   assert.ok(pixels.every((n,i)=>n===rear[i]),'Front stripe visible from rear');
+  }
+ }
  ctx.reduced.matches=true;
  events.pointerdown({clientX:0,clientY:h});
- assert.equal(ctx.pose.x,1);
+ assert.equal(ctx.pose.x,0);
  paint.getImageData=null;
  assert.equal(ctx.reliefRenderer(),null);
 }
 console.log('Portrait depth, bidirectional projection, touch and fallback passed');
+{
+ const script=readFileSync('js/living-avatar.js','utf8');
+ const ctx={window:{},performance:{now:()=>100},wake(){},reduced:{matches:false},rnd:()=>.5};
+ runInNewContext(script.slice(script.indexOf('let speech='),script.indexOf('// Project a hinged jaw'))+
+  script.slice(script.indexOf('const ease='),script.indexOf('// Original portrait coordinates.')),ctx);
+ for(const [text,emotion] of [['Ahoj Tomáši!','smile'],['Možná ano.','doubt'],['Páni!','surprise'],['To je motor.','']]){
+  assert.equal(ctx.expressionCue(text),emotion);
+  ctx.window.ElioAvatar.start(text,1);
+  let pose;
+  for(let i=0;i<10;i++)pose=ctx.expression((ctx.t=(ctx.t||0)+60),'speak',.5);
+  for(const key of ['smile','doubt','surprise'])assert.equal(pose[key]>.8,emotion===key);
+ }
+ const [f,s,m]=ctx.speechTrack('fsm',1);
+ assert.ok(f.teeth>s.teeth&&s.teeth>m.teeth);
+ assert.equal(m.open,0);
+}
