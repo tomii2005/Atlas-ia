@@ -42,7 +42,7 @@ function speechTrack(text,rate){
 function articulation(t){
  if(!speech||speech.paused||reduced.matches)return [0,0];
  const {cues,index,at}=speech;
- const elapsed=cues[index].time+Math.max(0,t-at);
+ const elapsed=voiceTime(t);
  let i=index;
  while(i+1<cues.length&&cues[i+1].time<=elapsed)i++;
  const a=cues[i],b=cues[i+1];
@@ -53,24 +53,62 @@ function articulation(t){
  const lead=b.round>a.round?ease(1-(b.time-elapsed)/Math.min(96,b.time-a.time)):k;
  return [a.open+(b.open-a.open)*k,a.round+(b.round-a.round)*lead,a.teeth+(b.teeth-a.teeth)*k];
 }
-// Local expression cues, scoped to the current utterance.
+// Keep positions in UTF-16, matching SpeechSynthesisEvent.charIndex.
+function voiceTime(t){
+ return speech.cues[speech.index].time+Math.max(0,t-speech.at)*speech.pace;
+}
 function expressionCue(text){
  const line=String(text).trim().toLowerCase();
- if(/^(?:nejsem si jist|možná|těžko říct|perhaps|maybe|i.m not sure)/.test(line))return 'doubt';
+ if(/(?:mrzí mě|je mi líto|to mě mrzí|chápu,? že|to musí být těžké|i.m sorry|sorry to hear|that sounds hard)/.test(line))return 'care';
+ if(/(?:nejsem si jist|možná|těžko říct|nejspíš|perhaps|maybe|i.m not sure)/.test(line))return 'doubt';
  if(/^(?:páni|vážně\?|opravdu\?|wow|really\?|to je překvapení)/.test(line))return 'surprise';
- if(/^(?:ahoj|čau|děkuji|díky|výborně|skvělé|gratuluji|hello|hi\b|thanks|great job)/.test(line))return 'smile';
+ if(/^(?:ahoj|čau|děkuji|díky|výborně|skvělé|gratuluji|hello|hi\b|thanks|great job)|(?:mám radost|to se povedlo|podařilo se nám|well done)/.test(line))return 'smile';
  return '';
+}
+function phrases(text,cues){
+ const parts=[];
+ let from=0;
+ for(const match of text.matchAll(/[.!?…？]+(?:[”"»)]*)(?=\s|$)|$/gu)){
+  const end=match.index+match[0].length;
+  const line=text.slice(from,end).trim();
+  if(line)parts.push({start:cues[from].time,end:cues[match.index].time,
+   cue:expressionCue(line),question:/[?？]/.test(match[0])});
+  from=end;
+ }
+ return parts;
+}
+function phraseAt(t){
+ const time=voiceTime(t);
+ // Lead a phrase by a few frames so the gaze settles before the first sound.
+ let part=speech.parts[0];
+ for(const next of speech.parts){
+  if(next.start>time+70)break;
+  part=next;
+ }
+ if(!part)return {cue:'',strength:0,question:0,beat:0};
+ const age=Math.max(0,time-part.start);
+ return {cue:part.cue,strength:1-.68*ease((age-680)/920),
+  question:part.question?ease(1-(part.end-time)/830):0,
+  beat:ease((age-55)/120)*(1-ease((age-175)/240))};
 }
 window.ElioAvatar={
  start(text,rate){
-  speech={cue:expressionCue(text),question:/[?？]\s*$/.test(text),cues:speechTrack(String(text),rate||1),index:0,at:performance.now()};
+  const line=String(text),cues=speechTrack(line,rate||1);
+  speech={parts:phrases(line,cues),cues,index:0,at:performance.now(),pace:1};
   wake();
  },
  boundary(index){
-  if(!speech||!Number.isInteger(index)||index<speech.index||index>=speech.cues.length-1)return;
-  speech.index=index;speech.at=performance.now();
+  if(!speech||speech.paused||!Number.isInteger(index)||index<=speech.index||index>=speech.cues.length-1)return;
+  const now=performance.now(),actual=now-speech.at;
+  const expected=speech.cues[index].time-speech.cues[speech.index].time;
+  // Ease toward the observed word duration. Ignore very short or stalled events.
+  if(actual>=110&&actual<=2000&&expected>=110){
+   const ratio=Math.max(.68,Math.min(1.48,expected/actual));
+   speech.pace+=.4*(ratio-speech.pace);
+  }
+  speech.index=index;speech.at=now;
  },
- pause(){if(speech)speech.paused=performance.now()||.001},
+ pause(){if(speech&&!speech.paused)speech.paused=performance.now()||.001},
  resume(){if(speech?.paused){speech.at+=performance.now()-speech.paused;speech.paused=0}},
  stop(){speech=null}
 };
@@ -213,32 +251,46 @@ function circuits(kind,time,opening){
 // Both eyes share a fixation. The lids close quickly and reopen more slowly.
 // Small gaze shifts lead a change in attention, then settle back on the listener.
 const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
-let focus=null,blinkAt=0,lookAt=0,lookX=0,lookY=0,lastPose=0;
-const pose={x:0,y:0,brow:0,inner:0,squint:0,nod:0,smile:0,doubt:0,surprise:0};
+let focus=null,focusedAt=0,blinkAt=0,lookAt=0,lookX=0,lookY=0,lastPose=0;
+const pose={x:0,y:0,brow:0,inner:0,squint:0,nod:0,smile:0,doubt:0,surprise:0,care:0,tilt:0};
 function expression(t,kind,opening){
  const dt=Math.min(80,Math.max(0,t-lastPose));
  if(!lastPose||t-lastPose>800){blinkAt=t+1200+rnd()*2200;lookAt=t}
  lastPose=t;
  const thinking=kind==='think',listening=kind==='listen',speaking=kind==='speak';
- if(focus!==kind){focus=kind;lookAt=t}
+ if(focus!==kind){
+  focus=kind;focusedAt=t;
+  lookX=lookY=0;
+  lookAt=t+(thinking?160:540);
+ }
  if(t>=lookAt){
-  const aside=thinking&&rnd()<.78;
-  lookX=aside?(rnd()<.5?-10:10):(rnd()-.5)*(listening?3:6);
-  lookY=aside?-5:(rnd()-.5)*3;
-  lookAt=t+950+rnd()*1850;
+  // Briefly look away, then recover eye contact. No camera or face tracking.
+  if(lookX||lookY){
+   lookX=lookY=0;
+   lookAt=t+(thinking?480:1550)+rnd()*1200;
+  }else{
+   const side=rnd()<.5?-1:1;
+   lookX=side*(thinking?9+rnd()*3:listening?1.5:3.5);
+   lookY=thinking?-5:(rnd()-.5)*3;
+   lookAt=t+(thinking?650:150)+rnd()*200;
+  }
  }
  if(t>blinkAt+220)blinkAt=t+(listening?3200:2200)+rnd()*3300;
  const age=t-blinkAt;
  pose.blink=ease(age/68)*(1-ease((age-84)/136));
  const follow=(key,target,ms)=>{pose[key]+=(target-pose[key])*(1-Math.exp(-dt/ms))};
  follow('x',lookX,40);follow('y',lookY,52);
- const asking=speaking&&speech.question;
- const accent=speaking?opening:0;
- for(const key of ['smile','doubt','surprise'])follow(key,speaking&&speech.cue===key?1:0,140);
- follow('brow',listening?8:thinking?-3:asking?8+accent*4:accent*7,115);
- follow('inner',thinking?-7:listening?3:asking?4:0,155);
- follow('squint',thinking?.19:listening?0:.055*accent+.1*pose.smile,105);
- follow('nod',listening?.5:accent*1.65,120);
+ const phrase=speaking?phraseAt(t):null;
+ const asking=phrase?.question||0;
+ const beat=phrase?.beat||0;
+ for(const key of ['smile','doubt','surprise','care'])
+  follow(key,phrase?.cue===key?phrase.strength:0,key==='surprise'?95:145);
+ const ack=listening?ease((t-focusedAt-350)/190)*(1-ease((t-focusedAt-540)/300)):0;
+ follow('brow',listening?8:thinking?-3:asking*10+opening*2+beat*4,120);
+ follow('inner',thinking?-7:listening?3:asking*4+pose.care*10,155);
+ follow('squint',thinking?.19:listening?0:.05*opening+.14*pose.smile+.08*pose.care,105);
+ follow('nod',listening?.5+ack*3:opening*.55+beat*1.65+pose.care*1.2-asking,95);
+ follow('tilt',pose.doubt*.045-pose.care*.027+(listening?.012:0),195);
  return pose;
 }
 
@@ -265,7 +317,7 @@ function createEyes(image){
  // Reuse the eye layer during fixation instead of resampling every frame.
  let previous='';
  return p=>{
-  const key=[p.x,p.y,p.brow,p.inner,p.squint*40,p.blink*40].map(n=>Math.round(n*4)).join(',');
+  const key=[p.x,p.y,p.brow,p.inner,p.doubt*11,p.surprise*12,p.squint*40,p.blink*40].map(n=>Math.round(n*4)).join(',');
   if(key===previous)return surface;
   previous=key;
   for(const {side,left,columns} of eyes){
@@ -457,11 +509,13 @@ function headAngles(t,face,kind){
  if(dt>600){turn.yaw=turn.pitch=0}
  const touch=drag?1:ease((turn.until-t)/850);
  if(!touch)turn.inspect=null;
- const yaw=face.x*.009+Math.sin(t*.00124)*.049+Math.sin(t*.00065)*.025;
+ const drift=(kind==='listen'?.23:kind==='speak'?.46:1);
+ const yaw=face.x*.006+drift*(Math.sin(t*.00124)*.049+Math.sin(t*.00065)*.025);
  const pitch=(kind==='listen'?.027:kind==='think'?-.03:0)+face.nod*.018+Math.sin(t*.0017)*.016;
  const k=1-Math.exp(-Math.min(dt,80)/210);
  turn.yaw+=((1-touch)*yaw+touch*(turn.inspect??turn.x*.225)-turn.yaw)*k;
  turn.pitch+=((1-touch)*pitch+touch*turn.y*.115-turn.pitch)*k;
+ turn.roll=(face.tilt||0)*(1-touch);
  return turn;
 }
 
@@ -536,18 +590,20 @@ function reliefRenderer(){
    }
   }
  }
- function render({yaw,pitch},opening,time=0,kind=null){
+ function render({yaw,pitch,roll=0},opening,time=0,kind=null){
   thinking=kind==='think';
   for(let i=0;i<512;i++)waves[i]=.5+.5*Math.sin(time*3.4+i*Math.PI/256);
   src=paint.getImageData(0,0,width,height).data;
+  const cr=Math.cos(roll),sr=Math.sin(roll);
   const s=Math.sin(yaw),c=Math.cos(yaw),sn=Math.sin(pitch),cs=Math.cos(pitch);
   for(const a of vertices){
    const z=a.z-a.jaw*opening*5;
    const rz=c*z-s*a.x;
    a.pz=cs*rz-sn*a.y;
    const scale=(1-.057*s*s)/(1-a.pz/5600);
-   a.px=160+(c*a.x+s*z)*scale;
-   a.py=200+(cs*a.y+sn*rz)*scale;
+   const rx=c*a.x+s*z,ry=cs*a.y+sn*rz;
+   a.px=160+(cr*rx-sr*ry)*scale;
+   a.py=200+(sr*rx+cr*ry)*scale;
    const nx=c*a.nx+s*a.nz,ny=cs*a.ny+sn*(c*a.nz-s*a.nx);
    const nz=cs*(c*a.nz-s*a.nx)-sn*a.ny;
    a.shift=nx*5;
@@ -586,7 +642,8 @@ if(portrait.complete&&portrait.naturalWidth){
  ctx.save();ctx.translate(160+sway,200+(face?.nod||0));ctx.rotate(motion?Math.sin(phase*.58)*.003:0);ctx.scale(breath,breath);
  ctx.drawImage(portrait,-dw/2,-dh/2,dw,dh);
  if(face)drawEyes(face,dw,dh);
- const lower=talkingPortrait(shape,talking&&face&&speech.cue==='smile'&&pose.smile>.04?pose.smile:0);
+ const mood=talking&&face?phraseAt(t).cue:'';
+ const lower=talkingPortrait(shape,mood==='smile'?pose.smile:mood==='care'?-.34*pose.care:0);
  if(lower!==portrait)ctx.drawImage(lower,0,288,360,192,-dw/2,dh*.1,dw,dh*.4);
  if(motion&&kind)circuits(kind,phase,shape[0]);
  ctx.restore();
