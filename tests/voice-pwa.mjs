@@ -396,19 +396,38 @@ for(const retry of ['chat','voice','stop']){
 // Exercise portrait playback with the real speech callbacks and synthetic pixels.
 {
  const {ctx,items,field}=playback();
- let now=100,frame,painted,patch,portrait;
+ let now=100,frame,painted,patch,portrait,eyeDraws=0;
+ const lids=[],brows=[];
  const motion={matches:false};
  const paint={
   drawImage(){},
-  getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
+  getImageData(x,y,w,h){
+   const data=new Uint8ClampedArray(w*h*4);
+   if(w===543)for(let i=0;i<w*h;i++){
+    const row=Math.floor(i/w);
+    data[4*i]=row>=303&&row<=320?255:0;
+    data[4*i+1]=row%256;
+    data[4*i+2]=i%w%256;
+   }
+   return {data};
+  },
   createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
-  putImageData(data){patch=data.data}
+  putImageData(data,left,top){
+   if(top===288)patch=data.data;
+   if(top===230&&left===116){
+    lids.push(data.data[(82*143+71)*4]);
+    brows.push(data.data[(44*143+71)*4+1]);
+   }
+  }
  };
  let waiting=false,hearing=false;
  const strokes=[];
  const screen={beginPath(){},arc(){},lineTo(){},moveTo(){},fill(){},
   stroke(){strokes.push(this.strokeStyle)},save(){},restore(){},translate(){},rotate(){},scale(){},clearRect(){},
-  drawImage(image){painted=image}};
+  drawImage(image,x,y){
+   if(y===230)eyeDraws++;
+   else painted=image;
+  }};
  let canvases=0;
  function element(){
   return {style:{},append(){},before(){},getClientRects:()=>[1],offsetWidth:300,offsetHeight:400,
@@ -424,8 +443,11 @@ for(const retry of ['chat','voice','stop']){
  const tick=()=>{now+=36;frame(now);return painted};
  assert.equal(tick(),portrait);
  assert.equal(strokes.length,0);
+ assert.equal(lids[0],255);
  hearing=true;tick();assert.equal(strokes.pop(),'#36ffd3');
+ assert.ok(brows.at(-1)>brows[0],'Listening lifts the brow');
  hearing=false;waiting=true;tick();assert.equal(strokes.pop(),'#c28aff');
+ assert.ok(brows.at(-1)<brows[1],'Thinking relaxes the raised brow');
  items[0].onstart();
  assert.notEqual(tick(),portrait);
  assert.equal(strokes.pop(),'#43dcff');
@@ -441,9 +463,15 @@ for(const retry of ['chat','voice','stop']){
  const wide=patch.filter(v=>v===255).length;
  next.onboundary({charIndex:3});tick();
  assert.ok(patch.filter(v=>v===255).length<wide);
+ const beforeReduced=eyeDraws;
  strokes.length=0;motion.matches=true;assert.equal(tick(),portrait);assert.equal(strokes.length,0);
+ assert.equal(eyeDraws,beforeReduced);
  motion.matches=false;ctx.stopVoiceLoop();next.onboundary({charIndex:1});
  assert.equal(tick(),portrait);
+ for(let i=0;i<110&&lids.at(-1)>0;i++)tick();
+ assert.equal(lids.at(-1),0,'Eyelid covers the iris');
+ for(let i=0;i<7;i++)tick();
+ assert.equal(lids.at(-1),255,'Eyelid opens after the blink');
  console.log('Portrait speech, mouth shapes, pause, stop and reduced motion passed');
 }
 
