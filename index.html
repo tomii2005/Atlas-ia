@@ -1878,24 +1878,31 @@ function speakText(text,force=false,timing,stream=null){
     dispose();
     stopVoiceLoop();
     if(!visible)return;
-    $('voice-status').textContent=en?'Playback unavailable. Tap Play answer.':'Přehrávání se nespustilo. Klepni na Přehrát odpověď.';
-    $('chat-status').textContent=en?'Playback unavailable. Tap Read aloud.':'Zvuk se nepodařilo přehrát. Klepni na Přečíst u odpovědi.';
-    const chatError=$('chat-status').textContent,voiceError=$('voice-status').textContent;
-    speakText.clearFailure=()=>{
-      if($('chat-status').textContent===chatError)$('chat-status').textContent='';
-      if($('voice-status').textContent===voiceError)$('voice-status').textContent='';
-      speakText.clearFailure=null;
-    };
-    const replay=$('voice-replay'),retryEpoch=voiceEpoch;
-    replay.textContent=interruptedLoop
-      ? (en?'Play answer and resume listening':'Přehrát odpověď a pokračovat v poslechu')
-      : (en?'Play answer':'Přehrát odpověď');
-    replay.hidden=false;replay.style.display='';
-    replay.onclick=()=>{
+    const retryEpoch=voiceEpoch;
+    function offerReplay(answer){
       if(retryEpoch!==voiceEpoch||document.hidden||currentUserId!==owner||currentConversationId!==thread)return;
-      if(interruptedLoop&&canListen())voiceLoop=true;
-      speakText(stream?.answer||text,true);
-    };
+      $('voice-status').textContent=en?'Playback unavailable. Tap Play answer.':'Přehrávání se nespustilo. Klepni na Přehrát odpověď.';
+      $('chat-status').textContent=en?'Playback unavailable. Tap Read aloud.':'Zvuk se nepodařilo přehrát. Klepni na Přečíst u odpovědi.';
+      const chatError=$('chat-status').textContent,voiceError=$('voice-status').textContent;
+      speakText.clearFailure=()=>{
+        if($('chat-status').textContent===chatError)$('chat-status').textContent='';
+        if($('voice-status').textContent===voiceError)$('voice-status').textContent='';
+        speakText.clearFailure=null;
+      };
+      const replay=$('voice-replay');
+      replay.textContent=interruptedLoop
+        ? (en?'Play answer and resume listening':'Přehrát odpověď a pokračovat v poslechu')
+        : (en?'Play answer':'Přehrát odpověď');
+      replay.hidden=false;replay.style.display='';
+      replay.onclick=()=>{
+        if(retryEpoch!==voiceEpoch||document.hidden||currentUserId!==owner||currentConversationId!==thread)return;
+        if(interruptedLoop&&canListen())voiceLoop=true;
+        speakText(answer,true);
+      };
+    }
+    // A provisional sentence may still be replaced or the stream may fail.
+    if(stream&&!stream.answer)stream.offerReplay=offerReplay;
+    else offerReplay(stream?.answer||text);
   }
   try{
     if(synth.speaking||synth.pending)synth.cancel();
@@ -2586,6 +2593,7 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
     if(stream&&data.answer.startsWith(stream.preview)){
       stream.answer=data.answer;
       stream.finish?.(data.answer);
+      if(generation===conversationGeneration)stream.offerReplay?.(data.answer);
     }else if(replyEpoch===voiceEpoch&&!document.hidden&&currentUserId===usageOwner&&currentConversationId===conversationId)speakText(data.answer,false,timing);
 
     // Current servers include the title. Older responses can refresh it
