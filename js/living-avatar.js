@@ -4,7 +4,7 @@ const orb=document.getElementById('voice-orb');
 if(!orb||document.getElementById('living-avatar'))return;
 const host=document.createElement('div');host.id='living-avatar';host.style.cssText='position:relative;width:min(72vw,330px,38vh);height:auto;aspect-ratio:4/5;flex:none;background:transparent;border-radius:0;overflow:hidden';
 const canvas=document.createElement('canvas');canvas.width=320;canvas.height=400;canvas.style.cssText='width:100%;height:100%;display:block';host.append(canvas);
-const ctx=canvas.getContext('2d');if(!ctx||typeof Path2D!=='function')return;
+const screen=canvas.getContext('2d');let ctx=screen;if(!ctx||typeof Path2D!=='function')return;
 orb.before(host);
 const toggle=document.createElement('button');toggle.type='button';toggle.className='secondary';toggle.style.cssText='width:auto;align-self:center';document.getElementById('voice-status').before(toggle);
 let mode='face';try{mode=localStorage.getItem('elio-avatar')||'face'}catch{}
@@ -305,7 +305,124 @@ function drawEyes(p,dw,dh){
  }catch{eyesDisabled=true}
 }
 
-function draw(t){frame=0;if(document.hidden||host.hidden||!(host.offsetWidth&&host.offsetHeight))return;if(t-last<33){frame=requestAnimationFrame(draw);return}last=t;
+// A front-facing relief in portrait pixels. Use short turns only: the source
+// portrait contains no profile texture. The ears sit close to the pivot.
+function faceDepth(x,y){
+ const u=Math.abs(x);
+ const bump=(a,b,w,h)=>Math.exp(-(((u-a)/w)**2+((y-b)/h)**2));
+ const radius=(x/132)**2+((y+26)/190)**2;
+ const skull=93*Math.sqrt(Math.max(.04,1-radius));
+ const chin=54*bump(0,121,68,58);
+ return skull+chin+17*bump(0,68,65,41)+13*bump(57,9,38,34)
+  +32*bump(0,26,17,18)+17*bump(0,0,13,39)
+  -12*bump(46,-26,29,17)+8*bump(46,-52,38,15);
+}
+const turn={yaw:0,pitch:0,x:0,y:0,until:0,last:0};
+function pointAt(event){
+ if(reduced.matches||host.hidden)return;
+ const box=host.getBoundingClientRect();
+ if(!box.width||!box.height)return;
+ turn.x=Math.max(-1,Math.min(1,2*(event.clientX-box.left)/box.width-1));
+ turn.y=Math.max(-1,Math.min(1,2*(event.clientY-box.top)/box.height-1));
+ turn.until=performance.now()+1550;
+}
+host.addEventListener('pointerdown',pointAt);
+host.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)pointAt(e)});
+function headAngles(t,face,kind){
+ const dt=t-turn.last;
+ turn.last=t;
+ if(dt>600){turn.yaw=turn.pitch=0}
+ const touch=ease((turn.until-t)/500);
+ const yaw=face.x*.009+Math.sin(t*.00124)*.049+Math.sin(t*.00065)*.025;
+ const pitch=(kind==='listen'?.027:kind==='think'?-.03:0)+face.nod*.018+Math.sin(t*.0017)*.016;
+ const k=1-Math.exp(-Math.min(dt,80)/210);
+ turn.yaw+=((1-touch)*yaw+touch*turn.x*.225-turn.yaw)*k;
+ turn.pitch+=((1-touch)*pitch+touch*turn.y*.115-turn.pitch)*k;
+ return turn;
+}
+
+// Small software mesh, no GPU context or network dependency. Project the
+// animated texture and circuitry together. Reuse vertex and depth buffers.
+function reliefRenderer(){
+ const texture=document.createElement('canvas');
+ const width=texture.width=320,height=texture.height=400;
+ const paint=texture.getContext('2d',{willReadFrequently:true});
+ if(!paint?.getImageData||!paint.clearRect||!screen.putImageData)return null;
+ const output=screen.createImageData(width,height),dst=output.data;
+ const depth=new Float32Array(width*height);
+ const step=8,cols=width/step+1,rows=height/step+1;
+ const vertices=[];
+ for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+  const u=col*step,v=row*step,x=u-160,y=v-200;
+  const z=faceDepth(x,y)-52;
+  const nx=(faceDepth(x-2,y)-faceDepth(x+2,y))/4;
+  const ny=(faceDepth(x,y-2)-faceDepth(x,y+2))/4;
+  const n=Math.hypot(nx,ny,1);
+  vertices.push({u,v,x:x*(1-z/920),y:y*(1-z/920),z,nx:nx/n,ny:ny/n,nz:1/n,
+   jaw:ease((y-53)/70)*ease((130-Math.abs(x))/80),px:0,py:0,pz:0,light:1,rim:0});
+ }
+ let src;
+ function triangle(a,b,c){
+  const bx=b.px-a.px,by=b.py-a.py,cx=c.px-a.px,cy=c.py-a.py;
+  const det=bx*cy-cx*by;
+  if(det<.001)return;
+  const left=Math.max(0,Math.floor(Math.min(a.px,b.px,c.px)));
+  const right=Math.min(width,Math.ceil(Math.max(a.px,b.px,c.px)));
+  const top=Math.max(0,Math.floor(Math.min(a.py,b.py,c.py)));
+  const bottom=Math.min(height,Math.ceil(Math.max(a.py,b.py,c.py)));
+  for(let y=top;y<bottom;y++){
+   const dy=y+.5-a.py;
+   for(let x=left;x<right;x++){
+    const dx=x+.5-a.px;
+    const j=(dx*cy-dy*cx)/det,k=(dy*bx-dx*by)/det,i=1-j-k;
+    if(i< -1e-6||j< -1e-6||k< -1e-6)continue;
+    const z=i*a.pz+j*b.pz+k*c.pz,p=y*width+x;
+    if(z<depth[p])continue;
+    const u=Math.min(width-1.001,Math.max(0,i*a.u+j*b.u+k*c.u-.5));
+    const v=Math.min(height-1.001,Math.max(0,i*a.v+j*b.v+k*c.v-.5));
+    const ix=u|0,iy=v|0,fx=u-ix,fy=v-iy;
+    const q=(iy*width+ix)*4,r=q+width*4;
+    const tl=(1-fx)*(1-fy),tr=fx*(1-fy),bl=(1-fx)*fy,br=fx*fy;
+    const alpha=tl*src[q+3]+tr*src[q+7]+bl*src[r+3]+br*src[r+7];
+    if(alpha<1)continue;
+    depth[p]=z;
+    const light=i*a.light+j*b.light+k*c.light,rim=i*a.rim+j*b.rim+k*c.rim;
+    for(let d=0;d<3;d++){
+     dst[p*4+d]=(tl*src[q+d]+tr*src[q+4+d]+bl*src[r+d]+br*src[r+4+d])*light+
+      rim*(d===2?34:d===1?17:3);
+    }
+    dst[p*4+3]=alpha;
+   }
+  }
+ }
+ function render({yaw,pitch},opening){
+  src=paint.getImageData(0,0,width,height).data;
+  const s=Math.sin(yaw),c=Math.cos(yaw),sn=Math.sin(pitch),cs=Math.cos(pitch);
+  for(const a of vertices){
+   const z=a.z-a.jaw*opening*5;
+   const rz=c*z-s*a.x;
+   a.pz=cs*rz-sn*a.y;
+   const scale=920/(920-a.pz);
+   a.px=160+(c*a.x+s*z)*scale;
+   a.py=200+(cs*a.y+sn*rz)*scale;
+   const nx=c*a.nx+s*a.nz,ny=cs*a.ny+sn*(c*a.nz-s*a.nx);
+   const nz=cs*(c*a.nz-s*a.nx)-sn*a.ny;
+   a.light=.81+.24*nz-.24*nx-.13*ny;
+   a.rim=(1-Math.max(0,nz))**3;
+  }
+  dst.fill(0);depth.fill(-Infinity);
+  for(let y=0;y<rows-1;y++)for(let x=0;x<cols-1;x++){
+   const n=y*cols+x;
+   triangle(vertices[n],vertices[n+1],vertices[n+cols]);
+   triangle(vertices[n+1],vertices[n+cols+1],vertices[n+cols]);
+  }
+  screen.putImageData(output,0,0);
+ }
+ return {paint,texture,render};
+}
+let relief,slowFrames=0;
+
+function draw(t){frame=0;ctx=screen;if(document.hidden||host.hidden||!(host.offsetWidth&&host.offsetHeight))return;if(t-last<33){frame=requestAnimationFrame(draw);return}last=t;
 const listening=orb.classList.contains('active'), talking=!!speech&&!speech.paused;const thinking=!!document.querySelector('.elio-thinking');const color=listening?'#48dfcf':thinking&&!talking?'#a78bfa':'#38baff';
 ctx.clearRect(0,0,320,400);
 if(portrait.complete&&portrait.naturalWidth){
@@ -316,6 +433,11 @@ if(portrait.complete&&portrait.naturalWidth){
  const kind=talking?'speak':listening?'listen':thinking?'think':null;
  const shape=articulation(t);
  const face=motion&&!speech?.paused?expression(t,kind,shape[0]):null;
+ const spatial=motion&&portrait.naturalWidth===1086&&portrait.naturalHeight===1448;
+ if(spatial&&relief===undefined){
+  try{relief=reliefRenderer()}catch{relief=null}
+ }
+ if(spatial&&relief){ctx=relief.paint;ctx.clearRect(0,0,320,400)}
  const breath=motion?1.008+Math.sin(phase*1.25)*.004:1;
  ctx.save();ctx.translate(160+sway,200+(face?.nod||0));ctx.rotate(motion?Math.sin(phase*.58)*.003:0);ctx.scale(breath,breath);
  ctx.drawImage(portrait,-dw/2,-dh/2,dw,dh);
@@ -324,6 +446,17 @@ if(portrait.complete&&portrait.naturalWidth){
  if(lower!==portrait)ctx.drawImage(lower,0,288,360,192,-dw/2,dh*.1,dw,dh*.4);
  if(motion&&kind)circuits(kind,phase,shape[0]);
  ctx.restore();
+ if(spatial&&relief){
+  ctx=screen;
+  try{
+   const started=performance.now();
+   relief.render(face?headAngles(t,face,kind):turn,shape[0]);
+   // Leave time for speech and controls on slower phones.
+   slowFrames=performance.now()-started>25?slowFrames+1:Math.max(0,slowFrames-1);
+   if(slowFrames>=8)relief=null;
+  }
+  catch{screen.drawImage(relief.texture,0,0);relief=null}
+ }
  // Subtle status aura, never paint over the portrait.
  const hue=talking?'56,186,255':listening?'72,223,207':thinking?'167,139,250':'56,186,255';
  const rhythm=!motion?0:talking?Math.sin(phase*4.2)*.04+Math.sin(phase*2.1)*.025:Math.sin(phase*1.6)*.035;

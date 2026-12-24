@@ -865,3 +865,46 @@ for(const mode of ['complete','interrupted','replaced','stopped','reopened','hid
  }
 }
 console.log('Stream replay waits for a matching final answer and respects cancellation');
+
+// Exercise the software renderer on a synthetic texture with a narrow vertical
+// stripe. At an angle the nose must travel farther than the forehead.
+{
+ let pixels;
+ const w=320,h=400,source=new Uint8ClampedArray(w*h*4);
+ for(let y=0;y<h;y++)for(let x=158;x<=161;x++)source[(y*w+x)*4+3]=255;
+ const paint={clearRect(){},getImageData(){return {data:source}}};
+ const screen={createImageData:()=>({data:new Uint8ClampedArray(source.length)}),
+  putImageData(image){pixels=image.data}};
+ const events={},host={addEventListener(k,f){events[k]=f},
+  getBoundingClientRect:()=>({left:0,top:0,width:w,height:h})};
+ const ctx={host,screen,performance:{now:()=>100},reduced:{matches:false},
+  document:{createElement:()=>({getContext:()=>paint})}};
+ const script=readFileSync('js/living-avatar.js','utf8');
+ runInNewContext(script.slice(script.indexOf('const ease='),script.indexOf('let focus='))+
+  script.slice(script.indexOf('function faceDepth('),script.indexOf('let relief,'))+
+  'this.model=reliefRenderer();this.pose=turn;',ctx);
+ assert.ok(ctx.faceDepth(0,26)>ctx.faceDepth(50,26)+20);
+ assert.ok(ctx.faceDepth(50,0)>ctx.faceDepth(120,0));
+ const centre=y=>{
+  let sum=0,mass=0;
+  for(let x=0;x<w;x++){
+   const alpha=pixels[(y*w+x)*4+3];sum+=alpha*x;mass+=alpha;
+  }
+  assert.ok(mass>750);return sum/mass;
+ };
+ for(const sign of [0,1,-1]){
+  ctx.model.render({yaw:sign*.2,pitch:0},0);
+  if(!sign)assert.equal(centre(226),159.5);
+  else assert.ok(sign*(centre(226)-centre(80))>3);
+ }
+ events.pointerdown({clientX:w,clientY:0});
+ assert.equal(ctx.pose.x,1);assert.equal(ctx.pose.y,-1);
+ const aim=ctx.headAngles(180,{x:0,nod:0},null);
+ assert.ok(aim.yaw>0&&aim.pitch<0);
+ ctx.reduced.matches=true;
+ events.pointerdown({clientX:0,clientY:h});
+ assert.equal(ctx.pose.x,1);
+ paint.getImageData=null;
+ assert.equal(ctx.reliefRenderer(),null);
+}
+console.log('Portrait depth, bidirectional projection, touch and fallback passed');
