@@ -793,3 +793,47 @@ for(const mode of ['idle','edited','success']){
  if(mode!=='success')assert.match(requestFields['chat-status'].textContent,/75/);
 }
 console.log('Stream idle timeout, pending cancellation, draft safety and normal completion passed');
+
+// A failed preview must never be offered as a replay of the whole answer.
+for(const mode of ['complete','interrupted','replaced','stopped','reopened','hidden']){
+ const {ctx,items,field}=playback();
+ const preview='Motor spaluje palivo.',answer=preview+' Tím vzniká teplo.';
+ let controller;
+ const response=new Response(new ReadableStream({start(c){controller=c}}));
+ const send=event=>controller.enqueue(new TextEncoder().encode('data: '+JSON.stringify(event)+'\n\n'));
+ Object.assign(ctx,{
+  TextDecoder,ReadableStream,navigator:{onLine:true},editBusy:false,isSending:false,
+  conversationGeneration:1,personalityProfile:{},recentIntent:null,
+  recordUsage(){},addChatMessage(){},showThinking:()=>({remove(){}}),
+  dispatchActionProposals(){},loadConversation(){},db:{functions:{async invoke(){return {data:response}}}}
+ });
+ field('voice-handsfree').checked=true;
+ field('view-voice').classList.contains=()=>true;
+ runInNewContext('voiceLoop=true',ctx);
+ runInNewContext(parts('async function sendChatMessage(', "$('chat-send').addEventListener"),ctx);
+ const pending=ctx.sendChatMessage('Jak funguje motor?',true);
+ send({preview});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(items.at(-1).text,preview);
+ items.at(-1).onerror({error:'not-allowed'});
+ const replay=field('voice-replay');
+ assert.equal(replay.hidden,true,'Do not replay provisional speech');
+ assert.equal(replay.onclick,null);
+ if(mode==='stopped')ctx.stopVoiceLoop();
+ if(mode==='reopened')ctx.conversationGeneration++;
+ if(mode==='hidden')ctx.document.hidden=true;
+ if(mode!=='interrupted')send({final:{answer:mode==='replaced'?'Odpověď není dostupná.':answer,conversation_title:'Test'}});
+ controller.close();
+ await pending;
+ assert.equal(items.length,2);
+ if(mode==='complete'){
+  assert.equal(replay.hidden,false);
+  assert.match(replay.textContent,/pokračovat/);
+  replay.onclick();
+  assert.equal(items.at(-1).text,answer);
+ }else{
+  assert.equal(replay.hidden,true,mode);
+  assert.equal(replay.onclick,null);
+ }
+}
+console.log('Stream replay waits for a matching final answer and respects cancellation');
