@@ -1089,3 +1089,42 @@ console.log('Portrait depth, bidirectional projection, touch and fallback passed
  assert.match(details.children[1].style.cssText,/overflow:auto/);
  console.log('Collapsible system check and responsive voice portrait passed');
 }
+
+// OS interruptions can arrive via events, the synth flag, or only part of both.
+for(const mode of ['event-only','flag-only','missing-resume','brief','both']){
+ const {ctx,items,synth,advance,queue}=playback(),events=[];
+ ctx.window.ElioAvatar={start(){},stop(){},pause(){events.push('pause')},resume(){events.push('resume')}};
+ ctx.speakText('První věta je připravená. '+'Další slova '.repeat(25));
+ const first=items.at(-1);
+ synth.speaking=true;first.onstart();
+ synth.speaking=false;synth.paused=mode!=='event-only';
+ if(mode!=='flag-only'){first.onpause();first.onpause()}
+ if(mode!=='brief'){
+  advance(400);advance(400);
+  assert.equal(items.length,2,mode+' advanced during pause');
+  advance(30000);
+  assert.equal(items.length,2);
+ }
+ assert.deepEqual(events,['pause'],mode);
+ synth.paused=false;synth.speaking=true;
+ if(mode==='event-only'||mode==='both'){first.onresume();first.onresume()}
+ advance(400);
+ assert.deepEqual(events,['pause','resume'],mode);
+ synth.speaking=false;advance(400);advance(400);
+ assert.equal(items.length,3,mode);
+ first.onpause();first.onresume();
+ assert.equal(events.length,2);
+ ctx.stopVoiceLoop();assert.equal(queue.size,0);
+}
+console.log('Speech and avatar recover together after system pauses');
+{
+ const {items,synth,advance,field,queue}=playback();
+ synth.speaking=true;items[0].onstart();
+ synth.speaking=false;items[0].onpause();
+ advance(30000);
+ assert.equal(field('voice-replay').hidden,true);
+ advance(30000);
+ assert.equal(field('voice-replay').hidden,false);
+ assert.equal(queue.size,0);
+ assert.equal(items.length,1);
+}
