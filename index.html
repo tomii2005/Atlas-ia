@@ -1978,22 +1978,40 @@ function speakText(text,force=false,timing,stream=null,tone=''){
             // Let the browser finish cancelling before submitting the same chunk.
             timer=setTimeout(()=>play(true),180);
           }
-          let pausedByEvent=false,observedPause=false,idle=0;
+          let paused=false,observedPause=false,idle=0,unconfirmed=0;
+          function setPaused(value){
+            if(paused===value)return;
+            paused=value;idle=unconfirmed=0;
+            if(paused)window.ElioAvatar?.pause?.();
+            else window.ElioAvatar?.resume?.();
+            if(started)armWatchdog();
+          }
           function isPaused(){
-            if(synth.paused)observedPause=true;
-            else if(observedPause){
-              // Some engines restore the flag without sending a resume event.
+            // A false flag only signals resume if we actually saw it go true.
+            if(synth.paused){
+              observedPause=true;unconfirmed=0;
+              setPaused(true);
+            }else if(observedPause){
               observedPause=false;
-              if(pausedByEvent){pausedByEvent=false;window.ElioAvatar?.resume?.()}
+              setPaused(false);
             }
-            return pausedByEvent||synth.paused;
+            return paused;
           }
           function armWatchdog(){
             clearTimeout(timer);
             timer=setTimeout(()=>{
               if(!current())return;
               // An OS audio interruption can last longer than the entire utterance.
-              if(isPaused()){armWatchdog();return}
+              const alreadyPaused=paused;
+              if(isPaused()){
+                // A lone pause event with no further signs of playback must
+                // not lock the voice loop or silently skip to the next part.
+                if(!observedPause&&!synth.speaking&&!synth.pending){
+                  if(++unconfirmed>=2){failed();return}
+                }else unconfirmed=0;
+                armWatchdog();return;
+              }
+              if(alreadyPaused)return; // Resume just armed a fresh deadline.
               if(!synth.speaking&&!synth.pending)utterance.onend();
               else failed();
             },Math.max(30000,part.length*350/rate));
@@ -2004,15 +2022,14 @@ function speakText(text,force=false,timing,stream=null,tone=''){
             speechStarted=true;
             timing?.start();
             window.ElioAvatar?.start(part,rate,tone,offset===part.length);
+            if(paused)window.ElioAvatar?.pause?.();
             armWatchdog();
             // Some engines omit "end". Require observable speech followed by
             // two idle polls. Never infer completion while paused or pending.
-            let heard=!!synth.speaking,wasPaused=false;
+            let heard=!!synth.speaking;
             function poll(){
               if(!current())return;
               const paused=isPaused();
-              if(wasPaused&&!paused)armWatchdog();
-              wasPaused=paused;
               if(synth.speaking)heard=true;
               if(!heard||synth.speaking||synth.pending||paused)idle=0;
               else if(++idle>=2){utterance.onend();return}
@@ -2022,8 +2039,16 @@ function speakText(text,force=false,timing,stream=null,tone=''){
 
           }
           utterance.onstart=start;
-          utterance.onpause=()=>{if(current())window.ElioAvatar?.pause?.()};
-          utterance.onresume=()=>{if(current())window.ElioAvatar?.resume?.()};
+          utterance.onpause=()=>{
+            if(!current())return;
+            observedPause=observedPause||!!synth.paused;
+            setPaused(true);
+          };
+          utterance.onresume=()=>{
+            if(!current())return;
+            observedPause=false;
+            setPaused(false);
+          };
           utterance.onboundary=event=>{start();if(current())window.ElioAvatar?.boundary(event.charIndex);};
           utterance.onend=()=>{
             if(!current())return;
