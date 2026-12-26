@@ -775,6 +775,18 @@ console.log('Multiple streamed sentences and queue draining passed');
  assert.deepEqual(spoken,[answer]);assert.deepEqual(shown,['Jeste jednou',answer]);
 }
 
+// Equal incremental chunks can be real speech, e.g. laughter.
+{
+ let deadlines=0;
+ const ctx={TextDecoder,setTimeout:()=>++deadlines,clearTimeout(){},lang:{value:'cs'}};
+ runInNewContext(parts('async function readChatStream(', "$('chat-send').addEventListener"),ctx);
+ const frames=[{delta:'ha'},{delta:'ha'},{final:{answer:'haha'}}],seen=[];
+ const response=new Response(frames.map(e=>'data: '+JSON.stringify(e)+'\n\n').join(''));
+ await ctx.readChatStream(response,()=>{},value=>seen.push(value));
+ assert.deepEqual(seen,['ha','haha']);
+ assert.equal(deadlines,3);
+}
+
 // An open response can stop delivering bytes without EOF. Even cancellation
 // can stay pending when the underlying transport is unresponsive.
 for(const mode of ['idle','edited','success']){
@@ -804,7 +816,20 @@ for(const mode of ['idle','edited','success']){
  const initial=id;
  push({preview:'Motor spaluje palivo.'});await tick();
  assert.ok(!timers.has(initial));assert.equal(timers.size,1);
- if(mode==='success')push({final:{answer:'Motor spaluje palivo.',conversation_title:'Test'}});
+ // Cumulative speech previews are sometimes repeated or arrive out of order.
+ const deadline=id;
+ for(const preview of ['Motor spaluje palivo.','Motor','Jiná a mnohem delší odpověď.',true]){
+  push({preview});await tick();
+  assert.equal(id,deadline,'Ignored preview must not extend the idle deadline');
+ }
+ push({delta:true});await tick();
+ assert.equal(id,deadline,'Invalid delta must not extend the idle deadline');
+ if(mode==='success'){
+  const answer='Motor spaluje palivo. Vzniká teplo.';
+  push({preview:answer});await tick();
+  assert.ok(id>deadline&&!timers.has(deadline),'New preview must renew the deadline');
+  push({final:{answer,conversation_title:'Test'}});
+ }
  else{
   if(mode==='edited')input.value='Nová zpráva';
   const timer=timers.get(id);
@@ -817,7 +842,7 @@ for(const mode of ['idle','edited','success']){
  assert.ok(removed);assert.equal(aborted,mode!=='success');
  for(const key of ['chat-send','chat-mic','new-chat'])assert.equal(requestFields[key].disabled,false);
  assert.equal(input.value,mode==='edited'?'Nová zpráva':mode==='idle'?draft:'');
- assert.deepEqual(shown,mode==='success'?[draft,'Motor spaluje palivo.']:[draft]);
+ assert.deepEqual(shown,mode==='success'?[draft,'Motor spaluje palivo. Vzniká teplo.']:[draft]);
  if(mode!=='success')assert.match(requestFields['chat-status'].textContent,/75/);
 }
 console.log('Stream idle timeout, pending cancellation, draft safety and normal completion passed');

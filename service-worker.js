@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "elio-v56";
+const CACHE_NAME = "elio-v57";
 
 const FILES_TO_CACHE = [
   "/Atlas-ia/",
