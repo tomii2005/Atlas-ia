@@ -2686,7 +2686,7 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
 }
 
 async function readChatStream(response,onPreview,onText){
-  let partial='';
+  let partial='',lastPreview='';
   const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
   let pending='',idleTimer,expired=false;
   // Do not wait for transport cleanup before unlocking the composer.
@@ -2714,9 +2714,15 @@ async function readChatStream(response,onPreview,onText){
         if(!line.startsWith('data:'))continue;
         const event=JSON.parse(line.slice(5));
         if(event.final)return event.final;
-        if(event.delta||event.preview)resetDeadline();
-        if(typeof event.delta==='string'&&event.delta){partial+=event.delta;onText?.(partial)}
-        if(typeof event.preview==='string'&&event.preview)onPreview(event.preview);
+        // Deltas append (even repeated words). Voice previews are cumulative.
+        // Replayed or conflicting previews must not keep a stalled chat locked.
+        const delta=typeof event.delta==='string'?event.delta:'';
+        const preview=typeof event.preview==='string'?event.preview:'';
+        const advances=preview.length>lastPreview.length&&preview.startsWith(lastPreview);
+        if(advances)lastPreview=preview;
+        if(delta||advances)resetDeadline();
+        if(delta){partial+=delta;onText?.(partial)}
+        if(preview)onPreview(preview);
       }
     }
   }finally{
