@@ -1153,3 +1153,57 @@ console.log('Speech and avatar recover together after system pauses');
  assert.equal(queue.size,0);
  assert.equal(items.length,1);
 }
+
+// An account can reopen the same thread while a previous session is pending.
+// Matching IDs alone must not authorize old replies, commands or file uploads.
+for(const mode of ['answer','intent','preview','late-stream','attachment','current']){
+ const effects=[],input=requestFields['chat-input'],attachment=requestFields['chat-attachment'];
+ input.value='Test';
+ attachment.files=mode==='attachment'?[{type:'image/png',size:1}]:[];
+ let finish,controller,uploads=0;
+ const env={...requestEnv,currentConversationId:'thread',currentUserId:'owner',
+  isSending:false,conversationGeneration:7,recentIntent:null,TextDecoder,ReadableStream,setTimeout,clearTimeout,
+  addChatMessage(role,text){if(role==='assistant')effects.push(text)},
+  dispatchActionProposals(){effects.push('proposal')},dispatchIntent(){effects.push('command')},
+  speakText(text,force,timing,stream){
+   effects.push('speech');
+   if(stream){stream.abort=()=>effects.push('abort');stream.finish=()=>{stream.done=true;effects.push('finish')}}
+  },
+  FileReader:class{readAsDataURL(){finish=()=>{this.result='data:image/png;base64,QQ==';this.onload()}}},
+  db:{functions:{invoke(){uploads++;return new Promise(resolve=>finish=resolve)}}}
+ };
+ runInNewContext(parts('async function sendChatMessage(', "$('chat-send').addEventListener"),env);
+ const pending=env.sendChatMessage('Test');
+ const answer={answer:'Test.',conversation_title:'Old',memory_proposal:'Test'};
+ if(mode==='preview'){
+  finish({data:new Response(new ReadableStream({start(c){controller=c}}))});
+  controller.enqueue(new TextEncoder().encode('data: {"preview":"Test."}\n\n'));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(effects,['speech']);
+ }
+ if(mode!=='current'){
+  env.conversationGeneration++;
+  requestFields['chat-status'].textContent='New session';
+ }
+ if(mode==='preview'){
+  controller.enqueue(new TextEncoder().encode('data: '+JSON.stringify({final:answer})+'\n\n'));
+  controller.close();
+ }else if(mode==='attachment'){
+  finish();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(uploads,0,'Old file must not be sent after reopening');
+ }else if(mode==='late-stream'){
+  let cancelled=false;
+  finish({data:new Response(new ReadableStream({cancel(){cancelled=true;return new Promise(()=>{})}}))});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(cancelled);
+  assert.equal(env.isSending,false);
+ }else finish({data:mode==='intent'?{intent:'chat'}:answer});
+ await pending;
+ assert.equal(env.isSending,false);
+ assert.deepEqual(effects,mode==='current'?['Test.','proposal','speech']:mode==='preview'?['speech','abort']:[],mode);
+ if(mode!=='current'){
+  assert.equal(env.recentIntent,null);
+  assert.equal(requestFields['chat-status'].textContent,'New session');
+ }
+}
+console.log('Reopened conversations reject late answers, actions and attachments');
