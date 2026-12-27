@@ -2554,13 +2554,16 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
 
   const thinking=showThinking();
   const thread=currentConversationId;
+  // The same account and thread IDs can reappear after logout or a reload.
+  const sameSession=()=>currentUserId===usageOwner&&thread===currentConversationId&&
+    generation===conversationGeneration;
   let routed='',stream=null;
   const prior=recentIntent?.owner===usageOwner&&recentIntent.thread===thread&&Date.now()-recentIntent.time<300000&&$('privacy-history').checked?recentIntent:null;
   try{
     const conversationId = currentConversationId;
     const tone=globalThis.window?.ElioAvatar?.replyTone?.(message,prior?.message)||'';
     let attachment=null;
-    if(file){if(file.size>2097152||!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw new Error('Unsupported file or max 2 MB exceeded');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});if(currentUserId!==usageOwner||currentConversationId!==conversationId)throw new Error('Session changed');attachment={mime_type:file.type,data};}
+    if(file){if(file.size>2097152||!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw new Error('Unsupported file or max 2 MB exceeded');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});if(!sameSession())return;attachment={mime_type:file.type,data};}
     timing?.send();
     let {data,error} = await db.functions.invoke('elio-chat',{
       body:{
@@ -2580,10 +2583,14 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
       }
     });
 
+    if(!sameSession()){
+      // Release a late streaming response without waiting for its first byte.
+      if(data?.body?.cancel)void data.body.cancel().catch(()=>{});
+      return;
+    }
     if(!error&&data?.body?.getReader){
       let displayed='';
-      const visible=()=>currentUserId===usageOwner&&thread===currentConversationId&&
-        generation===conversationGeneration&&!document.hidden;
+      const visible=()=>sameSession()&&!document.hidden;
       const render=text=>{
         if(!visible()||text.length<=displayed.length||!text.startsWith(displayed))return;
         displayed=text;
@@ -2611,7 +2618,7 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
     thinking.remove();
     if(error) throw error;
     if(data?.error) throw new Error(data.error);
-    if(currentUserId!==usageOwner||thread!==currentConversationId)return;
+    if(!sameSession())return;
     routed=data?.intent||(data?.fallback?intent(message):'');
     recentIntent={message:message.slice(0,480),owner:usageOwner,thread,time:Date.now(),action:routed||'chat'};
     if(routed||data?.fallback){
@@ -2681,7 +2688,7 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
     $('chat-send').disabled = false;
     $('chat-mic').disabled = false;
     $('new-chat').disabled = false;
-    if(routed&&currentUserId===usageOwner&&thread===currentConversationId&&(!voice||replyEpoch===voiceEpoch)&&!document.hidden)await dispatchIntent(routed,message,voice);
+    if(routed&&sameSession()&&(!voice||replyEpoch===voiceEpoch)&&!document.hidden)await dispatchIntent(routed,message,voice);
   }
 }
 
