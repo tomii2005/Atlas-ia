@@ -1439,7 +1439,47 @@ function clearChat(){
 // Explicit allowlist: proposals only; no automatic execution.
 function dispatchActionProposals(data){if(!currentUserId||!currentConversationId||!data||typeof data!=='object')return;const actions=[{value:data.memory_proposal,max:1000,min:3,enabled:$('privacy-memory').checked,show:showMemoryProposal},{value:data.task_proposal,max:250,min:1,enabled:$('privacy-workspace').checked,show:showTaskProposal}];for(const a of actions){if(!a.enabled||typeof a.value!=='string')continue;const value=a.value.trim();if(value.length>=a.min&&value.length<=a.max)a.show(value);}}
 function showPlanTasks(content,parent){const owner=currentUserId,conversation=currentConversationId;if(!owner||!$('privacy-workspace').checked)return;parent.querySelector('.plan-task-picker')?.remove();const panel=document.createElement('div');panel.className='item plan-task-picker';const candidates=[...new Set(content.split(/\r?\n/).map(line=>line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.+)$/)?.[1]?.replace(/\*\*/g,'').trim()).filter(x=>x&&x.length<=250))].slice(0,20);const heading=document.createElement('div');heading.textContent=lang.value==='en'?'Select tasks to create':'Vyber úkoly k vytvoření';panel.append(heading);const fields=[];for(const title of candidates){const label=document.createElement('label');label.style.display='block';const input=document.createElement('input');input.type='checkbox';input.style.width='auto';label.append(input,document.createTextNode(' '+title));panel.append(label);fields.push({input,title});}if(!fields.length){heading.textContent=lang.value==='en'?'No list items found.':'Nenalezeny žádné položky seznamu.';}const project=document.createElement('input');project.maxLength=100;project.placeholder=lang.value==='en'?'Project (optional)':'Projekt (volitelný)';const save=document.createElement('button');save.textContent=lang.value==='en'?'Create selected tasks':'Vytvořit vybrané úkoly';save.disabled=!fields.length;const cancel=document.createElement('button');cancel.className='secondary';cancel.textContent=lang.value==='en'?'Cancel':'Zrušit';cancel.onclick=()=>panel.remove();save.onclick=async()=>{if(currentUserId!==owner||currentConversationId!==conversation||!$('privacy-workspace').checked)return;const rows=fields.filter(x=>x.input.checked).map(x=>({user_id:owner,title:x.title,project:project.value.trim()}));if(!rows.length)return;save.disabled=true;cancel.disabled=true;try{const {error}=await db.from('tasks').insert(rows);if(error)throw error;if(currentUserId!==owner)return;panel.replaceChildren(document.createTextNode(lang.value==='en'?'Tasks created: '+rows.length:'Vytvořené úkoly: '+rows.length));await refreshTasks();}catch{save.disabled=false;cancel.disabled=false;heading.textContent=lang.value==='en'?'Save failed':'Uložení selhalo';}};panel.append(project,save,cancel);parent.append(panel);}
-function showTaskProposal(title){const owner=currentUserId,conversation=currentConversationId;const panel=document.createElement('div');panel.className='item';const label=document.createElement('div');label.textContent=(lang.value==='en'?'Create task? ':'Vytvořit úkol? ')+title;const yes=document.createElement('button');yes.textContent=lang.value==='en'?'Add task':'Přidat úkol';const no=document.createElement('button');no.textContent=lang.value==='en'?'Dismiss':'Odmítnout';no.onclick=()=>panel.remove();yes.onclick=async()=>{if(!owner||owner!==currentUserId||conversation!==currentConversationId)return;yes.disabled=true;const {error}=await db.from('tasks').insert({title,user_id:owner});if(error){label.textContent=tr('Uložení selhalo');yes.disabled=false;return;}panel.remove();await refreshTasks();};panel.append(label,yes,no);$('chat-messages').append(panel);}
+function showTaskProposal(title){
+  const owner=currentUserId,conversation=currentConversationId;
+  const panel=document.createElement('div');panel.className='item';
+  const label=document.createElement('div');
+  label.textContent=(lang.value==='en'?'Create task? ':'Vytvořit úkol? ')+title;
+  const yes=document.createElement('button');
+  yes.textContent=lang.value==='en'?'Add task':'Přidat úkol';
+  const no=document.createElement('button');
+  no.textContent=lang.value==='en'?'Dismiss':'Odmítnout';
+  no.onclick=()=>panel.remove();
+  const current=()=>owner&&owner===currentUserId&&conversation===currentConversationId&&panel.isConnected;
+  let id;
+  yes.onclick=async()=>{
+    if(!current()||yes.disabled)return;
+    const en=lang.value==='en';
+    if(!$('privacy-workspace').checked){
+      label.textContent=(en?'Task context is off. ':'Kontext úkolů je vypnutý. ')+title;
+      return;
+    }
+    yes.disabled=no.disabled=true;
+    try{
+      // Reuse the proposal ID if the write succeeded but the reply was lost.
+      id??=crypto.randomUUID();
+      const {error}=await db.from('tasks').upsert({id,title,user_id:owner},{onConflict:'id',ignoreDuplicates:true});
+      if(error)throw error;
+    }catch{
+      if(current()){
+        label.textContent=(en?'Save not confirmed. Try again. ':'Uložení se nepotvrdilo. Zkus to znovu. ')+title;
+        yes.disabled=no.disabled=false;
+      }
+      return;
+    }
+    if(!current())return;
+    panel.remove();
+    try{if(await refreshTasks()!==false)return}
+    catch{ /* The task write was already confirmed. */ }
+    if(owner===currentUserId)setStatus(en?'Task saved. Refresh the list.':'Úkol uložen. Obnov seznam.');
+  };
+  panel.append(label,yes,no);
+  $('chat-messages').append(panel);
+}
 function showMemoryProposal(content){
  const owner=currentUserId,conversation=currentConversationId;
  const sameAccount=memoryScope();
@@ -3320,7 +3360,7 @@ function taskKey(){return 'elio-tasks:'+currentUserId;}
 let taskCache=[],taskOwner=null,taskWriting=false;
 function readTasks(){return currentUserId&&taskOwner===currentUserId?taskCache.slice():[]}
 let taskRequest=0;
-async function refreshTasks(){const owner=currentUserId,request=++taskRequest;if(!owner)return;const {data,error}=await db.from('tasks').select('id,title,project,due,done').eq('user_id',owner).order('created_at');if(owner!==currentUserId||request!==taskRequest)return;if(error){setStatus(tr('Uložení selhalo'));return;}taskOwner=owner;taskCache=data||[];renderTasks();}
+async function refreshTasks(){const owner=currentUserId,request=++taskRequest;if(!owner)return;const {data,error}=await db.from('tasks').select('id,title,project,due,done').eq('user_id',owner).order('created_at');if(owner!==currentUserId||request!==taskRequest)return;if(error){setStatus(lang.value==='en'?'Cannot refresh tasks.':'Seznam úkolů se nepodařilo načíst.');return false;}taskOwner=owner;taskCache=data||[];renderTasks();}
 async function writeTasks(next){const owner=currentUserId;if(!owner||taskOwner!==owner||taskWriting)return;taskWriting=true;const old=readTasks();try{for(const t of next){const prev=old.find(x=>x.id===t.id);if(!prev){const {error}=await db.from('tasks').insert({...t,due:t.due||null,user_id:owner});if(error)throw error;}else if(prev.done!==t.done||prev.title!==t.title||prev.project!==t.project||prev.due!==t.due){const {error}=await db.from('tasks').update({done:t.done,title:t.title,project:t.project||'',due:t.due||null}).eq('id',t.id).eq('user_id',owner);if(error)throw error;}}for(const t of old.filter(x=>!next.some(y=>y.id===x.id))){const {error}=await db.from('tasks').delete().eq('id',t.id).eq('user_id',owner);if(error)throw error;}}catch{setStatus(tr('Uložení selhalo'));}finally{taskWriting=false;if(currentUserId===owner)await refreshTasks();}}
 function renderTasks(){renderAutomations();renderProjects();renderCalendar();const list=$('task-list');list.replaceChildren();const all=readTasks();const today=new Date().toLocaleDateString('sv-SE');const open=all.filter(t=>!t.done);$('task-summary').textContent=(lang.value==='en'?'Open: ':'Otevřené: ')+open.length+' · '+(lang.value==='en'?'Due today or overdue: ':'Dnes a po termínu: ')+open.filter(t=>t.due&&t.due<=today).length;const filter=$('task-filter').value;const q=$('task-search').value.trim().toLocaleLowerCase();const tasks=all.filter(t=>!q||foldSearch([t.title,t.project].join(' ')).includes(foldSearch(q))).filter(t=>!$('project-filter').value||t.project===$('project-filter').value).filter(t=>filter==='all'||filter==='open'&&!t.done||filter==='done'&&t.done||filter==='today'&&!t.done&&t.due&&t.due<=today).sort((a,b)=>Number(a.done)-Number(b.done)||($('task-order').value==='title'?a.title.localeCompare(b.title):$('task-order').value==='project'?(a.project||'').localeCompare(b.project||''):(a.due||'9999').localeCompare(b.due||'9999')));if(!tasks.length)list.textContent=tr('Bez úkolů');$('task-visible').textContent=tasks.length+' / '+all.length;for(const t of tasks){const row=document.createElement('div');row.className='item';const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.checked=!!t.done;check.style.width='auto';check.onchange=()=>writeTasks(readTasks().map(x=>x.id===t.id?{...x,done:check.checked}:x));label.append(check,document.createTextNode(' '+t.title));if(t.done)label.style.textDecoration='line-through';const meta=document.createElement('small');meta.textContent=[t.project,t.due].filter(Boolean).join(' · ');if(!t.done&&t.due&&t.due<new Date().toLocaleDateString('sv-SE')){meta.style.color='#f87171';meta.textContent+=' · '+(lang.value==='en'?'Overdue':'Po termínu');}const del=document.createElement('button');del.className='danger';del.textContent=tr('Smazat');del.onclick=()=>{if(confirm(tr('Smazat úkol?')))writeTasks(readTasks().filter(x=>x.id!==t.id));};const edit=document.createElement('button');edit.className='secondary';edit.textContent=tr('Upravit');edit.onclick=()=>{const title=prompt(tr('Název úkolu'),t.title);if(!title?.trim())return;const project=prompt(tr('Projekt'),t.project||'');if(project===null)return;const due=prompt(tr('Termín (RRRR-MM-DD)'),t.due||'');if(due===null||due&&!/^\d{4}-\d{2}-\d{2}$/.test(due))return;writeTasks(readTasks().map(x=>x.id===t.id?{...x,title:title.trim().slice(0,250),project:project.trim().slice(0,100),due:due||null}:x));};row.append(label,meta,edit,del);list.append(row)}}
 $('task-add').onclick=()=>{if(!currentUserId)return;const title=$('task-title').value.trim();if(!title)return;writeTasks([...readTasks(),{id:crypto.randomUUID(),title,project:$('task-project').value.trim(),due:$('task-due').value,done:false}]);$('task-title').value='';};

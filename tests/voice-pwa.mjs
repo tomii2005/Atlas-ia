@@ -1207,3 +1207,58 @@ for(const mode of ['answer','intent','preview','late-stream','attachment','curre
  }
 }
 console.log('Reopened conversations reject late answers, actions and attachments');
+
+// Exercise the actual chat proposal with an isolated task store. A response
+// can be lost even after the database has committed the first request.
+for(const mode of ['privacy','account','thread','detached','lost','error','refresh','refresh-error','success']){
+ const rows=new Map(),calls=[],status=[],workspace={checked:true};
+ let panel,refreshes=0;
+ const env={currentUserId:'owner',currentConversationId:'thread',lang:{value:'cs'},
+  crypto:{randomUUID:()=>'task-'+calls.length},tr:x=>x,setStatus:x=>status.push(x),
+  $:id=>id==='privacy-workspace'?workspace:{append(node){panel=node;node.isConnected=true}},
+  document:{createElement(){return {append(...nodes){this.children=nodes},remove(){this.isConnected=false}}}},
+  async refreshTasks(){refreshes++;if(mode==='refresh')throw Error('offline');if(mode==='refresh-error')return false},
+  db:{from(table){
+   assert.equal(table,'tasks');
+   const write=async(row,options)=>{
+    calls.push({row,options});
+    if(mode==='error'&&calls.length===1)return {error:Error('rejected')};
+    if(!rows.has(row.id))rows.set(row.id,row.title);
+    if(mode==='lost'&&calls.length===1)throw Error('response lost');
+    return {error:null};
+   };
+   return {insert:write,upsert:write};
+  }}
+ };
+ runInNewContext(parts('function showTaskProposal(', 'function showMemoryProposal('),env);
+ env.showTaskProposal('Testovací úkol');
+ const [label,yes,no]=panel.children;
+ assert.equal(calls.length,0);
+ if(mode==='privacy')workspace.checked=false;
+ if(mode==='account')env.currentUserId='other';
+ if(mode==='thread')env.currentConversationId='other';
+ if(mode==='detached')no.onclick();
+ if(['privacy','account','thread','detached'].includes(mode)){
+  await yes.onclick();assert.equal(calls.length,0,mode);continue;
+ }
+ const pending=yes.onclick();
+ assert.ok(yes.disabled&&no.disabled);
+ await yes.onclick();
+ await pending;
+ assert.equal(calls.length,1);
+ if(mode==='lost'||mode==='error'){
+  assert.ok(panel.isConnected&&!yes.disabled&&!no.disabled);
+  assert.match(label.textContent,/Testovací úkol/);
+  await yes.onclick();
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].row.id,calls[1].row.id);
+ }
+ assert.equal(calls[0].row.user_id,'owner');
+ assert.ok(calls[0].row.id&&calls[0].options.ignoreDuplicates);
+ assert.equal(calls[0].options.onConflict,'id');
+ assert.equal(rows.size,1);
+ assert.equal(refreshes,1);
+ assert.ok(!panel.isConnected);
+ if(mode.startsWith('refresh'))assert.match(status.at(-1),/Úkol uložen/);
+}
+console.log('Task proposal privacy, retry and duplicate prevention passed');
