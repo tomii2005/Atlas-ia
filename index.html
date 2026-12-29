@@ -3026,7 +3026,7 @@ function showLoggedOut(){
   if($('prompt-preview').open)$('prompt-preview').close();
   notesRequest++;$('note-match-count').textContent='';finishNoteWrite(noteWrite);resetNoteEditor();$('studio-lines').textContent='';$('task-order').value='due';$('brain-filter').value='';$('brain-sort').value='new';$('prompt-search').value='';$('prompt-library').open=false;$('prompt-results').replaceChildren();$('note-search').value='';$('chat-count').textContent='';$('studio-count').textContent='';$('task-search').value='';
   $('chat-input').value='';$('voice-input').value='';$('usage-summary').textContent='';$('memory-search').value='';
-  $('studio-title').value='';$('studio-text').value='';$('studio-file').value='';refreshFileLabels();$('studio-status').textContent='';
+  $('studio-title').value='';$('studio-text').value='';$('studio-file').value='';refreshFileLabels();$('studio-status').textContent='';localStorage.removeItem(studioKey());
   $('chat-attachment').value='';updateAttachmentInfo();archiveRequest++;clearTimeout(archiveTimer);$('archive-search').value='';$('archive-count').textContent='';
   memorySession++;memoryWrite=null;$('saveBtn').disabled=false;memoryStatus('');
   $('category').value='general';$('knowledge-source').replaceChildren();$('knowledge-links').replaceChildren();
