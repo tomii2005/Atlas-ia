@@ -2765,11 +2765,13 @@ async function readChatStream(response,onPreview,onText){
         // Replayed or conflicting previews must not keep a stalled chat locked.
         const delta=typeof event.delta==='string'?event.delta:'';
         const preview=typeof event.preview==='string'?event.preview:'';
-        const advances=preview.length>lastPreview.length&&preview.startsWith(lastPreview);
+        if(delta){partial+=delta;onText?.(partial)}
+        // Speech may lead or trail the text, but their shared prefix must agree.
+        const compatible=preview&&(partial.startsWith(preview)||preview.startsWith(partial));
+        const advances=compatible&&preview.length>lastPreview.length&&preview.startsWith(lastPreview);
         if(advances)lastPreview=preview;
         if(delta||advances)resetDeadline();
-        if(delta){partial+=delta;onText?.(partial)}
-        if(preview)onPreview(preview);
+        if(compatible)onPreview(preview);
       }
     }
   }finally{

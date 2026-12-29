@@ -1262,3 +1262,30 @@ for(const mode of ['privacy','account','thread','detached','lost','error','refre
  if(mode.startsWith('refresh'))assert.match(status.at(-1),/Úkol uložen/);
 }
 console.log('Task proposal privacy, retry and duplicate prevention passed');
+
+// A voice preview can lag behind visible text, but must never contradict it.
+for(const mode of ['first','continuation','lagging','ahead']){
+ const first='Motor běží.',answer=first+' Je tichý.';
+ const spoken=[],bubble={remove(){}};
+ const frames=mode==='continuation'
+  ?[{delta:first},{preview:first},{delta:' Je tichý.'},{preview:first+' Je hlučný.'},{preview:answer}]
+  :mode==='first'?[{delta:answer},{preview:'Motor stojí.'},{preview:answer}]
+  :[{delta:mode==='ahead'?'Motor':answer},{preview:first}];
+ frames.push({final:{answer,conversation_title:'Test'}});
+ const env={...requestEnv,TextDecoder,ReadableStream,setTimeout,clearTimeout,showThinking:()=>bubble,
+  addChatMessage(){},speakText(text,force,timing,stream){
+   spoken.push(text);env.voiceEpoch++;
+   stream.append=t=>spoken.push(t);
+   stream.finish=()=>{stream.done=true};
+  },
+  db:{functions:{async invoke(){
+   return {data:new Response(frames.map(e=>'data: '+JSON.stringify(e)+'\n\n').join(''))};
+  }}}
+ };
+ runInNewContext(parts('async function sendChatMessage(', "$('chat-send').addEventListener"),env);
+ await env.sendChatMessage('Jak běží motor?',true);
+ assert.deepEqual(spoken,mode==='first'?[answer]:mode==='continuation'?[first,answer]:[first],mode);
+ assert.equal(bubble.textContent,(mode==='ahead'?first:answer)+' …');
+ assert.equal(env.isSending,false);
+}
+console.log('Streamed speech agrees with visible text even when previews lag or lead');
