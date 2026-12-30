@@ -1602,7 +1602,7 @@ async function createConversation(){
   return data;
 }
 
-async function loadConversation(id,background=false){
+async function loadConversation(id,background=false,stillCurrent=()=>true){
   const generation=++conversationGeneration, owner=currentUserId;
   if(!currentUserId) return;
 
@@ -1613,6 +1613,7 @@ async function loadConversation(id,background=false){
     .eq('user_id',currentUserId)
     .single();
 
+  if(generation!==conversationGeneration||owner!==currentUserId||!stillCurrent())return;
   if(conversationError) throw conversationError;
 
   const {data:messages,error:messagesError} = await db
@@ -1624,7 +1625,7 @@ async function loadConversation(id,background=false){
 
   if(messagesError) throw messagesError;
 
-  if(generation!==conversationGeneration||owner!==currentUserId)return;
+  if(generation!==conversationGeneration||owner!==currentUserId||!stillCurrent())return;
   currentConversationId = conversation.id;
 
   $('conversation-title').textContent =
@@ -2567,6 +2568,7 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
   }
 
 
+  const attempt=++chatSendAttempt;
   const timing=globalThis.ElioTiming?.begin(voice,endAt,finalAt);
   const replyEpoch=voiceEpoch;
   const generation=conversationGeneration;
@@ -2711,11 +2713,9 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
     $('chat-status').textContent=(en?'Error: ':'Chyba: ')+(error?.message||(en?'Request failed.':'Požadavek selhal.'))+
       (restore&&error?.name!=='ChatStreamTimeout'?(en?' Draft restored. Check the conversation before resending.':' Koncept obnoven. Před dalším odesláním zkontroluj rozhovor.'):'');
     if(error?.name==='ChatStreamTimeout')return;
-    try{
-      await loadConversation(thread,true);
-    }catch(reloadError){
-      console.error(reloadError);
-    }
+    // History is best effort. Never hold the microphone or composer while offline.
+    void Promise.resolve(loadConversation(thread,true,()=>attempt===chatSendAttempt))
+      .catch(reloadError=>console.error(reloadError));
 
   }finally{
     if(stream&&!stream.done)stream.abort?.();
@@ -2731,6 +2731,8 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
     if(routed&&sameSession()&&(!voice||replyEpoch===voiceEpoch)&&!document.hidden)await dispatchIntent(routed,message,voice);
   }
 }
+
+let chatSendAttempt=0;
 
 async function readChatStream(response,onPreview,onText){
   let partial='',lastPreview='';

@@ -1289,3 +1289,46 @@ for(const mode of ['first','continuation','lagging','ahead']){
  assert.equal(env.isSending,false);
 }
 console.log('Streamed speech agrees with visible text even when previews lag or lead');
+
+// A failed send must release the composer even when history never arrives.
+// A late history result must not replace messages from a newer send.
+for(const mode of ['recover','retry','early-retry','logout','reload-error']){
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const shown=[],logs=[];
+ let resume,requests=0,reads=0;
+ const stalled=new Promise(resolve=>resume=resolve);
+ const conversation={data:{id:'thread',title:'History'}};
+ const history={data:[{role:'assistant',content:'Prior reply'}]};
+ const query={select(){return this},eq(){return this},
+  single(){return mode==='early-retry'?stalled:conversation},
+  order(){reads++;return stalled}};
+ const env={...requestEnv,conversationGeneration:0,currentUserId:'owner',currentConversationId:'thread',
+  isSending:false,lang:{value:'cs'},console:{error(){logs.push('error')}},
+  clearChat(){shown.length=0},addChatMessage:(_,text)=>shown.push(text),
+  db:{from:()=>query,functions:{async invoke(){
+   return ++requests===1?{error:Error('offline')}:{data:{answer:'New answer',conversation_title:'New'}};
+  }}}};
+ requestFields['chat-attachment'].files=[];
+ const input=requestFields['chat-input'];
+ input.value='  Draft  ';
+ runInNewContext(parts('async function loadConversation(', 'async function loadLatestConversation(')+
+  parts('async function sendChatMessage(', "$('chat-send').addEventListener"),env);
+ const first=env.sendChatMessage('Draft');
+ await tick();
+ assert.equal(input.value,'  Draft  ');
+ assert.equal(env.isSending,false,'History recovery blocked chat');
+ for(const key of ['chat-send','chat-mic','new-chat'])assert.equal(requestFields[key].disabled,false);
+ await first;
+ assert.equal(requests,1);
+ if(mode.endsWith('retry')){
+  input.value='Next';
+  await env.sendChatMessage('Next');
+ }
+ if(mode==='logout')env.currentUserId=null;
+ resume(mode==='early-retry'?conversation:mode==='reload-error'?{error:Error('offline')}:history);
+ await tick();
+ assert.equal(reads,mode==='early-retry'?0:1);
+ assert.deepEqual(shown,mode==='recover'?['Prior reply']:mode.endsWith('retry')?['Draft','Next','New answer']:['Draft'],mode);
+ assert.equal(logs.length,mode==='reload-error'?1:0);
+}
+console.log('Background history recovery unlocks chat and rejects stale results');
