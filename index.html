@@ -2607,7 +2607,8 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
     let attachment=null;
     if(file){if(file.size>2097152||!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw new Error('Unsupported file or max 2 MB exceeded');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});if(!sameSession())return;attachment={mime_type:file.type,data};}
     timing?.send();
-    let {data,error} = await db.functions.invoke('elio-chat',{
+    let {data,error} = await waitForChatResponse(signal=>db.functions.invoke('elio-chat',{
+      signal,
       body:{
         stream_text:true,stream:typeof TextDecoder==='function'&&typeof ReadableStream==='function',
         message,semantic:true,voice_input:voice===true,previous_request:prior?.message,previous_intent:prior?.action,
@@ -2623,7 +2624,7 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
         response_mode:$('response-mode').value,work_mode:$('work-mode').value,
         workspace_tasks: $('privacy-workspace').checked && /(?:úkol|ukol|projekt|plán|plan|task|project|deadline|termín|termin)/i.test(message)?readTasks().filter(t=>!t.done).slice(0,40):[]
       }
-    });
+    }));
 
     if(!sameSession()){
       // Release a late streaming response without waiting for its first byte.
@@ -2733,6 +2734,32 @@ async function sendChatMessage(message,voice=false,endAt,finalAt){
 }
 
 let chatSendAttempt=0;
+
+// Bound the wait before a stream reader exists, even if transport ignores abort.
+async function waitForChatResponse(invoke){
+  const controller=typeof AbortController==='function'?new AbortController():null;
+  let timer,expired=false;
+  try{
+    const request=Promise.resolve(invoke(controller?.signal)).then(result=>{
+      if(expired&&result?.data?.body?.cancel)void result.data.body.cancel().catch(()=>{});
+      return result;
+    });
+    const deadline=new Promise((_,reject)=>{
+      timer=setTimeout(()=>{
+        expired=true;
+        const error=new Error(lang.value==='en'
+          ?'No response for 75 seconds. Check the conversation before resending.'
+          :'Server 75 sekund neodpověděl. Před opakováním zkontroluj rozhovor.');
+        error.name='ChatStreamTimeout';
+        reject(error);
+        controller?.abort();
+      },75000);
+    });
+    return await Promise.race([request,deadline]);
+  }finally{
+    clearTimeout(timer);
+  }
+}
 
 async function readChatStream(response,onPreview,onText){
   let partial='',lastPreview='';
