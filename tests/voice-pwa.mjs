@@ -90,7 +90,7 @@ assert.match(field('voice-status').textContent,/Playback unavailable/);
 const requestFields={'chat-attachment':{files:[{type:'image/png',size:10}],value:'draft.png'},
  'chat-clear-draft':new EventTarget(), 'chat-input':Object.assign(new EventTarget(),{value:'Unsent message'})};
 const requests=[];
-const requestEnv={conversationGeneration:0,currentUserId:'owner',currentConversationId:'thread',editBusy:false,
+const requestEnv={setTimeout,clearTimeout,AbortController,conversationGeneration:0,currentUserId:'owner',currentConversationId:'thread',editBusy:false,
  isSending:false,voiceEpoch:1,lang:{value:'cs'},navigator:{onLine:true},document:{hidden:false},
  $:id=>requestFields[id]??={},personalityProfile:{},recentIntent:null,
  recordUsage(){},addChatMessage(){},showThinking:()=>({remove(){}}),updateChatCount(){},
@@ -1332,3 +1332,46 @@ for(const mode of ['recover','retry','early-retry','logout','reload-error']){
  assert.equal(logs.length,mode==='reload-error'?1:0);
 }
 console.log('Background history recovery unlocks chat and rejects stale results');
+
+// No response headers yet: the stream reader's idle timer cannot help here.
+for(const mode of ['stalled','edited','logout','voice','late-stream','success','reject']){
+ const timers=new Map(),effects=[];
+ let settle,signal,calls=0,cancels=0;
+ const input=requestFields['chat-input'],status=requestFields['chat-status'];
+ input.value='  Draft  ';
+ requestFields['chat-attachment'].files=[];
+ const env={...requestEnv,currentUserId:'owner',currentConversationId:'thread',conversationGeneration:2,
+  isSending:false,lang:{value:'cs'},setTimeout(fn,ms){timers.set(1,{fn,ms});return 1},
+  clearTimeout(key){timers.delete(key)},loadConversation(){effects.push('reload')},
+  addChatMessage(role,text){if(role==='assistant')effects.push(text)},
+  speakText(){effects.push('speech')},dispatchActionProposals(){effects.push('proposal')},
+  db:{functions:{invoke(_,options){
+   calls++;signal=options.signal;
+   return new Promise((resolve,reject)=>{settle=mode==='reject'?reject:resolve});
+  }}}};
+ runInNewContext(parts('async function sendChatMessage(', "$('chat-send').addEventListener"),env);
+ const pending=env.sendChatMessage('Draft',mode==='voice');
+ assert.equal(timers.size,1,'Missing deadline before response headers');
+ assert.equal(timers.get(1).ms,75000);
+ const response={data:{answer:'Reply',conversation_title:'Title'}};
+ if(mode==='edited')input.value='New draft';
+ if(mode==='logout'){env.currentUserId=null;status.textContent='Other session'}
+ if(mode==='success')settle(response);
+ else if(mode==='reject')settle(Error('offline'));
+ else timers.get(1).fn();
+ await pending;
+ assert.equal(timers.size,0);
+ assert.equal(env.isSending,false);
+ for(const key of ['chat-send','chat-mic','new-chat'])assert.equal(requestFields[key].disabled,false);
+ assert.equal(signal.aborted,!['success','reject'].includes(mode));
+ if(mode==='success'){assert.deepEqual(effects,['Reply','proposal','speech']);continue}
+ if(mode==='reject'){assert.deepEqual(effects,['reload']);continue}
+ assert.equal(input.value,mode==='edited'?'New draft':mode==='logout'?'':'  Draft  ');
+ if(mode==='logout')assert.equal(status.textContent,'Other session');
+ else assert.match(status.textContent,/75/);
+ settle(mode==='late-stream'?{data:new Response(new ReadableStream({cancel(){cancels++}}))}:response);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(cancels,mode==='late-stream'?1:0);
+ assert.deepEqual(effects,[]);assert.equal(calls,1);
+}
+console.log('Chat request deadline, late responses and draft recovery passed');
