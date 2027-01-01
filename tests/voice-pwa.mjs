@@ -1375,3 +1375,36 @@ for(const mode of ['stalled','edited','logout','voice','late-stream','success','
  assert.deepEqual(effects,[]);assert.equal(calls,1);
 }
 console.log('Chat request deadline, late responses and draft recovery passed');
+
+// A file removed or replaced while the device is reading it must stay local.
+for(const mode of ['removed','replaced','edited','text-only','abort','error','timeout','empty','ok']){
+ const input=requestFields['chat-input'],picker=requestFields['chat-attachment'];
+ const file={type:'image/png',size:1},replacement={...file};
+ input.value='  Popis  ';picker.files=[file];
+ let reader,alarm,aborted=false;
+ const sent=[],shown=[];
+ const env={...requestEnv,lang:{value:'cs'},currentUserId:'owner',currentConversationId:'thread',
+  isSending:false,conversationGeneration:2,setTimeout(fn){alarm=fn;return 1},clearTimeout(){alarm=null},
+  FileReader:class{readAsDataURL(){reader=this}abort(){aborted=true;this.onabort?.()}},
+  addChatMessage(role){shown.push(role)},loadConversation(){shown.push('reload')},
+  db:{functions:{async invoke(_,options){sent.push(options.body.attachment.data);return {data:{answer:'OK',conversation_title:'Test'}}}}}};
+ runInNewContext(parts('async function sendChatMessage(', "$('chat-send').addEventListener"),env);
+ const pending=env.sendChatMessage('Popis');
+ if(mode==='removed')picker.files=[];
+ if(mode==='replaced'||mode==='edited')picker.files=[replacement];
+ if(mode==='edited'||mode==='text-only')input.value='Nový text';
+ const complete=()=>{reader.result='data:image/png;base64,'+(mode==='empty'?'':'QQ==');reader.onload()};
+ if(mode==='abort')reader.onabort();
+ else if(mode==='error')reader.onerror();
+ else if(mode==='timeout'){alarm();complete()}
+ else complete();
+ await pending;
+ assert.deepEqual(sent,mode==='ok'?['QQ==']:[],mode);
+ assert.deepEqual(shown,mode==='ok'?['user','assistant']:[],mode);
+ assert.equal(input.value,mode==='edited'||mode==='text-only'?'Nový text':mode==='ok'?'':'  Popis  ',mode);
+ if(mode==='replaced')assert.equal(picker.files[0],replacement);
+ if(mode!=='ok')assert.match(requestFields['chat-status'].textContent,/neodeslána/i);
+ assert.equal(aborted,mode==='timeout');
+ assert.equal(alarm,null);assert.equal(env.isSending,false);
+}
+console.log('Attachment selection, read failure and late file callbacks passed');
