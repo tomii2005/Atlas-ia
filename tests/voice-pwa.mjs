@@ -1408,3 +1408,58 @@ for(const mode of ['removed','replaced','edited','text-only','abort','error','ti
  assert.equal(alarm,null);assert.equal(env.isSending,false);
 }
 console.log('Attachment selection, read failure and late file callbacks passed');
+
+// A batch may have committed even if the client never received confirmation.
+for(const mode of ['lost','rejected','double','privacy','owner','thread','detached','refresh','refresh-error','success']){
+ const node=()=>({children:[],style:{},isConnected:true,append(...items){this.children.push(...items)},
+  replaceChildren(...items){this.children=items},remove(){this.isConnected=false}});
+ const parent=node(),workspace={checked:true},saved=new Map(),calls=[];
+ parent.querySelector=()=>parent.children.find(n=>n.isConnected);
+ let seq=0,refreshes=0;
+ const env={currentUserId:'owner',currentConversationId:'thread',lang:{value:'cs'},
+  document:{createElement:node,createTextNode:s=>s},$:()=>workspace,crypto:{randomUUID:()=>String(++seq)},
+  async refreshTasks(){refreshes++;if(mode==='refresh')throw Error('offline');return mode!=='refresh-error'},
+  db:{from(table){
+   assert.equal(table,'tasks');
+   const write=async(rows,opts)=>{
+    calls.push({rows,opts});
+    if(mode==='rejected'&&calls.length===1)return {error:Error('offline')};
+    for(const row of rows)saved.set(row.id??String(++seq),row);
+    if(mode==='lost'&&calls.length===1)throw Error('lost');
+    return {error:null};
+   };
+   return {insert:write,upsert:write};
+  }}
+ };
+ runInNewContext(parts('function showPlanTasks(', 'function showTaskProposal('),env);
+ const plan='- První\n- Druhý\n- První\n- Třetí';
+ env.showPlanTasks(plan,parent);
+ const [panel]=parent.children;
+ const [,a,b,,project,save,cancel]=panel.children;
+ a.children[0].checked=b.children[0].checked=true;project.value='  Test  ';
+ if(mode==='privacy')workspace.checked=false;
+ if(mode==='owner')env.currentUserId='other';
+ if(mode==='thread')env.currentConversationId='other';
+ if(mode==='detached')cancel.onclick();
+ const pending=save.onclick();
+ if(mode==='double')await save.onclick();
+ await pending;
+ if(['privacy','owner','thread','detached'].includes(mode)){assert.equal(calls.length,0,mode);continue}
+ if(mode==='lost'||mode==='rejected'){
+  assert.equal(save.disabled,false);
+  assert.equal(cancel.disabled,false);
+  assert.ok(project.disabled&&a.children[0].disabled);
+  env.showPlanTasks(plan,parent);
+  assert.equal(parent.children.length,1,'Retain pending batch on reopen');
+  await save.onclick();
+  assert.equal(saved.size,2,'Retry duplicated tasks');
+  assert.equal(calls[0].rows,calls[1].rows);
+ }else assert.equal(calls.length,1);
+ assert.equal(refreshes,1);
+ assert.equal(calls[0].opts.ignoreDuplicates,true);
+ assert.equal(calls[0].opts.onConflict,'id');
+ assert.deepEqual([...saved.values()].map(x=>[x.title,x.project,x.user_id]),[['První','Test','owner'],['Druhý','Test','owner']]);
+ assert.match(panel.children[0],/2/);
+ if(mode.startsWith('refresh'))assert.match(panel.children[0],/obnov/i);
+}
+console.log('Batch task retry, privacy and refresh recovery passed');
