@@ -1438,7 +1438,81 @@ function clearChat(){
 
 // Explicit allowlist: proposals only; no automatic execution.
 function dispatchActionProposals(data){if(!currentUserId||!currentConversationId||!data||typeof data!=='object')return;const actions=[{value:data.memory_proposal,max:1000,min:3,enabled:$('privacy-memory').checked,show:showMemoryProposal},{value:data.task_proposal,max:250,min:1,enabled:$('privacy-workspace').checked,show:showTaskProposal}];for(const a of actions){if(!a.enabled||typeof a.value!=='string')continue;const value=a.value.trim();if(value.length>=a.min&&value.length<=a.max)a.show(value);}}
-function showPlanTasks(content,parent){const owner=currentUserId,conversation=currentConversationId;if(!owner||!$('privacy-workspace').checked)return;parent.querySelector('.plan-task-picker')?.remove();const panel=document.createElement('div');panel.className='item plan-task-picker';const candidates=[...new Set(content.split(/\r?\n/).map(line=>line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.+)$/)?.[1]?.replace(/\*\*/g,'').trim()).filter(x=>x&&x.length<=250))].slice(0,20);const heading=document.createElement('div');heading.textContent=lang.value==='en'?'Select tasks to create':'Vyber úkoly k vytvoření';panel.append(heading);const fields=[];for(const title of candidates){const label=document.createElement('label');label.style.display='block';const input=document.createElement('input');input.type='checkbox';input.style.width='auto';label.append(input,document.createTextNode(' '+title));panel.append(label);fields.push({input,title});}if(!fields.length){heading.textContent=lang.value==='en'?'No list items found.':'Nenalezeny žádné položky seznamu.';}const project=document.createElement('input');project.maxLength=100;project.placeholder=lang.value==='en'?'Project (optional)':'Projekt (volitelný)';const save=document.createElement('button');save.textContent=lang.value==='en'?'Create selected tasks':'Vytvořit vybrané úkoly';save.disabled=!fields.length;const cancel=document.createElement('button');cancel.className='secondary';cancel.textContent=lang.value==='en'?'Cancel':'Zrušit';cancel.onclick=()=>panel.remove();save.onclick=async()=>{if(currentUserId!==owner||currentConversationId!==conversation||!$('privacy-workspace').checked)return;const rows=fields.filter(x=>x.input.checked).map(x=>({user_id:owner,title:x.title,project:project.value.trim()}));if(!rows.length)return;save.disabled=true;cancel.disabled=true;try{const {error}=await db.from('tasks').insert(rows);if(error)throw error;if(currentUserId!==owner)return;panel.replaceChildren(document.createTextNode(lang.value==='en'?'Tasks created: '+rows.length:'Vytvořené úkoly: '+rows.length));await refreshTasks();}catch{save.disabled=false;cancel.disabled=false;heading.textContent=lang.value==='en'?'Save failed':'Uložení selhalo';}};panel.append(project,save,cancel);parent.append(panel);}
+function showPlanTasks(content,parent){
+  const owner=currentUserId,conversation=currentConversationId;
+  if(!owner||!$('privacy-workspace').checked)return;
+  const existing=parent.querySelector('.plan-task-picker');
+  if(existing?.batchPending)return;
+  existing?.remove();
+  const panel=document.createElement('div');
+  panel.className='item plan-task-picker';
+  const candidates=[...new Set(content.split(/\r?\n/).map(line=>line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.+)$/)?.[1]?.replace(/\*\*/g,'').trim()).filter(x=>x&&x.length<=250))].slice(0,20);
+  const heading=document.createElement('div');
+  heading.textContent=lang.value==='en'?'Select tasks to create':'Vyber úkoly k vytvoření';
+  panel.append(heading);
+  const fields=[];
+  for(const title of candidates){
+    const label=document.createElement('label');
+    label.style.display='block';
+    const input=document.createElement('input');
+    input.type='checkbox';
+    input.style.width='auto';
+    label.append(input,document.createTextNode(' '+title));
+    panel.append(label);
+    fields.push({input,title});
+  }
+  if(!fields.length){
+    heading.textContent=lang.value==='en'?'No list items found.':'Nenalezeny žádné položky seznamu.';
+  }
+  const project=document.createElement('input');
+  project.maxLength=100;
+  project.placeholder=lang.value==='en'?'Project (optional)':'Projekt (volitelný)';
+  const save=document.createElement('button');
+  save.textContent=lang.value==='en'?'Create selected tasks':'Vytvořit vybrané úkoly';
+  save.disabled=!fields.length;
+  const cancel=document.createElement('button');
+  cancel.className='secondary';
+  cancel.textContent=lang.value==='en'?'Cancel':'Zrušit';
+  cancel.onclick=()=>panel.remove();
+  let batch;
+  const current=()=>panel.isConnected&&owner===currentUserId&&conversation===currentConversationId;
+  save.onclick=async()=>{
+    if(!current()||save.disabled)return;
+    const en=lang.value==='en';
+    if(!$('privacy-workspace').checked){
+      heading.textContent=en?'Task context is off.':'Kontext úkolů je vypnutý.';
+      return;
+    }
+    const selected=fields.filter(x=>x.input.checked);
+    if(!selected.length)return;
+    save.disabled=cancel.disabled=true;
+    try{
+      // Keep exactly the same payload and IDs after a lost acknowledgement.
+      batch??=selected.map(x=>({id:crypto.randomUUID(),user_id:owner,title:x.title,project:project.value.trim()}));
+      panel.batchPending=true;
+      project.disabled=true;
+      for(const field of fields)field.input.disabled=true;
+      const {error}=await db.from('tasks').upsert(batch,{onConflict:'id',ignoreDuplicates:true});
+      if(error)throw error;
+    }catch{
+      if(current()){
+        save.disabled=cancel.disabled=false;
+        heading.textContent=en?'Save not confirmed. Retry the same selection or cancel.':'Uložení se nepotvrdilo. Zkus stejný výběr znovu nebo ho zruš.';
+        save.textContent=en?'Retry':'Zkusit znovu';
+      }
+      return;
+    }
+    if(!current())return;
+    panel.batchPending=false;
+    const saved=(en?'Tasks saved: ':'Uložené úkoly: ')+batch.length;
+    panel.replaceChildren(document.createTextNode(saved));
+    try{if(await refreshTasks()!==false)return}
+    catch{ /* The write was already confirmed. */ }
+    if(current())panel.replaceChildren(document.createTextNode(saved+(en?'. Refresh the list.':'. Obnov seznam.')));
+  };
+  panel.append(project,save,cancel);
+  parent.append(panel);
+}
 function showTaskProposal(title){
   const owner=currentUserId,conversation=currentConversationId;
   const panel=document.createElement('div');panel.className='item';
